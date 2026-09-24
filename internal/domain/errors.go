@@ -24,4 +24,6 @@ var (
 	ErrDerivedRelation   = errors.New("derived relation kinds cannot be stored")
 	ErrCycle             = errors.New("relation would create a cycle")
 	ErrDemoteBlocked     = errors.New("note cannot be demoted while it has children or dependents")
+	ErrInvalidAttachment = errors.New("invalid attachment")
+	ErrUnsafeFilename    = errors.New("filename is unsafe")
 )

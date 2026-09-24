@@ -17,6 +17,21 @@ green with its own TDD red phase before the next begins.
 - Run anywhere: local process, Docker (CGO-free static binary), VPS via env.
 - Docs: README / AGENTS / PLAN / TODO.
 
+## Stage 1.5 — Attachments & media ✅ (done)
+
+- `Attachment` aggregate (own root, references a note by id): filename is a
+  validated safe basename, privacy inherited from the note at upload time,
+  soft delete.
+- Two ports: `AttachmentRepository` (metadata rows) + `BlobStore` (bytes).
+  Adapters: SQLite + memory for metadata; disk + memory for blobs, all
+  sharing the conformance suites.
+- Blobs are **content-addressed** by SHA-256: identical files dedupe to one
+  blob across notes; a client-supplied filename can never determine the
+  on-disk path.
+- Delivery: multipart upload with a size cap, list, streamed content with
+  `Range` → `206`, soft delete. Streaming via `http.ServeContent`.
+- Media bytes never touch SQLite; `BLOB_DIR` is outside the database.
+
 ## Stage 2 — Scheduler ("what should I do now")
 
 - Deterministic scoring function over a state snapshot → ranked candidates

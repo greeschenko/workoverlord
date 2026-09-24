@@ -15,7 +15,7 @@ import (
 
 func newServer(t *testing.T) http.Handler {
 	t.Helper()
-	return NewHandler(application.New(memory.New()))
+	return NewHandler(application.New(memory.New(), memory.NewBlobStore()))
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string) (*httptest.ResponseRecorder, map[string]any) {

@@ -15,6 +15,7 @@ WORKDIR /app
 COPY --from=build /out/api /app/api
 EXPOSE 8080
 ENV ADDR=:8080 \
-    DB_PATH=/app/data/workoverlord.db
+    DB_PATH=/app/data/workoverlord.db \
+    BLOB_DIR=/app/data/blobs
 VOLUME /app/data
 ENTRYPOINT ["/app/api"]

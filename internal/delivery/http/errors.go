@@ -62,6 +62,10 @@ func mapError(err error) (int, string, string) {
 		return http.StatusConflict, "cycle", err.Error()
 	case errors.Is(err, domain.ErrDemoteBlocked):
 		return http.StatusConflict, "demote_blocked", err.Error()
+	case errors.Is(err, domain.ErrInvalidAttachment):
+		return http.StatusBadRequest, "invalid_attachment", err.Error()
+	case errors.Is(err, domain.ErrUnsafeFilename):
+		return http.StatusBadRequest, "unsafe_filename", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

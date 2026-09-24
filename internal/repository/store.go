@@ -50,10 +50,3 @@ type RelationRepository interface {
 	// deterministic results.
 	ListAll(ctx context.Context) ([]domain.Relation, error)
 }
-
-// Store is the combined storage contract an application service depends on.
-type Store interface {
-	NoteRepository
-	RelationRepository
-	Close() error
-}

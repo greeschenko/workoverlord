@@ -14,7 +14,7 @@ import (
 func newApp(t *testing.T) (*Services, repository.Store) {
 	t.Helper()
 	store := memory.New()
-	return New(store), store
+	return New(store, memory.NewBlobStore()), store
 }
 
 func seedNote(store repository.Store, id string, nt domain.NoteType, title string) *domain.Note {

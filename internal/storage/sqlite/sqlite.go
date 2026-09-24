@@ -77,6 +77,21 @@ CREATE TABLE IF NOT EXISTS relations (
 );
 CREATE INDEX IF NOT EXISTS idx_relations_to   ON relations(to_id);
 CREATE INDEX IF NOT EXISTS idx_relations_kind ON relations(kind);
+
+CREATE TABLE IF NOT EXISTS attachments (
+	id          TEXT PRIMARY KEY,
+	note_id     TEXT NOT NULL,
+	filename    TEXT NOT NULL,
+	mime        TEXT NOT NULL,
+	size        INTEGER NOT NULL,
+	checksum    TEXT NOT NULL,
+	storage_key TEXT NOT NULL,
+	privacy     TEXT NOT NULL,
+	created_at  TEXT NOT NULL,
+	updated_at  TEXT NOT NULL,
+	deleted_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_note ON attachments(note_id);
 `
 
 // Close closes the underlying database.
@@ -270,6 +285,86 @@ func (s *Store) dbExec(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// CreateAttachment stores a new attachment.
+func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO attachments (id, note_id, filename, mime, size,
+				checksum, storage_key, privacy, created_at, updated_at, deleted_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			a.ID, a.NoteID, a.Filename, a.MIME, a.Size, a.Checksum, a.StorageKey,
+			string(a.Privacy), timeRFC3339(a.CreatedAt), timeRFC3339(a.UpdatedAt),
+			timePtrRFC3339(a.DeletedAt))
+		return err
+	})
+}
+
+// GetAttachment returns an attachment by id, including soft-deleted ones.
+func (s *Store) GetAttachment(ctx context.Context, id string) (*domain.Attachment, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, note_id, filename, mime, size, checksum, storage_key,
+			privacy, created_at, updated_at, deleted_at
+		FROM attachments WHERE id = ?`, id)
+	a, err := scanAttachment(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return a, err
+}
+
+// ListAttachments returns a note's attachments ordered by created_at then id,
+// excluding soft-deleted ones unless IncludeDeleted is set.
+func (s *Store) ListAttachments(ctx context.Context, noteID string, f repository.AttachmentFilter) ([]*domain.Attachment, error) {
+	query := `
+		SELECT id, note_id, filename, mime, size, checksum, storage_key,
+			privacy, created_at, updated_at, deleted_at
+		FROM attachments WHERE note_id = ?`
+	if !f.IncludeDeleted {
+		query += " AND deleted_at IS NULL"
+	}
+	query += " ORDER BY created_at ASC, id ASC"
+	rows, err := s.db.QueryContext(ctx, query, noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*domain.Attachment, 0)
+	for rows.Next() {
+		a, err := scanAttachment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// DeleteAttachment softly deletes an attachment. Idempotent for repeats
+// (an already-deleted attachment is left alone, not an error).
+func (s *Store) DeleteAttachment(ctx context.Context, id string, at time.Time) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE attachments SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
+			timeRFC3339(at), timeRFC3339(at), id)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			// Absent or already deleted. Distinguish: try a read.
+			var exists int
+			if err := tx.QueryRowContext(ctx,
+				"SELECT 1 FROM attachments WHERE id=?", id).Scan(&exists); err == sql.ErrNoRows {
+				return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+			}
+		}
+		return nil
+	})
+}
+
 // scanNote reads a note row from any Scanner (row or rows).
 type scanner interface{ Scan(dest ...any) error }
 
@@ -329,6 +424,31 @@ func taskCols(ta *domain.TaskAttributes, i int) any {
 		return timePtrRFC3339(ta.DueAt)
 	}
 	return nil
+}
+
+// scanAttachment reads an attachment row from any Scanner (row or rows).
+func scanAttachment(s scanner) (*domain.Attachment, error) {
+	var (
+		id, noteID, filename, mime, checksum, storageKey, privacy string
+		size                                                      int64
+		createdAt, updatedAt                                      string
+		deletedAt                                                 sql.NullString
+	)
+	if err := s.Scan(&id, &noteID, &filename, &mime, &size, &checksum,
+		&storageKey, &privacy, &createdAt, &updatedAt, &deletedAt); err != nil {
+		return nil, err
+	}
+	a := &domain.Attachment{
+		ID: id, NoteID: noteID, Filename: filename, MIME: mime, Size: size,
+		Checksum: checksum, StorageKey: storageKey, Privacy: domain.PrivacyScope(privacy),
+	}
+	a.CreatedAt = parseRFC3339(createdAt)
+	a.UpdatedAt = parseRFC3339(updatedAt)
+	if deletedAt.Valid {
+		d := parseRFC3339(deletedAt.String)
+		a.DeletedAt = &d
+	}
+	return a, nil
 }
 
 func marshalTags(tags []string) string {

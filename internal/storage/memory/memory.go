@@ -15,9 +15,10 @@ import (
 
 // Store is a thread-safe, in-memory implementation of repository.Store.
 type Store struct {
-	mu    sync.RWMutex
-	notes map[string]*domain.Note
-	rels  map[string]domain.Relation
+	mu          sync.RWMutex
+	notes       map[string]*domain.Note
+	rels        map[string]domain.Relation
+	attachments map[string]*domain.Attachment
 }
 
 var _ repository.Store = (*Store)(nil)
@@ -25,8 +26,9 @@ var _ repository.Store = (*Store)(nil)
 // New creates an empty in-memory store.
 func New() *Store {
 	return &Store{
-		notes: make(map[string]*domain.Note),
-		rels:  make(map[string]domain.Relation),
+		notes:       make(map[string]*domain.Note),
+		rels:        make(map[string]domain.Relation),
+		attachments: make(map[string]*domain.Attachment),
 	}
 }
 
@@ -163,6 +165,69 @@ func (s *Store) ListAll(_ context.Context) ([]domain.Relation, error) {
 }
 
 func (s *Store) Close() error { return nil }
+
+func cloneAttachment(a *domain.Attachment) *domain.Attachment {
+	c := *a
+	if a.DeletedAt != nil {
+		d := *a.DeletedAt
+		c.DeletedAt = &d
+	}
+	return &c
+}
+
+func (s *Store) CreateAttachment(_ context.Context, a *domain.Attachment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.attachments[a.ID]; ok {
+		return fmt.Errorf("attachment %s already exists", a.ID)
+	}
+	s.attachments[a.ID] = cloneAttachment(a)
+	return nil
+}
+
+func (s *Store) GetAttachment(_ context.Context, id string) (*domain.Attachment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	a, ok := s.attachments[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return cloneAttachment(a), nil
+}
+
+func (s *Store) ListAttachments(_ context.Context, noteID string, f repository.AttachmentFilter) ([]*domain.Attachment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*domain.Attachment, 0)
+	for _, a := range s.attachments {
+		if a.NoteID != noteID {
+			continue
+		}
+		if !f.IncludeDeleted && a.IsDeleted() {
+			continue
+		}
+		out = append(out, cloneAttachment(a))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out, nil
+}
+
+func (s *Store) DeleteAttachment(_ context.Context, id string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.attachments[id]
+	if !ok {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	a.SoftDelete(at)
+	s.attachments[id] = a
+	return nil
+}
 
 func relKey(r domain.Relation) string {
 	if !r.Kind.IsDirected() && r.FromID > r.ToID {

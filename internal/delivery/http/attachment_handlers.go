@@ -1,0 +1,88 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+
+	"workoverlord/internal/application"
+)
+
+// createAttachment handles multipart upload: POST /api/v1/notes/{id}/attachments.
+// The size cap is enforced here (transport concern) before streaming the bytes
+// through to the blob store. Multipart framing gets a fixed slack on top of
+// the file cap; the actual file size is checked against the cap precisely.
+func (s *Server) createAttachment(w http.ResponseWriter, r *http.Request) {
+	max := s.svc.Attachments.MaxUploadBytes()
+	r.Body = http.MaxBytesReader(w, r.Body, max+int64(1<<20)) // framing slack
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge,
+				errorEnvelope("file_too_large", "upload exceeds the maximum allowed size"))
+			return
+		}
+		writeJSON(w, http.StatusBadRequest,
+			errorEnvelope("bad_request", "invalid multipart body: "+err.Error()))
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+
+	file, fh, err := r.FormFile("file")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest,
+			errorEnvelope("bad_request", `multipart field "file" is required`))
+		return
+	}
+	defer file.Close()
+
+	if fh.Size > max {
+		writeJSON(w, http.StatusRequestEntityTooLarge,
+			errorEnvelope("file_too_large", "file exceeds the maximum allowed size"))
+		return
+	}
+
+	a, err := s.svc.Attachments.Upload(r.Context(), application.UploadInput{
+		NoteID:   r.PathValue("id"),
+		Filename: fh.Filename,
+		MIME:     fh.Header.Get("Content-Type"),
+		Content:  file,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, a)
+}
+
+// listAttachments returns a note's attachments: GET /api/v1/notes/{id}/attachments.
+func (s *Server) listAttachments(w http.ResponseWriter, r *http.Request) {
+	atts, err := s.svc.Attachments.List(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"attachments": atts})
+}
+
+// getAttachmentContent streams an attachment's bytes with Range support
+// (video/audio seeking depends on it): GET /api/v1/attachments/{id}/content.
+// http.ServeContent handles Range → 206, Content-Type, and HEAD for free.
+func (s *Server) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
+	a, rc, err := s.svc.Attachments.Content(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer rc.Close()
+	w.Header().Set("Content-Type", a.MIME)
+	http.ServeContent(w, r, a.Filename, a.CreatedAt, rc)
+}
+
+// deleteAttachment soft-deletes an attachment: DELETE /api/v1/attachments/{id}.
+func (s *Server) deleteAttachment(w http.ResponseWriter, r *http.Request) {
+	if err := s.svc.Attachments.Delete(r.Context(), r.PathValue("id")); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

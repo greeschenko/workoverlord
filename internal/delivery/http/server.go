@@ -42,6 +42,12 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/notes/{id}/parents", s.parents)
 	mux.HandleFunc("GET /api/v1/notes/{id}/backlinks", s.backlinks)
 
+	// Attachments (media stored content-addressed in a BlobStore).
+	mux.HandleFunc("POST /api/v1/notes/{id}/attachments", s.createAttachment)
+	mux.HandleFunc("GET /api/v1/notes/{id}/attachments", s.listAttachments)
+	mux.HandleFunc("GET /api/v1/attachments/{id}/content", s.getAttachmentContent)
+	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
+
 	return mux
 }
 

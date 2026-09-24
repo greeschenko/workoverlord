@@ -37,7 +37,9 @@ VPS / systemd — the same binary, configured by env vars:
 
 ```
 ADDR=:8080
-DB_PATH=/path/to/workoverlord.db   # or :memory: for a transient DB
+DB_PATH=/path/to/workoverlord.db      # or :memory: for a transient DB
+BLOB_DIR=/path/to/blobs               # attachment bytes (content-addressed)
+MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
 ```
 
 ## Quick tour
@@ -59,6 +61,11 @@ curl -X PUT localhost:8080/api/v1/relations \
 curl "localhost:8080/api/v1/notes/roots"
 curl "localhost:8080/api/v1/notes/{id}/graph?depth=2"
 curl "localhost:8080/api/v1/notes/{id}/backlinks"
+
+# Attach media to a note (video seeking works via Range)
+curl -X POST localhost:8080/api/v1/notes/{id}/attachments \
+  -F "file=@clip.mp4;type=video/mp4"
+curl -H "Range: bytes=0-1048575" localhost:8080/api/v1/attachments/{att_id}/content
 ```
 
 ## API
@@ -81,11 +88,23 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/graph?depth&kinds` | neighborhood query |
 | `GET` | `/api/v1/notes/{id}/children` `/parents` | tree navigation |
 | `GET` | `/api/v1/notes/{id}/backlinks` | what points here |
+| `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
+| `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments |
+| `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
+| `DELETE` | `/api/v1/attachments/{id}` | soft delete (blob kept for later GC) |
 | `GET` | `/healthz` | liveness |
 
 **Graph edges:** returned edges are stored kinds; `depends_on` edges also yield
 their derived `blocks` inverse. Kind filters are exact — they restrict both
 traversal and the reported edges.
+
+**Media attachments:** uploaded bytes are stored **content-addressed** (a file's
+SHA-256 is its key), so the same file attached to several notes is stored once.
+Blob bytes live on disk (see `BLOB_DIR`), never in SQLite; metadata (filename,
+MIME, size, checksum, privacy) lives with the note. Content responses support
+`Range` requests → `206 Partial Content`, so video/audio seek and resume work
+on mobile. An attachment inherits its note's `PrivacyScope` at upload time; a
+soft-deleted attachment's bytes are never served.
 
 ## Architecture
 
@@ -95,7 +114,8 @@ application        ← use cases, validation orchestration
 domain             ← entities, value objects, invariants (no deps)
 repository         ← ports (interfaces)
 storage/sqlite     ← adapter (pure-Go SQLite, CGO-free, swappable)
-storage/memory     ← in-memory adapter (tests, reference)
+storage/disk       ← blob adapter (content-addressed files for media)
+storage/memory     ← in-memory adapters (tests, reference)
 ```
 
 DDD layering with strict dependency direction; storage is behind ports so the

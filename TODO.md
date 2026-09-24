@@ -27,6 +27,40 @@ before implementation.
 - [x] `go vet` clean, `go test ./...` green, live smoke test (graph, cycle
       guard, demote guard, backlinks, persistence across restart)
 
+## Stage 1.5 — Attachments & media ✅ (done)
+
+### Red phase (specs) → Green
+
+- [x] Domain red: attachment aggregate tests (field invariants, filename
+      safety `ValidateFilename`, checksum/storage-key identity, privacy,
+      soft delete)
+- [x] Domain green: `Attachment` aggregate + `ValidateFilename` (safe
+      basenames only; clients never influence on-disk paths)
+- [x] Storage red: `storetest.CheckAttachments` + `storetest.CheckBlobStore`
+      conformance suites
+- [x] Storage green: `AttachmentRepository` + `BlobStore` ports; memory
+      (repo + blob), SQLite (repo) and disk (blob) adapters
+- [x] Application red: upload/list/content/delete use-case tests (privacy
+      inheritance, checksum dedupe across notes, deleted note/content guards)
+- [x] Application green: `AttachmentService`
+- [x] HTTP red: multipart upload, list, Range/206 content, 413 cap, delete
+- [x] HTTP green: attachment routes, `http.ServeContent` streaming, error map
+      for `invalid_attachment` / `unsafe_filename`
+
+### Shipping
+
+- [x] `BLOB_DIR` + `MAX_UPLOAD_BYTES` env config; disk adapter wired in
+      `cmd/api` and Docker
+- [x] Content-addressed dedupe (same file attached to N notes = one blob)
+- [x] README (endpoints, env vars, architecture) + AGENTS.md invariants
+
+### Deferred (tracked, not built)
+
+- [ ] Blob garbage collection with reference counting (deletes keep bytes)
+- [ ] EXIF/GPS metadata scrub for `local-ai` / `cloud-forbidden` media
+- [ ] Resumable chunked uploads for very large files
+- [ ] S3-compatible `BlobStore` adapter (same port)
+
 ## Stage 2 — Scheduler (next)
 
 - [ ] Red: candidate ranking tests (importance, urgency from deadline,

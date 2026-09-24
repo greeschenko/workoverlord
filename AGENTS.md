@@ -54,6 +54,14 @@ haven't reasoned about.
 - Statuses/errors are surfaced as domain sentinels (`domain.Err*`) and mapped
   to HTTP codes **only** in `delivery/http/errors.go`. Client codes are part of
   the public contract.
+- **Attachments**: `Attachment` is its own aggregate referencing a note by id.
+  Filenames must pass `domain.ValidateFilename` (safe basename only — never
+  use a client-supplied filename in a filesystem path). Blobs are
+  **content-addressed** by SHA-256 (`StorageKey` must equal `Checksum`), so
+  identical files dedupe. Metadata lives in SQLite via `AttachmentRepository`;
+  bytes live in a `BlobStore` (disk now, object storage later behind the same
+  port). Privacy is **inherited from the note at upload time**; soft-deleted
+  attachments' bytes are never served.
 
 ## 4. Privacy discipline
 

@@ -15,6 +15,7 @@ import (
 	"workoverlord/config"
 	"workoverlord/internal/application"
 	httpapi "workoverlord/internal/delivery/http"
+	"workoverlord/internal/storage/disk"
 	"workoverlord/internal/storage/sqlite"
 )
 
@@ -28,7 +29,11 @@ func main() {
 	defer store.Close()
 	log.Printf("storage: sqlite at %s", cfg.DBPath)
 
-	svc := application.New(store)
+	blobs := disk.New(cfg.BlobDir)
+	defer blobs.Close()
+	log.Printf("blobs: disk dir %s", cfg.BlobDir)
+
+	svc := application.New(store, blobs, application.WithMaxUploadBytes(cfg.MaxUploadBytes))
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           httpapi.NewHandler(svc),
