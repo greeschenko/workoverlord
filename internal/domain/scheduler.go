@@ -1,0 +1,267 @@
+package domain
+
+import (
+	"sort"
+	"time"
+)
+
+// The scheduler is a pure function over a read-only snapshot: it never reads
+// storage and never mutates task state. Its output is a derived projection —
+// ranked "what should I do now" candidates — that the application layer maps
+// back to notes and serves. Every candidate carries at least one reason so the
+// ranking is explainable.
+
+// SchedulableTask is the read model the scheduler ranks. The application layer
+// builds it from stored notes and relations (blockers, unblocks and goal
+// relevance are derived from the graph before ranking).
+type SchedulableTask struct {
+	ID           string
+	Title        string
+	Status       TaskStatus
+	Importance   int // 1..5
+	EffortMin    int // estimated minutes; 0 = unknown
+	DueAt        *time.Time
+	Tags         []string
+	BlockedBy    []string // open tasks this task depends on (still blocking)
+	Unblocks     int      // open tasks that depend on this one
+	GoalRelevant bool     // derived_from / part_of lineage reaches a goal note
+}
+
+// Snapshot is the immutable state the scheduler reads.
+type Snapshot struct {
+	Tasks []SchedulableTask
+}
+
+// Weights of the deterministic scoring function. Defaults (sum to 1):
+// importance .3, urgency .3, unblocks .2, goal relevance .1, effort fit .1.
+type Weights struct {
+	Importance    float64
+	Urgency       float64
+	Unblocks      float64
+	GoalRelevance float64
+	EffortFit     float64
+}
+
+const (
+	defaultWeightImportance    = 0.3
+	defaultWeightUrgency       = 0.3
+	defaultWeightUnblocks      = 0.2
+	defaultWeightGoalRelevance = 0.1
+	defaultWeightEffortFit     = 0.1
+	defaultNowLimit            = 10
+	// urgencyHorizon is how far ahead a deadline exerts urgency: a task due
+	// in a week has urgency 0; one due now is 1; inside, urgency is linear.
+	urgencyHorizon = 7 * 24 * time.Hour
+)
+
+// DefaultWeights returns the standard scoring weights (sum 1.0).
+func DefaultWeights() Weights {
+	return Weights{
+		Importance:    defaultWeightImportance,
+		Urgency:       defaultWeightUrgency,
+		Unblocks:      defaultWeightUnblocks,
+		GoalRelevance: defaultWeightGoalRelevance,
+		EffortFit:     defaultWeightEffortFit,
+	}
+}
+
+// RankOptions control a ranking run. Zero values mean "defaults". Options are
+// deterministic: Now is an explicit clock input so tests can freeze time.
+type RankOptions struct {
+	Now              time.Time
+	Limit            int      // cap on the "now set"; <=0 = default 10
+	ContextTags      []string // non-empty: hard filter, only tasks sharing a tag
+	AvailableMinutes int      // 0 = window unknown (effort fit scores 0)
+	Weights          *Weights // nil = defaults
+}
+
+// Score is the computed contribution of each dimension in [0,1] plus the
+// weighted Total.
+type Score struct {
+	Importance    float64 `json:"importance"`
+	Urgency       float64 `json:"urgency"`
+	Unblocks      float64 `json:"unblocks"`
+	GoalRelevance float64 `json:"goal_relevance"`
+	EffortFit     float64 `json:"effort_fit"`
+	Total         float64 `json:"total"`
+}
+
+// Reason is a stable, client-facing explanation tag.
+type Reason string
+
+const (
+	ReasonHighImportance Reason = "high_importance"
+	ReasonOverdue        Reason = "overdue"
+	ReasonNearDeadline   Reason = "near_deadline"
+	ReasonUnblocks       Reason = "unblocks"
+	ReasonGoalRelevance  Reason = "goal_relevance"
+	ReasonEffortFit      Reason = "effort_fit"
+	ReasonFallback       Reason = "no_priority_signals"
+
+	ReasonBlocked       Reason = "blocked"
+	ReasonWrongContext  Reason = "wrong_context"
+	ReasonNotActionable Reason = "not_actionable"
+)
+
+// Candidate is one ranked task: the projection of a task plus its score and
+// the reasons behind it.
+type Candidate struct {
+	Task    SchedulableTask
+	Score   Score
+	Reasons []Reason
+}
+
+// ExcludedNote explains why a task was hard-filtered out of the now set.
+type ExcludedNote struct {
+	Task   SchedulableTask
+	Reason Reason
+}
+
+// RankTasks applies the hard filters (blocked, wrong context, not actionable),
+// scores the rest, and returns the capped, deterministically ordered "now set"
+// plus the excluded tasks with their reasons. Output is a derived projection —
+// the snapshot is never modified.
+func RankTasks(snap Snapshot, opts RankOptions) ([]Candidate, []ExcludedNote) {
+	w := DefaultWeights()
+	if opts.Weights != nil {
+		w = *opts.Weights
+	}
+	if opts.Now.IsZero() {
+		opts.Now = time.Now().UTC()
+	}
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = defaultNowLimit
+	}
+
+	cands := make([]Candidate, 0, len(snap.Tasks))
+	excluded := make([]ExcludedNote, 0)
+	for _, t := range snap.Tasks {
+		if t.Status != TaskStatusPending && t.Status != TaskStatusInProgress {
+			excluded = append(excluded, ExcludedNote{Task: t, Reason: ReasonNotActionable})
+			continue
+		}
+		if len(t.BlockedBy) > 0 {
+			excluded = append(excluded, ExcludedNote{Task: t, Reason: ReasonBlocked})
+			continue
+		}
+		if len(opts.ContextTags) > 0 && !sharesTag(t.Tags, opts.ContextTags) {
+			excluded = append(excluded, ExcludedNote{Task: t, Reason: ReasonWrongContext})
+			continue
+		}
+		cands = append(cands, Candidate{Task: t, Score: scoreTask(t, opts.Now, opts.AvailableMinutes, w)})
+	}
+
+	// Reasons must explain the candidate; a signal-free task keeps a fallback
+	// so "candidate without explanation" never happens.
+	for i := range cands {
+		cands[i].Reasons = reasonsFor(&cands[i])
+	}
+
+	sort.Slice(cands, func(i, j int) bool {
+		if d := cands[i].Score.Total - cands[j].Score.Total; d != 0 {
+			return d > 0
+		}
+		return cands[i].Task.ID < cands[j].Task.ID
+	})
+	if len(cands) > limit {
+		cands = cands[:limit]
+	}
+	sort.Slice(excluded, func(i, j int) bool { return excluded[i].Task.ID < excluded[j].Task.ID })
+
+	return cands, excluded
+}
+
+func scoreTask(t SchedulableTask, now time.Time, availableMin int, w Weights) Score {
+	s := Score{
+		Importance:    clamp01(float64(t.Importance-1) / 4),
+		Urgency:       urgency(t.DueAt, now),
+		Unblocks:      clamp01(float64(t.Unblocks) / 3),
+		GoalRelevance: bool01(t.GoalRelevant),
+		EffortFit:     effortFit(t.EffortMin, availableMin),
+	}
+	s.Total = w.Importance*s.Importance + w.Urgency*s.Urgency +
+		w.Unblocks*s.Unblocks + w.GoalRelevance*s.GoalRelevance +
+		w.EffortFit*s.EffortFit
+	return s
+}
+
+// urgency is 1 for overdue, 0 beyond the horizon, linear inside it.
+func urgency(due *time.Time, now time.Time) float64 {
+	if due == nil {
+		return 0
+	}
+	remaining := due.Sub(now)
+	if remaining <= 0 {
+		return 1
+	}
+	if remaining >= urgencyHorizon {
+		return 0
+	}
+	return 1 - float64(remaining)/float64(urgencyHorizon)
+}
+
+// effortFit scores how well a task's estimate fits the available window:
+// 1 when it fits inside, window/effort when it overruns, 0 when either side
+// is unknown (effort 0 or no window).
+func effortFit(effortMin, availableMin int) float64 {
+	if effortMin <= 0 || availableMin <= 0 {
+		return 0
+	}
+	return clamp01(float64(availableMin) / float64(effortMin))
+}
+
+func reasonsFor(c *Candidate) []Reason {
+	s := c.Score
+	var out []Reason
+	if s.Importance >= 0.75 {
+		out = append(out, ReasonHighImportance)
+	}
+	switch {
+	case c.Task.DueAt != nil && s.Urgency >= 1:
+		out = append(out, ReasonOverdue)
+	case c.Task.DueAt != nil && s.Urgency > 0:
+		out = append(out, ReasonNearDeadline)
+	}
+	if s.Unblocks > 0 {
+		out = append(out, ReasonUnblocks)
+	}
+	if s.GoalRelevance > 0 {
+		out = append(out, ReasonGoalRelevance)
+	}
+	if s.EffortFit >= 0.5 {
+		out = append(out, ReasonEffortFit)
+	}
+	if len(out) == 0 {
+		out = append(out, ReasonFallback)
+	}
+	return out
+}
+
+func sharesTag(have, want []string) bool {
+	for _, h := range have {
+		for _, w := range want {
+			if h == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+func bool01(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}

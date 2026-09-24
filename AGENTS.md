@@ -62,6 +62,12 @@ haven't reasoned about.
   bytes live in a `BlobStore` (disk now, object storage later behind the same
   port). Privacy is **inherited from the note at upload time**; soft-deleted
   attachments' bytes are never served.
+- **Scheduler**: `GET /api/v1/now` is a **derived projection, never persisted**.
+  `domain.RankTasks` is a pure function over a read-only snapshot; the
+  application builds the snapshot from ports and never writes task state on the
+  read path. Hard filters (not-actionable, blocked deps, wrong context) run
+  before weighted scoring; every candidate and every exclusion carries a
+  reason; ordering is deterministic (ties break by note id).
 
 ## 4. Privacy discipline
 

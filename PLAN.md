@@ -32,16 +32,25 @@ green with its own TDD red phase before the next begins.
   `Range` → `206`, soft delete. Streaming via `http.ServeContent`.
 - Media bytes never touch SQLite; `BLOB_DIR` is outside the database.
 
-## Stage 2 — Scheduler ("what should I do now")
+## Stage 2 — Scheduler ✅ (done)
 
-- Deterministic scoring function over a state snapshot → ranked candidates
-  with reasons (explainable, e.g. `cycle`, `near_deadline`).
-- Inputs: importance, deadline-derived urgency, effort vs available window,
-  dependency blockers, context tags, goal relevance, recurrence pressure,
-  execution history.
-- Hard filters first (blocked deps, wrong context), then rank.
-- Output is a **derived projection** — never stored as task state.
-- Endpoint: `GET /api/v1/now` (or `candidates`) returning capped "now set".
+- `GET /api/v1/now` is a **derived projection** computed by a pure domain
+  function (`domain.RankTasks`) over a read-only snapshot — the store is only
+  queried, never written; task state is never mutated on the read path.
+- **Hard filters run first**: not-actionable (done/cancelled → `not_actionable`),
+  tasks with open blocking dependencies (`blocked`), tasks outside the requested
+  context tags (`wrong_context`). Exclusions carry their reason too.
+- **Deterministic weighted scoring** (defaults): importance .3 · urgency .3
+  (linear over a 7-day horizon, overdue = 1) · unblocks .2 (open dependents,
+  normalized by 3) · goal relevance .1 (`derived_from`/`part_of` lineage reaching
+  a goal note, depth-capped and cycle-safe) · effort fit .1 (estimate vs the
+  `available_minutes` window). Ties break by note id.
+- **Explainable**: every candidate carries ≥1 reason (`high_importance`,
+  `overdue`, `near_deadline`, `unblocks`, `goal_relevance`, `effort_fit`, or
+  `no_priority_signals`).
+- **Capped "now set"**: `limit` (default 10), optionally narrowed by `tags`
+  (context) and `available_minutes`.
+- Recurrence pressure and execution-history inputs arrive with Stages 3 + 4.
 
 ## Stage 3 — Task instances & recurrence
 

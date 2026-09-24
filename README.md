@@ -92,6 +92,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments |
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (blob kept for later GC) |
+| `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
 | `GET` | `/healthz` | liveness |
 
 **Graph edges:** returned edges are stored kinds; `depends_on` edges also yield
@@ -105,6 +106,19 @@ MIME, size, checksum, privacy) lives with the note. Content responses support
 `Range` requests → `206 Partial Content`, so video/audio seek and resume work
 on mobile. An attachment inherits its note's `PrivacyScope` at upload time; a
 soft-deleted attachment's bytes are never served.
+
+**Scheduler (`/api/v1/now`):** a deterministic, weighted projection answering
+"what should I do now?". Hard filters run first — not-actionable (done /
+cancelled), tasks whose open dependencies block them, and tasks outside the
+requested context tags. The rest are ranked by importance (weight .3), deadline
+urgency (.3 — linear over a 7-day horizon, overdue = 1), unblocks (.2 — how
+many open tasks depend on this one), goal relevance (.1 — `derived_from` or
+`part_of` lineage reaching a goal note) and effort fit (.1 — estimate vs the
+`available_minutes` window). Every candidate carries at least one reason
+(`high_importance`, `overdue`, `near_deadline`, `unblocks`, `goal_relevance`,
+`effort_fit`, or `no_priority_signals`). The result is capped (`limit`,
+default 10), deterministically ordered, and **never persisted**: scheduling
+never writes task state.
 
 ## Architecture
 
@@ -130,6 +144,6 @@ make vet
 
 ## Roadmap
 
-Stage 1 (this): note core + graph API. Planned: scheduler ("what should I do
-now"), task instances & recurrence, execution history, AI proposals with
-privacy-scoped context. See `PLAN.md` and `TODO.md`.
+Stage 1 (done): note core + graph API. Stage 1.5 (done): attachments & media.
+Stage 2 (done): scheduler. Planned: task instances & recurrence, execution
+history, AI proposals with privacy-scoped context. See `PLAN.md` and `TODO.md`.

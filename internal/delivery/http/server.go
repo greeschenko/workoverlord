@@ -48,6 +48,9 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/attachments/{id}/content", s.getAttachmentContent)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
 
+	// Scheduler: the derived "what should I do now" projection (read-only).
+	mux.HandleFunc("GET /api/v1/now", s.now)
+
 	return mux
 }
 

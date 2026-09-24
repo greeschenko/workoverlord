@@ -16,6 +16,7 @@ type Services struct {
 	Notes       *NoteService
 	Graph       *GraphService
 	Attachments *AttachmentService
+	Scheduler   *SchedulerService
 }
 
 // Option customizes the Services bundle after construction.
@@ -36,6 +37,7 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Notes:       &NoteService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Graph:       &GraphService{store: store},
 		Attachments: newAttachmentService(store, blobs, 0),
+		Scheduler:   &SchedulerService{store: store, now: func() time.Time { return time.Now().UTC() }},
 	}
 	for _, o := range opts {
 		o(svc)

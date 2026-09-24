@@ -61,14 +61,31 @@ before implementation.
 - [ ] Resumable chunked uploads for very large files
 - [ ] S3-compatible `BlobStore` adapter (same port)
 
-## Stage 2 — Scheduler (next)
+## Stage 2 — Scheduler ✅ (done)
 
-- [ ] Red: candidate ranking tests (importance, urgency from deadline,
-      blockers, context filter, goal relevance)
-- [ ] Red: explainable-reason tests (each candidate carries a reason)
-- [ ] `Scheduler` domain service (pure function over snapshot)
-- [ ] `GET /api/v1/now` endpoint with capped "now set"
-- [ ] Wire history inputs once Stage 4 exists
+### Red phase (specs) → Green
+
+- [x] Domain red: candidate ranking tests (importance, deadline urgency,
+      blockers, context filter, goal relevance, effort fit, unblocks,
+      cap, determinism, reason-on-every-candidate)
+- [x] Domain green: `RankTasks` / `Snapshot` / `SchedulableTask` — pure
+      function over a read-only snapshot; hard filters before scoring;
+      sorted, capped "now set"; exclusions carry reasons
+- [x] Application red: `/now` use-case tests (blockers from `depends_on`,
+      unblocks count, goal relevance via `derived_from` and `part_of`,
+      deleted-task/privacy guards, never-persists projection test)
+- [x] Application green: `SchedulerService.Now` loads snapshot + calls domain
+- [x] HTTP red: `GET /api/v1/now` handler tests (ranking order, `limit`,
+      `tags`, `available_minutes`, empty set `[]`, bad query → 400)
+- [x] HTTP green: scheduler route, handler, query parsing
+- [x] README / AGENTS / PLAN / TODO updated; `go vet` + `gofmt` clean;
+      `go test ./...` green
+
+### Notes
+
+- Default weights: importance .3 · urgency .3 · unblocks .2 · goal relevance .1
+  · effort fit .1; `Weights` override is supported by the domain rule.
+- History + recurrence inputs arrive once Stages 3/4 exist.
 
 ## Stage 3 — Task instances & recurrence
 
