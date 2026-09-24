@@ -1,0 +1,50 @@
+// Package httpapi exposes the application over HTTP/JSON for any client:
+// desktop (Tauri), web, and mobile. Handlers are thin: they parse input, call
+// application services, and map domain errors onto a stable error envelope.
+// It is versioned under /api/v1 so future breaking changes can live at /api/v2.
+package httpapi
+
+import (
+	"net/http"
+
+	"workoverlord/internal/application"
+)
+
+// Server wires application services into HTTP routes.
+type Server struct {
+	svc *application.Services
+}
+
+// NewHandler builds the full HTTP handler (routes + services).
+func NewHandler(svc *application.Services) http.Handler {
+	s := &Server{svc: svc}
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", s.health)
+
+	// Notes CRUD + transitions.
+	mux.HandleFunc("POST /api/v1/notes", s.createNote)
+	mux.HandleFunc("GET /api/v1/notes", s.listNotes)
+	mux.HandleFunc("GET /api/v1/notes/roots", s.roots)
+	mux.HandleFunc("GET /api/v1/notes/{id}", s.getNote)
+	mux.HandleFunc("PATCH /api/v1/notes/{id}", s.updateNote)
+	mux.HandleFunc("DELETE /api/v1/notes/{id}", s.deleteNote)
+	mux.HandleFunc("POST /api/v1/notes/{id}/promote", s.promoteNote)
+	mux.HandleFunc("POST /api/v1/notes/{id}/demote", s.demoteNote)
+
+	// Relations (edges).
+	mux.HandleFunc("PUT /api/v1/relations", s.addRelation)
+	mux.HandleFunc("DELETE /api/v1/relations", s.removeRelation)
+
+	// Graph navigation.
+	mux.HandleFunc("GET /api/v1/notes/{id}/graph", s.graph)
+	mux.HandleFunc("GET /api/v1/notes/{id}/children", s.children)
+	mux.HandleFunc("GET /api/v1/notes/{id}/parents", s.parents)
+	mux.HandleFunc("GET /api/v1/notes/{id}/backlinks", s.backlinks)
+
+	return mux
+}
+
+func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}

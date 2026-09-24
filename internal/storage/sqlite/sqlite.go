@@ -1,0 +1,362 @@
+// Package sqlite implements repository.Store on SQLite via the pure-Go driver
+// modernc.org/sqlite (no CGO — cross-compiles cleanly for desktop/mobile and
+// builds inside slim Docker images). It is one adapter behind the ports; the
+// storage technology can change without touching application or domain code.
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"workoverlord/internal/domain"
+	"workoverlord/internal/repository"
+
+	// Register the pure-Go SQLite driver with database/sql.
+	_ "modernc.org/sqlite"
+)
+
+// Store is the SQLite adapter implementing repository.Store.
+type Store struct {
+	db *sql.DB
+}
+
+var _ repository.Store = (*Store)(nil)
+
+// Open opens (creating if needed) the SQLite database at path and migrates it
+// to the current schema. Use ":memory:" for a transient database.
+func Open(path string) (*Store, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
+	}
+	// A single connection serializes writes and avoids "database is locked"
+	// under the concurrency of an HTTP server on a local database.
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.Exec(`PRAGMA journal_mode = WAL`); err != nil && path != ":memory:" {
+		// WAL is a performance nicety; ":memory:" cannot use it.
+		_ = err
+	}
+	if _, err := db.Exec(schemaSQL); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate sqlite: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+const schemaSQL = `
+CREATE TABLE IF NOT EXISTS notes (
+	id               TEXT PRIMARY KEY,
+	type             TEXT NOT NULL,
+	title            TEXT NOT NULL,
+	body             TEXT NOT NULL DEFAULT '',
+	tags             TEXT NOT NULL DEFAULT '[]',
+	task_status      TEXT,
+	task_importance  INTEGER,
+	task_effort_min  INTEGER,
+	task_due_at      TEXT,
+	privacy          TEXT NOT NULL DEFAULT 'public',
+	preferred_parent TEXT NOT NULL DEFAULT '',
+	created_at       TEXT NOT NULL,
+	updated_at       TEXT NOT NULL,
+	deleted_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_notes_type      ON notes(type);
+CREATE INDEX IF NOT EXISTS idx_notes_deleted   ON notes(deleted_at);
+
+CREATE TABLE IF NOT EXISTS relations (
+	from_id TEXT NOT NULL,
+	to_id   TEXT NOT NULL,
+	kind    TEXT NOT NULL,
+	PRIMARY KEY (from_id, to_id, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_relations_to   ON relations(to_id);
+CREATE INDEX IF NOT EXISTS idx_relations_kind ON relations(kind);
+`
+
+// Close closes the underlying database.
+func (s *Store) Close() error { return s.db.Close() }
+
+// Create stores a new note.
+func (s *Store) Create(ctx context.Context, n *domain.Note) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO notes (id, type, title, body, tags, task_status,
+				task_importance, task_effort_min, task_due_at, privacy,
+				preferred_parent, created_at, updated_at, deleted_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			n.ID, string(n.Type), n.Title, n.Body, marshalTags(n.Tags),
+			taskCols(n.Task, 0), taskCols(n.Task, 1), taskCols(n.Task, 2), taskCols(n.Task, 3),
+			string(n.Privacy), n.PreferredParent,
+			timeRFC3339(n.CreatedAt), timeRFC3339(n.UpdatedAt), timePtrRFC3339(n.DeletedAt),
+		)
+		return err
+	})
+}
+
+// Get returns a note by id, including soft-deleted ones.
+func (s *Store) Get(ctx context.Context, id string) (*domain.Note, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, type, title, body, tags, task_status, task_importance,
+			task_effort_min, task_due_at, privacy, preferred_parent,
+			created_at, updated_at, deleted_at
+		FROM notes WHERE id = ?`, id)
+	n, err := scanNote(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return n, err
+}
+
+// List returns notes matching the filter, ordered by created_at then id.
+func (s *Store) List(ctx context.Context, f repository.NoteFilter) ([]*domain.Note, error) {
+	where := []string{"1=1"}
+	args := []any{}
+	if !f.IncludeDeleted {
+		where = append(where, "deleted_at IS NULL")
+	}
+	if len(f.Types) > 0 {
+		qs := make([]string, 0, len(f.Types))
+		for _, t := range f.Types {
+			qs = append(qs, "?")
+			args = append(args, string(t))
+		}
+		where = append(where, "type IN ("+strings.Join(qs, ",")+")")
+	}
+	if f.Tag != "" {
+		// Tags are stored as a JSON array; LIKE matches the substring
+		// including quotes so exact tags are required in practice.
+		where = append(where, "tags LIKE ?")
+		args = append(args, "%\""+f.Tag+"\"%")
+	}
+	if len(f.Statuses) > 0 {
+		qs := make([]string, 0, len(f.Statuses))
+		for _, st := range f.Statuses {
+			qs = append(qs, "?")
+			args = append(args, string(st))
+		}
+		where = append(where, "task_status IN ("+strings.Join(qs, ",")+")")
+	}
+	query := `
+		SELECT id, type, title, body, tags, task_status, task_importance,
+			task_effort_min, task_due_at, privacy, preferred_parent,
+			created_at, updated_at, deleted_at
+		FROM notes WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY created_at ASC, id ASC`
+	if f.Limit > 0 {
+		query += fmt.Sprintf(" LIMIT %d", f.Limit)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*domain.Note
+	for rows.Next() {
+		n, err := scanNote(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// Update overwrites a note.
+func (s *Store) Update(ctx context.Context, n *domain.Note) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE notes SET type=?, title=?, body=?, tags=?, task_status=?,
+				task_importance=?, task_effort_min=?, task_due_at=?, privacy=?,
+				preferred_parent=?, updated_at=?, deleted_at=?
+			WHERE id=?`,
+			string(n.Type), n.Title, n.Body, marshalTags(n.Tags),
+			taskCols(n.Task, 0), taskCols(n.Task, 1), taskCols(n.Task, 2), taskCols(n.Task, 3),
+			string(n.Privacy), n.PreferredParent, timeRFC3339(n.UpdatedAt), timePtrRFC3339(n.DeletedAt),
+			n.ID,
+		)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return fmt.Errorf("%w: %s", domain.ErrNotFound, n.ID)
+		}
+		return nil
+	})
+}
+
+// SoftDelete marks a note deleted.
+func (s *Store) SoftDelete(ctx context.Context, id string, at time.Time) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE notes SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
+			timeRFC3339(at), timeRFC3339(at), id)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			// Either absent or already deleted. Distinguish: try a read.
+			var exists int
+			if err := tx.QueryRowContext(ctx,
+				"SELECT 1 FROM notes WHERE id=?", id).Scan(&exists); err == sql.ErrNoRows {
+				return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+			}
+		}
+		return nil
+	})
+}
+
+// Add stores a relation, guarding against duplicates via the primary key.
+func (s *Store) Add(ctx context.Context, r domain.Relation) error {
+	_, err := s.db.ExecContext(ctx,
+		"INSERT INTO relations (from_id, to_id, kind) VALUES (?,?,?)",
+		r.FromID, r.ToID, string(r.Kind))
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return fmt.Errorf("%w: %s %s %s", domain.ErrDuplicateRelation, r.FromID, r.Kind, r.ToID)
+	}
+	return err
+}
+
+// Remove deletes a relation. Idempotent.
+func (s *Store) Remove(ctx context.Context, from, to string, kind domain.RelationKind) error {
+	_, err := s.db.ExecContext(ctx,
+		"DELETE FROM relations WHERE from_id=? AND to_id=? AND kind=?",
+		from, to, string(kind))
+	return err
+}
+
+// ListAll returns every relation, deterministically ordered.
+func (s *Store) ListAll(ctx context.Context) ([]domain.Relation, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT from_id, to_id, kind FROM relations ORDER BY from_id, kind, to_id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.Relation
+	for rows.Next() {
+		var r domain.Relation
+		if err := rows.Scan(&r.FromID, &r.ToID, &r.Kind); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// dbExec runs fn inside a transaction and rolls back on error.
+func (s *Store) dbExec(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// scanNote reads a note row from any Scanner (row or rows).
+type scanner interface{ Scan(dest ...any) error }
+
+func scanNote(s scanner) (*domain.Note, error) {
+	var (
+		id, typ, title, body, tags, privacy, preferred string
+		createdAt, updatedAt                           string
+		taskStatus                                     sql.NullString
+		taskImportance, taskEffort                     sql.NullInt64
+		taskDueAt                                      sql.NullString
+		deletedAt                                      sql.NullString
+	)
+	if err := s.Scan(&id, &typ, &title, &body, &tags, &taskStatus,
+		&taskImportance, &taskEffort, &taskDueAt, &privacy, &preferred,
+		&createdAt, &updatedAt, &deletedAt); err != nil {
+		return nil, err
+	}
+	n := &domain.Note{
+		ID: id, Type: domain.NoteType(typ), Title: title, Body: body,
+		Tags: unmarshalTags(tags), Privacy: domain.PrivacyScope(privacy),
+		PreferredParent: preferred,
+	}
+	n.CreatedAt = parseRFC3339(createdAt)
+	n.UpdatedAt = parseRFC3339(updatedAt)
+	if deletedAt.Valid {
+		d := parseRFC3339(deletedAt.String)
+		n.DeletedAt = &d
+	}
+	if taskStatus.Valid {
+		n.Task = &domain.TaskAttributes{
+			Status:     domain.TaskStatus(taskStatus.String),
+			Importance: int(taskImportance.Int64),
+			EffortMin:  int(taskEffort.Int64),
+		}
+		if taskDueAt.Valid {
+			d := parseRFC3339(taskDueAt.String)
+			n.Task.DueAt = &d
+		}
+	}
+	return n, nil
+}
+
+// taskCols returns the nullable column value for index i of a TaskAttributes:
+// 0 status, 1 importance, 2 effort, 3 due_at.
+func taskCols(ta *domain.TaskAttributes, i int) any {
+	if ta == nil {
+		return nil
+	}
+	switch i {
+	case 0:
+		return string(ta.Status)
+	case 1:
+		return ta.Importance
+	case 2:
+		return ta.EffortMin
+	case 3:
+		return timePtrRFC3339(ta.DueAt)
+	}
+	return nil
+}
+
+func marshalTags(tags []string) string {
+	b, err := json.Marshal(tags)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func unmarshalTags(raw string) []string {
+	var tags []string
+	if err := json.Unmarshal([]byte(raw), &tags); err != nil {
+		return nil
+	}
+	return tags
+}
+
+func timeRFC3339(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+func timePtrRFC3339(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return timeRFC3339(*t)
+}
+
+func parseRFC3339(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339Nano, s)
+	return t
+}

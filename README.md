@@ -1,0 +1,115 @@
+# WorkOverlord
+
+> **"What should I do now?"** — a personal knowledge + task system where everything is a note, and a task is just a note you've decided to act on.
+
+## Concept
+
+```
+            EVERYTHING IS A NOTE  (knowledge)
+            ├─ informational note   → idea, reference, captured thought (Intent)
+            ├─ goal note            → outcome + target date
+            ├─ plan note            → groups tasks toward a goal
+            └─ task note            → a note marked ACTIONABLE
+                  └─ relations      → part_of · depends_on · related_to · derived_from
+```
+
+- **Notes are the universal block.** Pure information has no task baggage.
+- **Promote / demote** turns an info note into a task note (gains status, importance, effort, due date) and back — blocked while the note has children or dependents.
+- **Obsidian-style graph.** Any note links to any note; `part_of` is a DAG (multiple parents allowed). `depends_on` is acyclic; its inverse **`blocks` is derived, never stored**. Backlinks are first-class.
+- **Mind-map-first.** The API is designed around neighborhood graph queries (roots, expand-at-depth, children, parents, backlinks) so any client — Tauri desktop, web, mobile — can render a Canvas/WebGPU graph.
+
+## Run it
+
+Local:
+
+```sh
+go run ./cmd/api            # or: make run
+curl localhost:8080/healthz
+```
+
+Docker:
+
+```sh
+make docker && make docker-run
+```
+
+VPS / systemd — the same binary, configured by env vars:
+
+```
+ADDR=:8080
+DB_PATH=/path/to/workoverlord.db   # or :memory: for a transient DB
+```
+
+## Quick tour
+
+```sh
+# Capture an idea (an info note)
+curl -X POST localhost:8080/api/v1/notes \
+  -d '{"type":"info","title":"Master recursion"}'
+
+# Promote it into a task
+curl -X POST localhost:8080/api/v1/notes/{id}/promote \
+  -d '{"importance":4,"effort_min":45}'
+
+# Link notes into a graph
+curl -X PUT localhost:8080/api/v1/relations \
+  -d '{"from":"{child}","to":"{parent}","kind":"part_of"}'
+
+# Navigate like a mind map
+curl "localhost:8080/api/v1/notes/roots"
+curl "localhost:8080/api/v1/notes/{id}/graph?depth=2"
+curl "localhost:8080/api/v1/notes/{id}/backlinks"
+```
+
+## API
+
+Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
+`{"error":{"code":"cycle","message":"…"}}` — clients switch on `code`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/notes` | create note (info or task) |
+| `GET` | `/api/v1/notes` | list + filter (`type`, `tag`, `status`, `include_deleted`) |
+| `GET` | `/api/v1/notes/{id}` | get one |
+| `PATCH` | `/api/v1/notes/{id}` | update title/body/tags/privacy |
+| `DELETE` | `/api/v1/notes/{id}` | soft delete (relations survive) |
+| `POST` | `/api/v1/notes/{id}/promote` | info → task |
+| `POST` | `/api/v1/notes/{id}/demote` | task → info (guarded) |
+| `PUT` | `/api/v1/relations` | add edge (validated) |
+| `DELETE` | `/api/v1/relations?from&to&kind` | remove edge (idempotent) |
+| `GET` | `/api/v1/notes/roots` | parentless notes (first render) |
+| `GET` | `/api/v1/notes/{id}/graph?depth&kinds` | neighborhood query |
+| `GET` | `/api/v1/notes/{id}/children` `/parents` | tree navigation |
+| `GET` | `/api/v1/notes/{id}/backlinks` | what points here |
+| `GET` | `/healthz` | liveness |
+
+**Graph edges:** returned edges are stored kinds; `depends_on` edges also yield
+their derived `blocks` inverse. Kind filters are exact — they restrict both
+traversal and the reported edges.
+
+## Architecture
+
+```
+delivery/http      ← handlers, routing, error envelope (presentation)
+application        ← use cases, validation orchestration
+domain             ← entities, value objects, invariants (no deps)
+repository         ← ports (interfaces)
+storage/sqlite     ← adapter (pure-Go SQLite, CGO-free, swappable)
+storage/memory     ← in-memory adapter (tests, reference)
+```
+
+DDD layering with strict dependency direction; storage is behind ports so the
+technology can change without touching domain or application code.
+
+## Development
+
+```sh
+make test    # full suite (TDD: red → green → refactor)
+make vet
+```
+
+## Roadmap
+
+Stage 1 (this): note core + graph API. Planned: scheduler ("what should I do
+now"), task instances & recurrence, execution history, AI proposals with
+privacy-scoped context. See `PLAN.md` and `TODO.md`.

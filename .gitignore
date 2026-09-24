@@ -1,0 +1,15 @@
+# Local database
+workoverlord.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Build artifacts
+/bin/
+/api
+out/
+
+# Editor cruft
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,69 @@
+# PLAN.md — Roadmap
+
+The system answers **"What should I do now?"** in stages. Each stage ships
+green with its own TDD red phase before the next begins.
+
+## Stage 1 — Note core + graph API ✅ (done)
+
+- Domain: universal `Note`, task promotion (`promote`/`demote`), relations
+  (`part_of` DAG · `depends_on` acyclic · `related_to` undirected ·
+  `derived_from` · derived `blocks`), privacy scope, soft delete.
+- Ports + adapters: `repository.Store` interface, in-memory + SQLite adapters
+  sharing one conformance suite.
+- Application: note use cases, relation validation with graph guards
+  (cycle / duplicate / self), neighborhood graph traversal, roots /
+  children / parents / backlinks.
+- Delivery: HTTP/JSON under `/api/v1`, stable error envelope.
+- Run anywhere: local process, Docker (CGO-free static binary), VPS via env.
+- Docs: README / AGENTS / PLAN / TODO.
+
+## Stage 2 — Scheduler ("what should I do now")
+
+- Deterministic scoring function over a state snapshot → ranked candidates
+  with reasons (explainable, e.g. `cycle`, `near_deadline`).
+- Inputs: importance, deadline-derived urgency, effort vs available window,
+  dependency blockers, context tags, goal relevance, recurrence pressure,
+  execution history.
+- Hard filters first (blocked deps, wrong context), then rank.
+- Output is a **derived projection** — never stored as task state.
+- Endpoint: `GET /api/v1/now` (or `candidates`) returning capped "now set".
+
+## Stage 3 — Task instances & recurrence
+
+- `TaskInstance` = a scheduled occurrence of a task note (always create dated
+  copies for uniformity; one-off tasks get exactly one).
+- Recurrence rule lives on the task note; instances are materialized over a
+  horizon.
+- Instance dates match the rule unless explicitly overridden (flagged).
+- Scheduler consumes instances instead of raw task notes.
+
+## Stage 4 — Execution history
+
+- `Execution` records: start/end, outcome (done/deferred/cancelled/partial),
+  effort spent, note, context snapshot.
+- Feeds the scheduler: observed duration, deferral patterns, context
+  tendencies.
+- Immutable-after-terminal transitions (explicit re-open only).
+
+## Stage 5 — AI proposals + privacy
+
+- AI → `Proposal` → application layer → domain validation → state.
+  AI never writes state directly.
+- Proposal kinds: `PlanProposal`, `TaskProposal`, suggestions.
+- Privacy-scoped context assembly: only notes whose `PrivacyScope` permits the
+  target AI tier enter the prompt. Local-AI-only and cloud-forbidden notes
+  are pruned for the wrong tier.
+
+## Cross-cutting concerns (deferred until needed)
+
+- Full-text search (graph clients need it early — reconsider placement).
+- Graph rendering on Canvas/WebGPU in the Tauri/desktop client.
+- Sync / multi-device (deliberately undecided).
+- Storage evolution (Postgres, document, graph) — only through ports.
+
+## Principles
+
+1. Domain model and business rules first; storage/UI/sync last.
+2. Red phase first for every feature.
+3. AI is an assistant, not the domain.
+4. Same binary runs locally, in Docker, on a VPS, later in the cloud.
