@@ -101,6 +101,9 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes/{id}/executions/end` | close the open session (`status`, `effort_min`) |
 | `POST` | `/api/v1/executions/{id}/reopen` | restart a deferred session |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
+| `GET` | `/api/v1/ai/context?tier=local\|cloud` | privacy-pruned prompt snapshot for an AI tier |
+| `POST` | `/api/v1/ai/proposals` | generate proposals from the pruned context (read-only) |
+| `POST` | `/api/v1/ai/proposals/apply` | validate + apply one proposal (`kind` = `task` \| `plan`) |
 | `GET` | `/healthz` | liveness |
 
 **Graph edges:** returned edges are stored kinds; `depends_on` edges also yield
@@ -168,6 +171,24 @@ session records an outcome (`done`, `cancelled`, `deferred`) and the actual
 the scheduler never opens or closes them. History indirectly drives ranking
 through the snapshot's observed-effort and deferral statistics.
 
+**AI proposals & privacy:** the AI layer is a proposal pipeline, never a direct
+writer. `POST /api/v1/ai/proposals` prunes the note store to what the
+**provider's own tier** may see — `public` notes go anywhere, `local-ai` notes
+only to on-device models, `cloud-forbidden` notes to nobody (fail-closed;
+soft-deleted notes never travel either) — and hands that pruned context to a
+provider behind the `repository.AIClient` port. Proposals come back as two
+shapes: `task` (delta suggestions on an existing task note; nil fields mean
+"leave untouched") and `plan` (create a new note, optionally under an existing
+`part_of` parent). `POST /api/v1/ai/proposals/apply` validates each proposal
+against the **same domain invariants as human input** (PATCH merge for task,
+note-create rules for plan, graph checks for the parent edge) and only then
+persists — a rejected proposal leaves state untouched (400/404/409 contract).
+Providers are pluggable: the reference `Stub` adapter demonstrates the port
+deterministically; real Ollama/OpenAI clients implement the same interface.
+With no provider configured, generation fails closed with `ai_unavailable`
+(503); **applying** never depends on a provider. `GET /api/v1/ai/context?tier=`
+lets clients and audits preview the pruning before anything reaches a model.
+
 ## Architecture
 
 ```
@@ -195,5 +216,6 @@ make vet
 Stage 1 (done): note core + graph API. Stage 1.5 (done): attachments & media.
 Stage 2 (done): scheduler. Stage 2.5a (done): task instances & recurrence.
 Stage 2.5b (done): execution history feeding observed effort + deferral
-pressure into the scheduler. Planned: AI proposals with privacy-scoped context.
-See `PLAN.md` and `TODO.md`.
+pressure into the scheduler. Stage 5 (done): AI proposals + privacy-scoped
+context assembly behind a swappable provider port. Next: whichever backlog item
+the client needs first (see `PLAN.md` / `TODO.md`).

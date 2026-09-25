@@ -45,6 +45,9 @@ func TestMapError(t *testing.T) {
 		{"execution_terminal", domain.ErrExecutionTerminal, http.StatusConflict, "execution_terminal"},
 		{"execution_open", domain.ErrExecutionOpen, http.StatusConflict, "execution_open"},
 		{"no_open_execution", domain.ErrNoOpenExecution, http.StatusConflict, "no_open_execution"},
+		{"invalid_proposal", domain.ErrInvalidProposal, http.StatusBadRequest, "invalid_proposal"},
+		{"invalid_ai_tier", domain.ErrInvalidAITier, http.StatusBadRequest, "invalid_ai_tier"},
+		{"ai_unavailable", domain.ErrAIUnavailable, http.StatusServiceUnavailable, "ai_unavailable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

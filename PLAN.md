@@ -91,14 +91,25 @@ green with its own TDD red phase before the next begins.
 - Terminal states (`done`/`cancelled`) are immutable; only `deferred` can
   reopen to `open`. Mistakes are prevented, not papered over.
 
-## Stage 5 — AI proposals + privacy
+## Stage 5 — AI proposals + privacy (done)
 
 - AI → `Proposal` → application layer → domain validation → state.
-  AI never writes state directly.
-- Proposal kinds: `PlanProposal`, `TaskProposal`, suggestions.
-- Privacy-scoped context assembly: only notes whose `PrivacyScope` permits the
-  target AI tier enter the prompt. Local-AI-only and cloud-forbidden notes
-  are pruned for the wrong tier.
+  AI never writes state directly. Generation is read-only; applying
+  (`POST /api/v1/ai/proposals/apply`) validates against the same domain
+  invariants as human input before persisting — rejected proposals leave
+  state untouched.
+- Proposal kinds: `PlanProposal` (create a note, optionally under an existing
+  `part_of` parent) and `TaskProposal` (delta merge on an existing task note,
+  nil fields = untouched). Both live in `internal/domain/proposal.go`.
+- Privacy-scoped context assembly (`domain.BuildAIContext`): only notes whose
+  `PrivacyScope` permits the target AI tier enter the prompt. The rule is
+  fail-closed: `public` → any tier, `local-ai` → local only, `cloud-forbidden`
+  → no tier; deleted notes never travel. Context uses the **provider's own
+  tier** — where data physically travels is the boundary.
+- Provider integration behind the `repository.AIClient` port; local and cloud
+  are interchangeable. `internal/ai.Stub` is the deterministic reference
+  adapter; real Ollama/OpenAI clients implement the same interface. No
+  provider configured → generation fails closed (`ai_unavailable`, 503).
 
 ## Cross-cutting concerns (deferred until needed)
 

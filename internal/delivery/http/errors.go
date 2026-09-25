@@ -82,6 +82,12 @@ func mapError(err error) (int, string, string) {
 		return http.StatusConflict, "execution_open", err.Error()
 	case errors.Is(err, domain.ErrNoOpenExecution):
 		return http.StatusConflict, "no_open_execution", err.Error()
+	case errors.Is(err, domain.ErrInvalidProposal):
+		return http.StatusBadRequest, "invalid_proposal", err.Error()
+	case errors.Is(err, domain.ErrInvalidAITier):
+		return http.StatusBadRequest, "invalid_ai_tier", err.Error()
+	case errors.Is(err, domain.ErrAIUnavailable):
+		return http.StatusServiceUnavailable, "ai_unavailable", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

@@ -224,11 +224,11 @@ before implementation.
 
 ## Stage 5 — AI proposals + privacy
 
-- [ ] Red: proposal validation tests (AI proposal passes same domain
+- [x] Red: proposal validation tests (AI proposal passes same domain
       invariants as human input; rejected proposals leave state untouched)
-- [ ] `PlanProposal` / `TaskProposal` types + application flow
-- [ ] Privacy-scoped context assembly (per `PrivacyScope` × AI tier)
-- [ ] Local-AI and cloud-AI integration behind a port
+- [x] `PlanProposal` / `TaskProposal` types + application flow
+- [x] Privacy-scoped context assembly (per `PrivacyScope` × AI tier)
+- [x] Local-AI and cloud-AI integration behind a port
 
 ## Backlog / decisions
 
@@ -241,6 +241,22 @@ before implementation.
 - [x] **Duplicate create sentinel**: `domain.ErrDuplicateNote`; the store
       contract returns it on a duplicate id (memory + SQLite adapters, covered
       by the `storetest` conformance suite); HTTP maps it to `409 duplicate_note`.
+- [x] **AI proposal kinds**: `task` proposals are delta merges on an existing
+      task note (nil = leave untouched, exact PATCH semantics); `plan`
+      proposals create a new note, optionally under an existing `part_of`
+      parent. Both validate first; rejected proposals never touch state.
+      Sentinels: `invalid_proposal` → 400, `invalid_ai_tier` → 400,
+      `ai_unavailable` → 503.
+- [x] **AI tier boundary**: the pruning rule is fail-closed —
+      `public` → any tier, `local-ai` → local only, `cloud-forbidden` → no
+      tier, unknown scope → no tier. Context assembly uses the **provider's
+      own tier** (where data physically travels); deleted notes are pruned
+      unconditionally. `GET /api/v1/ai/context?tier=` exposes the pruning.
+- [x] **AI provider port**: `repository.AIClient` (local or cloud, swappable);
+      the deterministic `internal/ai.Stub` is the reference adapter. Real
+      Ollama/OpenAI clients can implement the same interface later. No
+      provider configured → generation fails closed; applying never depends
+      on a provider.
 
 ### Open
 

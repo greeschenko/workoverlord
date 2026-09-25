@@ -34,4 +34,7 @@ var (
 	ErrExecutionTerminal = errors.New("execution is terminal")
 	ErrExecutionOpen     = errors.New("note already has an open execution")
 	ErrNoOpenExecution   = errors.New("note has no open execution")
+	ErrInvalidProposal   = errors.New("invalid AI proposal")
+	ErrInvalidAITier     = errors.New("invalid AI tier")
+	ErrAIUnavailable     = errors.New("AI provider is not configured")
 )

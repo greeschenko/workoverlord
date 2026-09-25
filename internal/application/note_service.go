@@ -166,32 +166,13 @@ func (s *NoteService) SoftDeleteNote(ctx context.Context, id string) error {
 }
 
 // resyncInstances aligns a task template's instances with its current
-// recurrence rule: live instances from a stale schedule are dropped (they are
-// derivative artifacts of the old rule — terminal history is never touched),
-// then the new schedule is materialized.
+// recurrence rule. The logic lives on InstanceService.Resync (shared with the
+// proposal apply path so AI-applied changes behave exactly like human PATCH).
 func (s *NoteService) resyncInstances(ctx context.Context, id string) error {
 	if s.instances == nil {
 		return nil
 	}
-	existing, err := s.store.ListInstances(ctx, id)
-	if err != nil {
-		return err
-	}
-	for _, inst := range existing {
-		if !inst.IsTerminal() {
-			if err := s.store.DeleteInstance(ctx, inst.ID); err != nil {
-				return err
-			}
-		}
-	}
-	n, err := s.store.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if n.Task != nil && n.Task.Recurrence != nil {
-		_, err = s.instances.Materialize(ctx, id, 0)
-	}
-	return err
+	return s.instances.Resync(ctx, id)
 }
 
 // recurrencesEqual compares two recurrence rules by value; nil-nil is equal.

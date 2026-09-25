@@ -144,6 +144,35 @@ func (s *InstanceService) Cancel(ctx context.Context, id string) (*domain.TaskIn
 	return inst, nil
 }
 
+// Resync aligns a task template's instances with its current recurrence rule:
+// live instances from a stale schedule are hard-deleted (they are derivative
+// artifacts of the old rule — terminal history is execution provenance and is
+// never touched), then the new schedule is materialized. It is a no-op for
+// non-templates. Shared by the human PATCH path and the AI proposal apply path
+// so a task that changes its series behaves identically whichever way the
+// change arrived.
+func (s *InstanceService) Resync(ctx context.Context, noteID string) error {
+	existing, err := s.store.ListInstances(ctx, noteID)
+	if err != nil {
+		return err
+	}
+	for _, inst := range existing {
+		if !inst.IsTerminal() {
+			if err := s.store.DeleteInstance(ctx, inst.ID); err != nil {
+				return err
+			}
+		}
+	}
+	n, err := s.store.Get(ctx, noteID)
+	if err != nil {
+		return err
+	}
+	if n.Task != nil && n.Task.Recurrence != nil {
+		_, err = s.Materialize(ctx, noteID, 0)
+	}
+	return err
+}
+
 // materializeSeriesContinuation keeps a recurring template's series alive: a
 // completed/cancelled occurrence is followed by the next one within the
 // horizon — unless the template itself was closed.
