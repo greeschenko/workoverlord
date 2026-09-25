@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -133,6 +134,60 @@ func (s *Store) List(_ context.Context, f repository.NoteFilter) ([]*domain.Note
 		out = out[:f.Limit]
 	}
 	return out, nil
+}
+
+// Search implements the full-text recall contract: live notes whose combined
+// title/body/tags contain every query term as a word prefix (case-insensitive
+// by domain.Tokenize), narrowed by the query's types and exact tag, ordered
+// deterministically (created_at asc, id asc). Recall is intentionally not
+// capped here — the domain ranker caps, so top-N ranking stays correct.
+func (s *Store) Search(_ context.Context, q domain.SearchQuery) ([]*domain.Note, error) {
+	if len(q.Terms) == 0 {
+		return nil, fmt.Errorf("%w: empty query", domain.ErrInvalidSearchQuery)
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*domain.Note, 0)
+	for _, n := range s.notes {
+		if n.IsDeleted() {
+			continue
+		}
+		if len(q.Types) > 0 && !containsType(q.Types, n.Type) {
+			continue
+		}
+		if q.Tag != "" && !containsString(n.Tags, q.Tag) {
+			continue
+		}
+		words := domain.Tokenize(n.Title + " " + n.Body + " " + strings.Join(n.Tags, " "))
+		if !matchesAllPrefix(words, q.Terms) {
+			continue
+		}
+		out = append(out, cloneNote(n))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out, nil
+}
+
+// matchesAllPrefix reports whether every term prefixes at least one word.
+func matchesAllPrefix(words, terms []string) bool {
+	for _, term := range terms {
+		found := false
+		for _, w := range words {
+			if strings.HasPrefix(w, term) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Store) Add(_ context.Context, r domain.Relation) error {

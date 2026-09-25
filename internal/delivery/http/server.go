@@ -64,6 +64,9 @@ func NewHandler(svc *application.Services) http.Handler {
 	// Scheduler: the derived "what should I do now" projection (read-only).
 	mux.HandleFunc("GET /api/v1/now", s.now)
 
+	// Full-text search: recall in the store, ranking a pure domain rule.
+	mux.HandleFunc("GET /api/v1/search", s.search)
+
 	// AI proposals + privacy. Context shows exactly what a tier may see;
 	// generation is read-only; applying validates like human input.
 	mux.HandleFunc("GET /api/v1/ai/context", s.aiContext)

@@ -10,6 +10,7 @@ func TestMemoryStore(t *testing.T) {
 	s := New()
 	defer s.Close()
 	storetest.Check(t, s)
+	storetest.CheckSearch(t, s)
 	storetest.CheckAttachments(t, s)
 	storetest.CheckInstances(t, s)
 	storetest.CheckExecutions(t, s)

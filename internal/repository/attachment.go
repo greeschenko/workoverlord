@@ -63,5 +63,6 @@ type Store interface {
 	InstanceRepository
 	ExecutionRepository
 	EffortStatsRepository
+	SearchRepository
 	Close() error
 }

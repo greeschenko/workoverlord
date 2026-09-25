@@ -111,9 +111,34 @@ green with its own TDD red phase before the next begins.
   adapter; real Ollama/OpenAI clients implement the same interface. No
   provider configured → generation fails closed (`ai_unavailable`, 503).
 
+## Stage 6 — Full-text search ✅ (done)
+
+- Endpoint: `GET /api/v1/search?q=&type=&tag=&limit=`. Search is a derived
+  projection — reading it never writes state.
+- **Recall lives in the store** (which notes match), **ranking is a pure
+  domain rule** (`domain.RankSearchResults`, mirroring the scheduler). The
+  split keeps behavior identical across stores and the ranking rule
+  centralized:
+  - `repository.SearchRepository` port + `storetest.CheckSearch` conformance
+    suite (memory + SQLite must behave identically). Recall: all query terms
+    must match as word prefixes in title/body/tags (case-insensitive,
+    `domain.Tokenize` is the single word definition), deleted notes excluded,
+    `type`/exact `tag` filters applied, deterministic order (created_at asc,
+    id asc). Recall is intentionally uncapped — capping belongs to ranking.
+  - SQLite adapter: **FTS5 virtual table** (`notes_fts`) kept in sync on note
+    create/update/soft delete inside the same transactions; pre-Stage-6
+    databases are backfilled on open. Memory adapter scans the same content.
+- Ranking: weighted title (1.0) > body (0.6) > tag (0.4), normalized to [0,1],
+  ties broken by id, capped by `limit` (default 20). Every hit lists the
+  fields that matched (`title`/`body`/`tag`). Zero-score candidates are
+  dropped (recall-agreement guard).
+- Validation: empty/whitespace queries → `ErrInvalidSearchQuery` →
+  `invalid_search_query` (400); unknown `type=` rejected like note creation
+  (`invalid_note_type`); negative/non-numeric `limit` → `bad_request` (400).
+
 ## Cross-cutting concerns (deferred until needed)
 
-- Full-text search (graph clients need it early — reconsider placement).
+- Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.
 - Graph rendering on Canvas/WebGPU in the Tauri/desktop client.
 - Sync / multi-device (deliberately undecided).
 - Storage evolution (Postgres, document, graph) — only through ports.

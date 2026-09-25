@@ -62,7 +62,59 @@ func migrate(db *sql.DB) error {
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return err
 	}
+	// Stage 6 FTS index: populate it once for databases written before
+	// full-text search existed (later writes keep it in sync incrementally).
+	if err := backfillSearchIndex(db); err != nil {
+		return err
+	}
 	return nil
+}
+
+// backfillSearchIndex fills the FTS index for pre-Stage-6 databases. The
+// index is maintained by Create/Update/SoftDelete on fresh writes, so this
+// runs only while the index is empty — a database that already maintains it
+// is left alone. Soft-deleted notes are never indexed.
+func backfillSearchIndex(db *sql.DB) error {
+	var count int
+	if err := db.QueryRow(`SELECT count(*) FROM notes_fts`).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	rows, err := db.Query(`SELECT id, title, body, tags FROM notes WHERE deleted_at IS NULL`)
+	if err != nil {
+		return err
+	}
+	type indexed struct{ id, title, body, tags string }
+	var toIndex []indexed
+	for rows.Next() {
+		var r indexed
+		if err := rows.Scan(&r.id, &r.title, &r.body, &r.tags); err != nil {
+			rows.Close()
+			return err
+		}
+		toIndex = append(toIndex, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range toIndex {
+		if _, err := db.Exec(`
+			INSERT INTO notes_fts (note_id, searchable) VALUES (?, ?)`,
+			r.id, searchableText(r.title, r.body, unmarshalTags(r.tags))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// searchableText is what the FTS index stores: title + body + tags joined by
+// spaces. The memory adapter scans exactly this text, so both adapters
+// tokenize the same content and their recall agrees.
+func searchableText(title, body string, tags []string) string {
+	return title + " " + body + " " + strings.Join(tags, " ")
 }
 
 const schemaSQL = `
@@ -85,6 +137,10 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS idx_notes_type      ON notes(type);
 CREATE INDEX IF NOT EXISTS idx_notes_deleted   ON notes(deleted_at);
+
+-- Full-text search index (Stage 6). note_id is UNINDEXED (an FTS rowid alias
+-- would defeat the notes table's primary key); recall joins back to notes.
+CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(note_id UNINDEXED, searchable);
 
 CREATE TABLE IF NOT EXISTS relations (
 	from_id TEXT NOT NULL,
@@ -162,6 +218,16 @@ func (s *Store) Create(ctx context.Context, n *domain.Note) error {
 			string(n.Privacy), n.PreferredParent,
 			timeRFC3339(n.CreatedAt), timeRFC3339(n.UpdatedAt), timePtrRFC3339(n.DeletedAt),
 		)
+		if err != nil {
+			return err
+		}
+		// Keep the FTS index in sync (a deleted-looking create is never
+		// indexed; SoftDelete removes rows instead).
+		if !n.IsDeleted() {
+			_, err = tx.ExecContext(ctx,
+				`INSERT INTO notes_fts (note_id, searchable) VALUES (?, ?)`,
+				n.ID, searchableText(n.Title, n.Body, n.Tags))
+		}
 		return err
 	})
 }
@@ -257,6 +323,19 @@ func (s *Store) Update(ctx context.Context, n *domain.Note) error {
 		if affected == 0 {
 			return fmt.Errorf("%w: %s", domain.ErrNotFound, n.ID)
 		}
+		// Replace the FTS row so the index tracks the new content (a note
+		// updated into deleted state is dropped instead of reindexed).
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM notes_fts WHERE note_id = ?`, n.ID); err != nil {
+			return err
+		}
+		if !n.IsDeleted() {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO notes_fts (note_id, searchable) VALUES (?, ?)`,
+				n.ID, searchableText(n.Title, n.Body, n.Tags)); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -282,8 +361,68 @@ func (s *Store) SoftDelete(ctx context.Context, id string, at time.Time) error {
 				return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
 			}
 		}
+		// Soft-deleted notes are not searchable: drop the index row.
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM notes_fts WHERE note_id = ?`, id); err != nil {
+			return err
+		}
 		return nil
 	})
+}
+
+// Search implements the full-text recall contract backed by the FTS5 index.
+// Query terms (already tokenized by the domain) become quoted prefix
+// matchers — `"ship"*` — combined with AND so every term must match. Live
+// notes only, narrowed by the query's type and exact-tag filters, ordered
+// deterministically (created_at asc, id asc). The query's Limit is not
+// applied here: capping belongs to domain.RankSearchResults.
+func (s *Store) Search(ctx context.Context, q domain.SearchQuery) ([]*domain.Note, error) {
+	if len(q.Terms) == 0 {
+		return nil, fmt.Errorf("%w: empty query", domain.ErrInvalidSearchQuery)
+	}
+	parts := make([]string, 0, len(q.Terms))
+	for _, term := range q.Terms {
+		// Terms are alphanumeric (domain.Tokenize), but quoting keeps any
+		// future token that collides with FTS5 syntax a literal instead.
+		parts = append(parts, `"`+term+`"*`)
+	}
+	where := []string{
+		`id IN (SELECT note_id FROM notes_fts WHERE notes_fts MATCH ?)`,
+		"deleted_at IS NULL",
+	}
+	args := []any{strings.Join(parts, " AND ")}
+	if len(q.Types) > 0 {
+		qs := make([]string, 0, len(q.Types))
+		for _, t := range q.Types {
+			qs = append(qs, "?")
+			args = append(args, string(t))
+		}
+		where = append(where, "type IN ("+strings.Join(qs, ",")+")")
+	}
+	if q.Tag != "" {
+		where = append(where, "tags LIKE ?")
+		args = append(args, "%\""+q.Tag+"\"%")
+	}
+	query := `
+		SELECT id, type, title, body, tags, task_status, task_importance,
+			task_effort_min, task_due_at, task_recurrence, privacy, preferred_parent,
+			created_at, updated_at, deleted_at
+		FROM notes WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY created_at ASC, id ASC`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*domain.Note, 0)
+	for rows.Next() {
+		n, err := scanNote(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }
 
 // Add stores a relation, guarding against duplicates via the primary key.

@@ -48,6 +48,7 @@ func TestMapError(t *testing.T) {
 		{"invalid_proposal", domain.ErrInvalidProposal, http.StatusBadRequest, "invalid_proposal"},
 		{"invalid_ai_tier", domain.ErrInvalidAITier, http.StatusBadRequest, "invalid_ai_tier"},
 		{"ai_unavailable", domain.ErrAIUnavailable, http.StatusServiceUnavailable, "ai_unavailable"},
+		{"invalid_search_query", domain.ErrInvalidSearchQuery, http.StatusBadRequest, "invalid_search_query"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

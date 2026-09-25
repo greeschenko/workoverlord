@@ -230,6 +230,69 @@ before implementation.
 - [x] Privacy-scoped context assembly (per `PrivacyScope` × AI tier)
 - [x] Local-AI and cloud-AI integration behind a port
 
+## Stage 6 — Full-text search ✅ (done)
+
+Purpose: the missing "find" primitive — graph clients and capture need instant
+lookup by title/body/tags that the exact-list filters cannot give.
+
+### Red phase (specs) → Green
+
+- [x] Domain red: search-query parsing + relevance ranking tests (token &
+      prefix match, title > body > tags weighting, type/tag filters,
+      deterministic tie-break, empty/whitespace query rejected)
+- [x] Domain green: pure `RankSearchResults` over a read-only candidate set; a
+      `SearchQuery` value object with the same invariants as a human query
+- [x] Storage red: `storetest.CheckSearch` conformance suite (recall matching,
+      prefix + case-insensitivity, deterministic ordering, deleted excluded,
+      type/tag filter support, index sync on update) — memory and SQLite
+      adapters behave identically
+- [x] Storage green: `SearchRepository` port; SQLite FTS5 virtual table
+      (`notes_fts`) kept in sync on note create/update/soft-delete, legacy
+      databases backfilled on open; memory adapter mirrors the semantics
+      in-process
+- [x] Application red: search use-case tests (query + type/tag filters, deleted
+      notes excluded, ranked hits with fields, empty query → sentinel
+      `invalid_search_query`, cap)
+- [x] Application green: `SearchService` (parse → store recall → domain rank)
+- [x] HTTP red: `GET /api/v1/search?q=&type=&tag=&limit=` handler tests + error
+      envelope (`invalid_search_query`, `invalid_note_type`, `bad_request`) + cap
+- [x] HTTP green: route + handler
+- [x] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+
+### Decisions (locked)
+
+- **Placement**: backend SQLite FTS5 (storage behind ports, nothing
+  client-side). The `SearchRepository` port keeps a future graph store able to
+  index. Note: the store owns **recall** (which notes match); ranking/capping
+  stay in the domain — `q.Limit` is deliberately NOT a recall cap.
+- **Index sync shape**: eager on write paths (create/update/soft-delete), same
+  transactions as the note writes; legacy databases backfilled once on open.
+- Recall contract: all query terms must match as word prefixes in
+  title/body/tags, case-insensitive, `domain.Tokenize` is the single word
+  definition, deterministic order (created_at asc, id asc).
+
+## Stage 7 — Next action per goal (scheduler depth) ✅ scheduled
+
+Purpose: answer "now" one level up — given a goal/plan, what is the next
+concrete action? A derived projection, same discipline as `/now`.
+
+### Red phase (specs) → Green
+
+- [ ] Domain red: goal → next-action projection tests (walk `derived_from` /
+      `part_of` lineage to actionable descendants, rank via the `/now` scoring
+      rule, cycle-safe, bounds-checked, goal with no actionable descendant →
+      empty projection, deleted targets excluded)
+- [ ] Domain green: pure `NextAction` projection over a read-only snapshot —
+      derived, never persisted
+- [ ] Application red: `GET /api/v1/goals/{id}/next` use-case tests (missing /
+      non-goal / deleted goal guards, never-writes assertion)
+- [ ] Application green: `GoalService.Next` loads snapshot + calls the domain
+- [ ] HTTP red: handler tests (shape, cap, error envelope)
+- [ ] HTTP green: route + handler
+- [ ] Optional synergy: draft a `PlanProposal` for a goal with no actionable
+      next step (Stage 5 pipeline) — separate small red/green cycle
+- [ ] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+
 ## Backlog / decisions
 
 ### Resolved
@@ -258,9 +321,14 @@ before implementation.
       provider configured → generation fails closed; applying never depends
       on a provider.
 
-### Open
+### Possible future stages (not scheduled yet)
 
-- [ ] Full-text search (needed early by graph clients — decide placement)
-- [ ] gRPC alongside HTTP if a client needs it (same application services)
-- [ ] Storage evolution review (Postgres / graph) — through ports only
-- [ ] Desktop client (Tauri) graph view
+- [ ] **Real AI providers** — Ollama (local) + OpenAI (cloud) adapters behind
+      `repository.AIClient`, env-configured, JSON-schema-guided proposal
+      extraction (completes Stage 5 end-to-end)
+- [ ] **gRPC alongside HTTP** if a client needs it — same application services,
+      new delivery facade
+- [ ] **Storage evolution review** (Postgres / graph) — through ports only
+- [ ] **Desktop client (Tauri) graph view** (Canvas/WebGPU)
+- [ ] **Blob GC + EXIF/GPS media scrub** (tracked under Stage 1.5 "Deferred";
+      prerequisite if attachments ever enter AI context)

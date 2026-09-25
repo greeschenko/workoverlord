@@ -101,6 +101,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes/{id}/executions/end` | close the open session (`status`, `effort_min`) |
 | `POST` | `/api/v1/executions/{id}/reopen` | restart a deferred session |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
+| `GET` | `/api/v1/search?q&type&tag&limit` | full-text search (recall in store, ranking a domain rule) |
 | `GET` | `/api/v1/ai/context?tier=local\|cloud` | privacy-pruned prompt snapshot for an AI tier |
 | `POST` | `/api/v1/ai/proposals` | generate proposals from the pruned context (read-only) |
 | `POST` | `/api/v1/ai/proposals/apply` | validate + apply one proposal (`kind` = `task` \| `plan`) |
@@ -204,6 +205,19 @@ storage/memory     ← in-memory adapters (tests, reference)
 DDD layering with strict dependency direction; storage is behind ports so the
 technology can change without touching domain or application code.
 
+**Full-text search (`/api/v1/search`):** recall is the store's job, ranking is
+a pure domain rule. The SQLite adapter answers recall through an **FTS5
+virtual table** (`notes_fts`) kept in sync on every note create/update/soft
+delete (older databases are backfilled on open); the in-memory adapter scans
+the same content so both behave identically (proven by the shared
+`storetest.CheckSearch` conformance suite). `domain.RankSearchResults` scores
+the candidates: every query term must prefix-match a word in the title, body
+or tags (case-insensitive), weighted **title > body > tag**, ties broken by id,
+capped by `limit` (default 20). Soft-deleted notes are never searchable;
+`type` and `tag` narrow the results up front; an empty query is
+`invalid_search_query` (400). Search is a derived projection — reading it
+never writes state.
+
 ## Development
 
 ```sh
@@ -217,5 +231,6 @@ Stage 1 (done): note core + graph API. Stage 1.5 (done): attachments & media.
 Stage 2 (done): scheduler. Stage 2.5a (done): task instances & recurrence.
 Stage 2.5b (done): execution history feeding observed effort + deferral
 pressure into the scheduler. Stage 5 (done): AI proposals + privacy-scoped
-context assembly behind a swappable provider port. Next: whichever backlog item
-the client needs first (see `PLAN.md` / `TODO.md`).
+context assembly behind a swappable provider port. Stage 6 (done): full-text
+search — FTS5 recall in the store, ranking as a pure domain rule. Next is
+whichever backlog item the client needs first (see `PLAN.md` / `TODO.md`).
