@@ -17,6 +17,7 @@ type Services struct {
 	Graph       *GraphService
 	Attachments *AttachmentService
 	Instances   *InstanceService
+	Executions  *ExecutionService
 	Scheduler   *SchedulerService
 }
 
@@ -36,6 +37,7 @@ func WithClock(now func() time.Time) Option {
 		s.Notes.now = now
 		s.Attachments.now = now
 		s.Instances.now = now
+		s.Executions.now = now
 		s.Scheduler.now = now
 	}
 }
@@ -51,6 +53,7 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Graph:       &GraphService{store: store},
 		Attachments: newAttachmentService(store, blobs, 0),
 		Instances:   &InstanceService{store: store, now: func() time.Time { return time.Now().UTC() }},
+		Executions:  &ExecutionService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Scheduler:   &SchedulerService{store: store, now: func() time.Time { return time.Now().UTC() }},
 	}
 	// NoteService auto-materializes instances when a task template carries a

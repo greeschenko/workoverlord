@@ -33,6 +33,12 @@ type SchedulableTask struct {
 	// the template currently has no pending/in_progress occurrence, so it is
 	// hard-filtered with ReasonNoCurrentInstance. One-off tasks always rank.
 	HasActionableInstance bool
+	// ObservedEffortMin is the actual effort recorded in the execution
+	// history; when > 0 it replaces the template estimate for effort fit.
+	ObservedEffortMin int
+	// DeferralCount is how many times the task has been deferred; repeated
+	// deferral raises urgency (harder to ignore each time).
+	DeferralCount int
 }
 
 // Snapshot is the immutable state the scheduler reads.
@@ -106,6 +112,13 @@ const (
 	ReasonEffortFit      Reason = "effort_fit"
 	ReasonFallback       Reason = "no_priority_signals"
 
+	// ReasonObservedEffort marks a candidate whose effort fit came from the
+	// execution history instead of the template estimate.
+	ReasonObservedEffort Reason = "observed_effort"
+	// ReasonDeferredPattern marks a candidate whose urgency was raised by a
+	// history of deferrals (the task has been put off before).
+	ReasonDeferredPattern Reason = "deferred_pattern"
+
 	ReasonBlocked       Reason = "blocked"
 	ReasonWrongContext  Reason = "wrong_context"
 	ReasonNotActionable Reason = "not_actionable"
@@ -170,7 +183,7 @@ func RankTasks(snap Snapshot, opts RankOptions) ([]Candidate, []ExcludedNote) {
 	// Reasons must explain the candidate; a signal-free task keeps a fallback
 	// so "candidate without explanation" never happens.
 	for i := range cands {
-		cands[i].Reasons = reasonsFor(&cands[i])
+		cands[i].Reasons = reasonsFor(&cands[i], opts.Now)
 	}
 
 	sort.Slice(cands, func(i, j int) bool {
@@ -188,12 +201,18 @@ func RankTasks(snap Snapshot, opts RankOptions) ([]Candidate, []ExcludedNote) {
 }
 
 func scoreTask(t SchedulableTask, now time.Time, availableMin int, w Weights) Score {
+	// The execution history overrides the template estimate: reality beats
+	// estimation whenever we have real sessions on record.
+	effort := t.ObservedEffortMin
+	if effort <= 0 {
+		effort = t.EffortMin
+	}
 	s := Score{
 		Importance:    clamp01(float64(t.Importance-1) / 4),
-		Urgency:       urgency(t.DueAt, now),
+		Urgency:       urgencyWithDeferrals(t.DueAt, now, t.DeferralCount),
 		Unblocks:      clamp01(float64(t.Unblocks) / 3),
 		GoalRelevance: bool01(t.GoalRelevant),
-		EffortFit:     effortFit(t.EffortMin, availableMin),
+		EffortFit:     effortFit(effort, availableMin),
 	}
 	s.Total = w.Importance*s.Importance + w.Urgency*s.Urgency +
 		w.Unblocks*s.Unblocks + w.GoalRelevance*s.GoalRelevance +
@@ -216,6 +235,19 @@ func urgency(due *time.Time, now time.Time) float64 {
 	return 1 - float64(remaining)/float64(urgencyHorizon)
 }
 
+// urgencyWithDeferrals adds deferral pressure on top of the raw deadline
+// urgency: each deferral contributes 0.1, capped at two (max boost 0.2), then
+// the sum is clamped to [0,1]. A task that keeps being put off gets harder to
+// ignore — but an overdue task is already maxed out.
+func urgencyWithDeferrals(due *time.Time, now time.Time, deferrals int) float64 {
+	base := urgency(due, now)
+	if deferrals <= 0 {
+		return base
+	}
+	boost := 0.1 * float64(min(deferrals, 2))
+	return clamp01(base + boost)
+}
+
 // effortFit scores how well a task's estimate fits the available window:
 // 1 when it fits inside, window/effort when it overruns, 0 when either side
 // is unknown (effort 0 or no window).
@@ -226,16 +258,19 @@ func effortFit(effortMin, availableMin int) float64 {
 	return clamp01(float64(availableMin) / float64(effortMin))
 }
 
-func reasonsFor(c *Candidate) []Reason {
+func reasonsFor(c *Candidate, now time.Time) []Reason {
 	s := c.Score
 	var out []Reason
 	if s.Importance >= 0.75 {
 		out = append(out, ReasonHighImportance)
 	}
+	// Deadline labels come from the raw deadline proximity (base urgency), so
+	// a deferral-boosted score never mislabels a not-yet-due task overdue.
+	baseUrgency := urgency(c.Task.DueAt, now)
 	switch {
-	case c.Task.DueAt != nil && s.Urgency >= 1:
+	case c.Task.DueAt != nil && baseUrgency >= 1:
 		out = append(out, ReasonOverdue)
-	case c.Task.DueAt != nil && s.Urgency > 0:
+	case c.Task.DueAt != nil && baseUrgency > 0:
 		out = append(out, ReasonNearDeadline)
 	}
 	if s.Unblocks > 0 {
@@ -246,6 +281,12 @@ func reasonsFor(c *Candidate) []Reason {
 	}
 	if s.EffortFit >= 0.5 {
 		out = append(out, ReasonEffortFit)
+	}
+	if c.Task.ObservedEffortMin > 0 && s.EffortFit > 0 {
+		out = append(out, ReasonObservedEffort)
+	}
+	if c.Task.DeferralCount > 0 && s.Urgency > baseUrgency {
+		out = append(out, ReasonDeferredPattern)
 	}
 	if len(out) == 0 {
 		out = append(out, ReasonFallback)

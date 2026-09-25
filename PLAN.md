@@ -80,13 +80,16 @@ green with its own TDD red phase before the next begins.
   `no_current_instance`. The template's own status gates the series —
   done/cancelled closes it regardless of open instances.
 
-## Stage 2.5b — Execution history
+## Stage 2.5b — Execution history ✅ (done)
 
 - `Execution` records: start/end, outcome (done/deferred/cancelled), effort
-  spent, note, context snapshot.
-- Feeds the scheduler: observed duration, deferral patterns, context
-  tendencies.
-- Immutable-after-terminal transitions (explicit re-open only).
+  spent, note. Note-level, one open session per note.
+- Feeds the scheduler through a read-only stats port: **observed effort** (most
+  recent done session replaces the template estimate for effort fit) and
+  **deferral count** (urgency boost, capped at +0.2). The `/now` read path
+  never writes.
+- Terminal states (`done`/`cancelled`) are immutable; only `deferred` can
+  reopen to `open`. Mistakes are prevented, not papered over.
 
 ## Stage 5 — AI proposals + privacy
 

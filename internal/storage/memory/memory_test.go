@@ -12,6 +12,7 @@ func TestMemoryStore(t *testing.T) {
 	storetest.Check(t, s)
 	storetest.CheckAttachments(t, s)
 	storetest.CheckInstances(t, s)
+	storetest.CheckExecutions(t, s)
 }
 
 func TestMemoryBlobStore(t *testing.T) {

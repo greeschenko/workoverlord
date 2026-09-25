@@ -55,6 +55,12 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("POST /api/v1/instances/{id}/complete", s.completeInstance)
 	mux.HandleFunc("POST /api/v1/instances/{id}/cancel", s.cancelInstance)
 
+	// Executions (work-session history, note-level).
+	mux.HandleFunc("POST /api/v1/notes/{id}/executions", s.startExecution)
+	mux.HandleFunc("GET /api/v1/notes/{id}/executions", s.listExecutions)
+	mux.HandleFunc("POST /api/v1/notes/{id}/executions/end", s.endExecution)
+	mux.HandleFunc("POST /api/v1/executions/{id}/reopen", s.reopenExecution)
+
 	// Scheduler: the derived "what should I do now" projection (read-only).
 	mux.HandleFunc("GET /api/v1/now", s.now)
 

@@ -20,6 +20,7 @@ type Store struct {
 	rels        map[string]domain.Relation
 	attachments map[string]*domain.Attachment
 	instances   map[string]*domain.TaskInstance
+	executions  map[string]*domain.Execution
 }
 
 var _ repository.Store = (*Store)(nil)
@@ -31,6 +32,7 @@ func New() *Store {
 		rels:        make(map[string]domain.Relation),
 		attachments: make(map[string]*domain.Attachment),
 		instances:   make(map[string]*domain.TaskInstance),
+		executions:  make(map[string]*domain.Execution),
 	}
 }
 
@@ -314,6 +316,73 @@ func (s *Store) DeleteInstance(_ context.Context, id string) error {
 		return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
 	}
 	delete(s.instances, id)
+	return nil
+}
+
+func cloneExecution(ex *domain.Execution) *domain.Execution {
+	c := *ex
+	if ex.EndedAt != nil {
+		d := *ex.EndedAt
+		c.EndedAt = &d
+	}
+	return &c
+}
+
+func (s *Store) CreateExecution(_ context.Context, ex *domain.Execution) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.executions[ex.ID]; ok {
+		return fmt.Errorf("execution %s already exists", ex.ID)
+	}
+	s.executions[ex.ID] = cloneExecution(ex)
+	return nil
+}
+
+func (s *Store) GetExecution(_ context.Context, id string) (*domain.Execution, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	ex, ok := s.executions[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return cloneExecution(ex), nil
+}
+
+func (s *Store) ListExecutions(_ context.Context, noteID string) ([]*domain.Execution, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listExecutions(s.executions, func(ex *domain.Execution) bool { return ex.NoteID == noteID }), nil
+}
+
+func (s *Store) ListAllExecutions(_ context.Context) ([]*domain.Execution, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listExecutions(s.executions, func(ex *domain.Execution) bool { return true }), nil
+}
+
+func listExecutions(all map[string]*domain.Execution, keep func(*domain.Execution) bool) []*domain.Execution {
+	out := make([]*domain.Execution, 0)
+	for _, ex := range all {
+		if keep(ex) {
+			out = append(out, cloneExecution(ex))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].StartedAt.Equal(out[j].StartedAt) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].StartedAt.Before(out[j].StartedAt)
+	})
+	return out
+}
+
+func (s *Store) UpdateExecution(_ context.Context, ex *domain.Execution) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.executions[ex.ID]; !ok {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, ex.ID)
+	}
+	s.executions[ex.ID] = cloneExecution(ex)
 	return nil
 }
 

@@ -41,6 +41,10 @@ func TestMapError(t *testing.T) {
 		{"invalid_recurrence", domain.ErrInvalidRecurrence, http.StatusBadRequest, "invalid_recurrence"},
 		{"invalid_instance", domain.ErrInvalidInstance, http.StatusBadRequest, "invalid_instance"},
 		{"instance_terminal", domain.ErrInstanceTerminal, http.StatusConflict, "instance_terminal"},
+		{"invalid_execution", domain.ErrInvalidExecution, http.StatusBadRequest, "invalid_execution"},
+		{"execution_terminal", domain.ErrExecutionTerminal, http.StatusConflict, "execution_terminal"},
+		{"execution_open", domain.ErrExecutionOpen, http.StatusConflict, "execution_open"},
+		{"no_open_execution", domain.ErrNoOpenExecution, http.StatusConflict, "no_open_execution"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

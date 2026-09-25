@@ -112,8 +112,18 @@ func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, er
 		instsByNote[inst.NoteID] = append(instsByNote[inst.NoteID], inst)
 	}
 
+	// Execution history feeds two scheduler inputs: observed effort (replaces
+	// the template estimate for effort fit once real sessions exist) and the
+	// deferral count (repeated deferral adds urgency). Pure read; this never
+	// touches task state.
+	stats, err := observedStats(ctx, s.store)
+	if err != nil {
+		return nil, err
+	}
+
 	snap := domain.Snapshot{Tasks: make([]domain.SchedulableTask, 0, len(tasks))}
 	for _, n := range tasks {
+		es := stats[n.ID]
 		st := domain.SchedulableTask{
 			ID:                    n.ID,
 			Title:                 n.Title,
@@ -127,6 +137,8 @@ func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, er
 			GoalRelevant:          goalRelevant[n.ID],
 			Recurring:             n.Task.Recurrence != nil,
 			HasActionableInstance: true, // one-off tasks always rank
+			ObservedEffortMin:     es.ObservedEffortMin,
+			DeferralCount:         es.DeferralCount,
 		}
 		if n.Task.Recurrence != nil {
 			// The live instance carries the actionable occurrence, but the

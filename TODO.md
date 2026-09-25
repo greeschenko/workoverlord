@@ -149,13 +149,78 @@ before implementation.
 - Scheduler stays a derived projection: instances are read via
   `ListActiveInstances`, never written on the `/now` path.
 
-## Stage 2.5b — Execution history
+## Stage 2.5b — Execution history ✅ (done)
 
-- [ ] Red: execution record tests (open/done/deferred/cancelled, terminal
-      immutability, deferred → reopenable)
-- [ ] `Execution` entity (note-level, `note_id`), endpoints
-- [ ] Scheduler uses observed effort + deferral patterns
-      (`ObservedEffortMin`, `DeferralCount`, effort-stats port)
+### Red phase (specs) → Green
+
+- [x] Domain red: `Execution` entity tests (open default, time defaults,
+      validation, close→done/cancelled/deferred records effort + end,
+      terminal immutability, deferred→reopenable, reopen guards) +
+      `FoldExecutionStats` (deferral count, most-recent-done effort,
+      order-independent, open sessions contribute nothing)
+- [x] Domain red: scheduler stats — observed effort replaces the template
+      estimate for effort fit when > 0; deferral boost raises urgency
+      (`clamp01(base + 0.1*min(defers,2))`, caps at 0.2); new reasons
+      `observed_effort` / `deferred_pattern` (deferred_pattern only when the
+      boost actually moved the score — an overdue task keeps `overdue` only)
+- [x] Domain green: `Execution` entity + 4 sentinels
+      (`ErrInvalidExecution`/`ErrExecutionTerminal`/`ErrExecutionOpen`/
+      `ErrNoOpenExecution`); `SchedulableTask.ObservedEffortMin` +
+      `DeferralCount`; `urgencyWithDeferrals`; reasons use *base* urgency for
+      deadline labels so a boosted score never mislabels a task overdue
+- [x] Storage red: `storetest.CheckExecutions` (roundtrip, missing →
+      ErrNotFound, started-asc ordering incl. tie-break by id, terminal kept
+      in history, list-all across notes, update persists incl. deferred →
+      reopen clears `ended_at`)
+- [x] Storage green: `ExecutionRepository` (`Create/Get/List/Update`) +
+      `EffortStatsRepository.ListAllExecutions` ports on the combined
+      `Store`; `executions` table (fresh schema; no migration needed —
+      table-only addition like `task_instances`); memory + SQLite adapters
+- [x] Application red: `ExecutionService` tests (start opens a session with
+      the injected clock, one open per note `ErrExecutionOpen`, non-task /
+      missing-note guards, end records outcome + effort, end with no open
+      `ErrNoOpenExecution`, defer→reopen→end again, terminal reopen rejected,
+      list oldest-first)
+- [x] Application green: `ExecutionService` (Start/End/Reopen/List) wired
+      into `Services` + `WithClock`; `SchedulerService.Now` folds the
+      read-only stats port into the snapshot — the `/now` path still never
+      writes task state
+- [x] HTTP red: execution endpoint tests (start/list/end lifecycle, start on
+      non-task → `invalid_execution` 400, second start → `execution_open`
+      409, end without session → `no_open_execution` 409, bogus outcome →
+      `invalid_execution` 400, defer→reopen, terminal reopen →
+      `execution_terminal` 409)
+- [x] HTTP green: routes + handlers (`execution_handlers.go`);
+      `mapError` entries (`invalid_execution` → 400, `execution_terminal` /
+      `execution_open` / `no_open_execution` → 409); `mapError` table test
+      extended
+- [x] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+
+### Decisions (locked)
+
+- **Executions are note-level** (`note_id`), not instance-level. The same
+  history feeds every view of the task, and the bounded scope keeps this
+  stage small; instance-level attribution arrives later if the stats demand
+  it.
+- Statuses: `open` / `done` / `cancelled` / `deferred`. `done` and
+  `cancelled` are **terminal and immutable** (`execution_terminal` 409);
+  same-status close on a terminal record is a harmless no-op.
+- `deferred` is the only way back to `open` (reopen), and reopening clears
+  `ended_at` — the reopened session is a fresh one.
+- One open session per note: `Start` fails with `execution_open` 409 while
+  one is open; `End` with no open session fails `no_open_execution` 409.
+- **Effort** is recorded when a session closes (`effort_min`, must be ≥ 0).
+  The scheduler's `ObservedEffortMin` is the most recent *done* session's
+  effort (0 = no history → template estimate still rules); `DeferralCount`
+  is the number of deferred sessions. Both enter the snapshot through the
+  read-only `EffortStatsRepository` — the `/now` read path never writes.
+- Deferral urgency boost caps at two defers (max +0.2) and clamps to 1;
+  deadline labels (`overdue`/`near_deadline`) derive from *base* urgency so a
+  boosted score never mislabels a not-yet-due task. Existing scheduler
+  scores/tests are untouched: new inputs default to 0.
+- API: `POST/GET /api/v1/notes/{id}/executions`, `POST
+  /api/v1/notes/{id}/executions/end` (body `{status, effort_min}`), `POST
+  /api/v1/executions/{id}/reopen`.
 
 ## Stage 5 — AI proposals + privacy
 

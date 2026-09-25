@@ -30,4 +30,8 @@ var (
 	ErrInvalidRecurrence = errors.New("invalid recurrence rule")
 	ErrInvalidInstance   = errors.New("invalid task instance")
 	ErrInstanceTerminal  = errors.New("task instance is terminal")
+	ErrInvalidExecution  = errors.New("invalid execution")
+	ErrExecutionTerminal = errors.New("execution is terminal")
+	ErrExecutionOpen     = errors.New("note already has an open execution")
+	ErrNoOpenExecution   = errors.New("note has no open execution")
 )

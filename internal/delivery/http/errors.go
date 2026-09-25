@@ -74,6 +74,14 @@ func mapError(err error) (int, string, string) {
 		return http.StatusBadRequest, "invalid_instance", err.Error()
 	case errors.Is(err, domain.ErrInstanceTerminal):
 		return http.StatusConflict, "instance_terminal", err.Error()
+	case errors.Is(err, domain.ErrInvalidExecution):
+		return http.StatusBadRequest, "invalid_execution", err.Error()
+	case errors.Is(err, domain.ErrExecutionTerminal):
+		return http.StatusConflict, "execution_terminal", err.Error()
+	case errors.Is(err, domain.ErrExecutionOpen):
+		return http.StatusConflict, "execution_open", err.Error()
+	case errors.Is(err, domain.ErrNoOpenExecution):
+		return http.StatusConflict, "no_open_execution", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

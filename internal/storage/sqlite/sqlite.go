@@ -121,6 +121,18 @@ CREATE TABLE IF NOT EXISTS task_instances (
 );
 CREATE INDEX IF NOT EXISTS idx_instances_note ON task_instances(note_id);
 CREATE INDEX IF NOT EXISTS idx_instances_status ON task_instances(status);
+
+CREATE TABLE IF NOT EXISTS executions (
+	id         TEXT PRIMARY KEY,
+	note_id    TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	effort_min INTEGER NOT NULL DEFAULT 0,
+	started_at TEXT NOT NULL,
+	ended_at   TEXT,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_executions_note ON executions(note_id);
 `
 
 // Close closes the underlying database.
@@ -494,6 +506,118 @@ func (s *Store) DeleteInstance(ctx context.Context, id string) error {
 		return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
 	}
 	return nil
+}
+
+// CreateExecution stores a new execution.
+func (s *Store) CreateExecution(ctx context.Context, ex *domain.Execution) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO executions (id, note_id, status, effort_min, started_at,
+			ended_at, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		ex.ID, ex.NoteID, string(ex.Status), ex.EffortMin,
+		timeRFC3339(ex.StartedAt), timePtrRFC3339(ex.EndedAt),
+		timeRFC3339(ex.CreatedAt), timeRFC3339(ex.UpdatedAt))
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return fmt.Errorf("execution %s already exists", ex.ID)
+	}
+	return err
+}
+
+// GetExecution returns an execution by id.
+func (s *Store) GetExecution(ctx context.Context, id string) (*domain.Execution, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, note_id, status, effort_min, started_at, ended_at, created_at, updated_at
+		FROM executions WHERE id = ?`, id)
+	ex, err := scanExecution(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return ex, err
+}
+
+// ListExecutions returns a note's executions ordered by started_at then id.
+func (s *Store) ListExecutions(ctx context.Context, noteID string) ([]*domain.Execution, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, note_id, status, effort_min, started_at, ended_at, created_at, updated_at
+		FROM executions WHERE note_id = ?
+		ORDER BY started_at ASC, id ASC`, noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanExecutions(rows)
+}
+
+// ListAllExecutions returns every execution across notes (the scheduler's
+// read-only statistics feed), ordered by started_at then id.
+func (s *Store) ListAllExecutions(ctx context.Context) ([]*domain.Execution, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, note_id, status, effort_min, started_at, ended_at, created_at, updated_at
+		FROM executions
+		ORDER BY started_at ASC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanExecutions(rows)
+}
+
+// UpdateExecution overwrites an execution.
+func (s *Store) UpdateExecution(ctx context.Context, ex *domain.Execution) error {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE executions SET note_id=?, status=?, effort_min=?, started_at=?,
+			ended_at=?, created_at=?, updated_at=?
+		WHERE id=?`,
+		ex.NoteID, string(ex.Status), ex.EffortMin, timeRFC3339(ex.StartedAt),
+		timePtrRFC3339(ex.EndedAt), timeRFC3339(ex.CreatedAt), timeRFC3339(ex.UpdatedAt), ex.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, ex.ID)
+	}
+	return nil
+}
+
+// scanExecution reads an execution row from any Scanner (row or rows).
+func scanExecution(s scanner) (*domain.Execution, error) {
+	var (
+		id, noteID, status, startedAt, createdAt, updatedAt string
+		effortMin                                           int
+		endedAt                                             sql.NullString
+	)
+	if err := s.Scan(&id, &noteID, &status, &effortMin, &startedAt,
+		&endedAt, &createdAt, &updatedAt); err != nil {
+		return nil, err
+	}
+	ex := &domain.Execution{
+		ID: id, NoteID: noteID, Status: domain.ExecutionStatus(status),
+		EffortMin: effortMin,
+	}
+	ex.StartedAt = parseRFC3339(startedAt)
+	ex.CreatedAt = parseRFC3339(createdAt)
+	ex.UpdatedAt = parseRFC3339(updatedAt)
+	if endedAt.Valid {
+		d := parseRFC3339(endedAt.String)
+		ex.EndedAt = &d
+	}
+	return ex, nil
+}
+
+func scanExecutions(rows *sql.Rows) ([]*domain.Execution, error) {
+	out := make([]*domain.Execution, 0)
+	for rows.Next() {
+		ex, err := scanExecution(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ex)
+	}
+	return out, rows.Err()
 }
 
 // scanInstance reads an instance row from any Scanner (row or rows).

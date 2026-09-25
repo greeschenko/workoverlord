@@ -96,6 +96,10 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
 | `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
 | `POST` | `/api/v1/instances/{id}/complete` `/cancel` | finish an occurrence (terminal) |
+| `POST` | `/api/v1/notes/{id}/executions` | open a work session on a task note (one open at a time) |
+| `GET` | `/api/v1/notes/{id}/executions` | list a note's work-session history (oldest first) |
+| `POST` | `/api/v1/notes/{id}/executions/end` | close the open session (`status`, `effort_min`) |
+| `POST` | `/api/v1/executions/{id}/reopen` | restart a deferred session |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
 | `GET` | `/healthz` | liveness |
 
@@ -127,9 +131,13 @@ occurrence (`no_current_instance`). The rest are ranked by importance (weight
 .3), deadline urgency (.3 — linear over a 7-day horizon, overdue = 1), unblocks
 (.2 — how many open tasks depend on this one), goal relevance (.1 —
 `derived_from` or `part_of` lineage reaching a goal note) and effort fit (.1 —
-estimate vs the `available_minutes` window). Every candidate carries at least
-one reason (`high_importance`, `overdue`, `near_deadline`, `unblocks`,
-`goal_relevance`, `effort_fit`, or `no_priority_signals`). The result is capped
+estimate vs the `available_minutes` window). Execution history sharpens two
+inputs: a task with real sessions ranks on its **observed effort** (most
+recent done session) instead of the template estimate, and repeated
+**deferrals** add urgency (up to +0.2, clamped to 1). Every candidate carries
+at least one reason (`high_importance`, `overdue`, `near_deadline`,
+`unblocks`, `goal_relevance`, `effort_fit`, `observed_effort`,
+`deferred_pattern`, or `no_priority_signals`). The result is capped
 (`limit`, default 10), deterministically ordered, and **never persisted**:
 scheduling never writes task state.
 
@@ -149,6 +157,16 @@ Materialization never happens on the `/now` read path — the scheduler ranks a
 recurring template via its current live occurrence (earliest non-terminal),
 and hard-filters templates with none. A template's own status gates the
 series: done/cancelled closes it regardless of open instances.
+
+**Execution history:** work sessions are recorded per **note** (`Execution`),
+so the same history feeds every view of the task. A note has at most one
+`open` session — starting another returns `execution_open` (409). Closing a
+session records an outcome (`done`, `cancelled`, `deferred`) and the actual
+`effort_min`. `done`/`cancelled` are terminal and immutable
+(`execution_terminal`, 409); a `deferred` session can `reopen` into a fresh
+`open` one (its `ended_at` is cleared). Sessions exist on the write path only;
+the scheduler never opens or closes them. History indirectly drives ranking
+through the snapshot's observed-effort and deferral statistics.
 
 ## Architecture
 
@@ -176,6 +194,6 @@ make vet
 
 Stage 1 (done): note core + graph API. Stage 1.5 (done): attachments & media.
 Stage 2 (done): scheduler. Stage 2.5a (done): task instances & recurrence.
-Stage 2.5b: execution history feeding observed effort + deferral pressure into
-the scheduler. Planned: AI proposals with privacy-scoped context. See
-`PLAN.md` and `TODO.md`.
+Stage 2.5b (done): execution history feeding observed effort + deferral
+pressure into the scheduler. Planned: AI proposals with privacy-scoped context.
+See `PLAN.md` and `TODO.md`.
