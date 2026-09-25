@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -118,11 +119,11 @@ func TestUpdateTaskValidatesAttributes(t *testing.T) {
 	n, _ := NewNote("n1", NoteTypeInfo, "x")
 	_ = n.Promote()
 
-	if err := n.UpdateTask(TaskAttributes{Status: TaskStatusPending, Importance: 0}); err == nil {
-		t.Fatalf("importance 0 must be rejected")
+	if err := n.UpdateTask(TaskAttributes{Status: TaskStatusPending, Importance: 0}); !errors.Is(err, ErrInvalidTask) {
+		t.Fatalf("importance 0 must be rejected with ErrInvalidTask, got %v", err)
 	}
-	if err := n.UpdateTask(TaskAttributes{Status: TaskStatusPending, Importance: 6}); err == nil {
-		t.Fatalf("importance 6 must be rejected")
+	if err := n.UpdateTask(TaskAttributes{Status: TaskStatusPending, Importance: 6}); !errors.Is(err, ErrInvalidTask) {
+		t.Fatalf("importance 6 must be rejected with ErrInvalidTask, got %v", err)
 	}
 	if err := n.UpdateTask(TaskAttributes{Status: TaskStatusPending, Importance: 4, EffortMin: 30}); err != nil {
 		t.Fatalf("valid attributes rejected: %v", err)
@@ -130,8 +131,8 @@ func TestUpdateTaskValidatesAttributes(t *testing.T) {
 	if n.Task.Importance != 4 || n.Task.EffortMin != 30 {
 		t.Fatalf("attributes not applied: %+v", n.Task)
 	}
-	if err := n.UpdateTask(TaskAttributes{Status: TaskStatus("bogus")}); err == nil {
-		t.Fatalf("bogus status must be rejected")
+	if err := n.UpdateTask(TaskAttributes{Status: TaskStatus("bogus")}); !errors.Is(err, ErrInvalidTaskStatus) {
+		t.Fatalf("bogus status must be rejected with ErrInvalidTaskStatus, got %v", err)
 	}
 }
 
@@ -148,6 +149,24 @@ func TestTaskfulConsistencyInvariant(t *testing.T) {
 	n.Task = nil
 	if err := n.Validate(); err == nil {
 		t.Fatalf("Validate must reject task-type note without attributes")
+	}
+}
+
+func TestValidateRejectsTaskAttributesOnNonTaskNote(t *testing.T) {
+	// Taskness iff: Type == task <=> Task != nil. TestTaskfulConsistencyInvariant
+	// pins the forward half; pin the reverse direction here.
+	n, _ := NewNote("n1", NoteTypeInfo, "x")
+	n.Task = &TaskAttributes{Status: TaskStatusPending, Importance: 3}
+	if err := n.Validate(); !errors.Is(err, ErrInvalidTask) {
+		t.Fatalf("Validate must reject task attributes on a non-task note (ErrInvalidTask), got %v", err)
+	}
+}
+
+func TestUpdateTaskOnInfoNoteFails(t *testing.T) {
+	n, _ := NewNote("n1", NoteTypeInfo, "x")
+	err := n.UpdateTask(TaskAttributes{Status: TaskStatusPending, Importance: 3})
+	if !errors.Is(err, ErrNotActionable) {
+		t.Fatalf("UpdateTask on a non-actionable note must return ErrNotActionable, got %v", err)
 	}
 }
 

@@ -182,7 +182,7 @@ func (s *Store) List(ctx context.Context, f repository.NoteFilter) ([]*domain.No
 		return nil, err
 	}
 	defer rows.Close()
-	var out []*domain.Note
+	out := make([]*domain.Note, 0)
 	for rows.Next() {
 		n, err := scanNote(rows)
 		if err != nil {
@@ -272,7 +272,7 @@ func (s *Store) ListAll(ctx context.Context) ([]domain.Relation, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []domain.Relation
+	out := make([]domain.Relation, 0)
 	for rows.Next() {
 		var r domain.Relation
 		if err := rows.Scan(&r.FromID, &r.ToID, &r.Kind); err != nil {

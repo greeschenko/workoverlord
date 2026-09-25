@@ -331,3 +331,36 @@ func TestListNotesWithFilters(t *testing.T) {
 		t.Fatalf("tag filter: %+v", tagged)
 	}
 }
+
+func TestListNotesEmptyStoreSerializesAsArray(t *testing.T) {
+	// An empty list must serialize as [] — never null — so clients can
+	// iterate unconditionally. (The sqlite adapter is guarded by the
+	// storetest conformance suite; this pins the JSON shape at the edge.)
+	h := newServer(t)
+	rec, resp := do(t, h, "GET", "/api/v1/notes", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: %d", rec.Code)
+	}
+	if notes, ok := resp["notes"].([]any); !ok || len(notes) != 0 {
+		t.Fatalf("empty notes list must be a JSON array, got %+v", resp)
+	}
+}
+
+func TestListNotesMultiStatus(t *testing.T) {
+	h := newServer(t)
+	createNote(t, h, `{"type":"task","title":"Pending","task":{"status":"pending","importance":3}}`)
+	createNote(t, h, `{"type":"task","title":"Done","task":{"status":"done","importance":3}}`)
+	createNote(t, h, `{"type":"task","title":"Cancelled","task":{"status":"cancelled","importance":3}}`)
+	createNote(t, h, `{"type":"info","title":"Just info"}`)
+
+	// Repeated ?status= params act as OR and must exclude other statuses
+	// and non-task notes.
+	_, both := do(t, h, "GET", "/api/v1/notes?status=pending&status=done", "")
+	if len(both["notes"].([]any)) != 2 {
+		t.Fatalf("multi-status OR: %+v", both)
+	}
+	_, done := do(t, h, "GET", "/api/v1/notes?status=done", "")
+	if len(done["notes"].([]any)) != 1 {
+		t.Fatalf("single status: %+v", done)
+	}
+}

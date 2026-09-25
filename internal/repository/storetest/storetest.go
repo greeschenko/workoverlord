@@ -23,6 +23,33 @@ func Check(t *testing.T, s repository.Store) {
 	ctx := context.Background()
 	t.Helper()
 
+	t.Run("EmptyListsAreNonNull", func(t *testing.T) {
+		// The store is fresh at this point (first subtest), so any list must
+		// be a non-nil empty slice: `null` breaks JSON clients that expect
+		// arrays. Apply a zero-match filter too, since adapters may take
+		// different code paths on a genuinely empty table.
+		notes, err := s.List(ctx, repository.NoteFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if notes == nil {
+			t.Fatalf("List on an empty store must return a non-nil []")
+		}
+		if len(notes) != 0 {
+			t.Fatalf("expected 0 notes, got %d", len(notes))
+		}
+		rels, err := s.ListAll(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rels == nil {
+			t.Fatalf("ListAll on an empty store must return a non-nil []")
+		}
+		if len(rels) != 0 {
+			t.Fatalf("expected 0 relations, got %d", len(rels))
+		}
+	})
+
 	t.Run("CreateAndGet", func(t *testing.T) {
 		n := mkNote("note-1", domain.NoteTypeInfo, "First note")
 		n.SetTags([]string{"go", "learning"})
@@ -175,6 +202,131 @@ func Check(t *testing.T, s repository.Store) {
 			if all[i].CreatedAt.Before(all[i-1].CreatedAt) {
 				t.Fatalf("list not ordered by created_at: %s before %s", all[i].ID, all[i-1].ID)
 			}
+		}
+
+		// A zero-match filter on a populated store must also be a non-nil [].
+		zeroMatch, _ := s.List(ctx, repository.NoteFilter{Tag: "no-such-tag-zzz"})
+		if zeroMatch == nil || len(zeroMatch) != 0 {
+			t.Fatalf("zero-match filter must return a non-nil empty slice")
+		}
+	})
+
+	t.Run("Limit", func(t *testing.T) {
+		// Dedicated namespace with distinct, earliest CreatedAt values so the
+		// top-N (created_at asc) is deterministic even in a shared store.
+		for i, id := range []string{"lim-1", "lim-2", "lim-3"} {
+			n := mkNote(id, domain.NoteTypeInfo, "Limited "+id)
+			n.CreatedAt = time.Date(2025, 1, 1+i, 0, 0, 0, 0, time.UTC)
+			if err := s.Create(ctx, n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := s.List(ctx, repository.NoteFilter{Limit: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].ID != "lim-1" || got[1].ID != "lim-2" {
+			t.Fatalf("Limit must cap at the 2 earliest notes, got %v", got)
+		}
+		// Limit 0 means no limit.
+		all, err := s.List(ctx, repository.NoteFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) < 3 {
+			t.Fatalf("Limit 0 must not cap results, got %d", len(all))
+		}
+	})
+
+	t.Run("MultiStatus", func(t *testing.T) {
+		mk := func(id string, st domain.TaskStatus) *domain.Note {
+			n := mkNote(id, domain.NoteTypeTask, "Status "+id)
+			if err := n.UpdateTask(domain.TaskAttributes{Status: st, Importance: 3}); err != nil {
+				t.Fatal(err)
+			}
+			n.CreatedAt = time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
+			return n
+		}
+		for _, n := range []*domain.Note{
+			mk("ms-pending", domain.TaskStatusPending),
+			mk("ms-done", domain.TaskStatusDone),
+			mk("ms-cancel", domain.TaskStatusCancelled),
+		} {
+			if err := s.Create(ctx, n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		info := mkNote("ms-info", domain.NoteTypeInfo, "Info")
+		info.CreatedAt = time.Date(2025, 2, 2, 0, 0, 0, 0, time.UTC)
+		if err := s.Create(ctx, info); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := s.List(ctx, repository.NoteFilter{
+			Statuses: []domain.TaskStatus{domain.TaskStatusPending, domain.TaskStatusDone},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !containsNoteID(got, "ms-pending") || !containsNoteID(got, "ms-done") {
+			t.Fatalf("multi-status must act as OR and include both: %v", got)
+		}
+		if containsNoteID(got, "ms-cancel") || containsNoteID(got, "ms-info") {
+			t.Fatalf("multi-status must exclude other statuses and non-task notes: %v", got)
+		}
+
+		single, err := s.List(ctx, repository.NoteFilter{
+			Statuses: []domain.TaskStatus{domain.TaskStatusDone},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(single) != 1 || single[0].ID != "ms-done" {
+			t.Fatalf("single-status filter: %v", single)
+		}
+	})
+
+	t.Run("CombinedFilters", func(t *testing.T) {
+		mk := func(id string, isTask bool, tag string, st domain.TaskStatus) *domain.Note {
+			nt := domain.NoteTypeInfo
+			if isTask {
+				nt = domain.NoteTypeTask
+			}
+			n := mkNote(id, nt, "Combo "+id)
+			if isTask {
+				if err := n.UpdateTask(domain.TaskAttributes{Status: st, Importance: 3}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			n.SetTags([]string{tag})
+			return n
+		}
+		for _, n := range []*domain.Note{
+			mk("c-pt", true, "combo", domain.TaskStatusPending),
+			mk("c-dt", true, "combo", domain.TaskStatusDone),
+			mk("c-px", true, "other-tag", domain.TaskStatusPending),
+		} {
+			n.CreatedAt = time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+			if err := s.Create(ctx, n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		info := mk("c-it", false, "combo", domain.TaskStatusPending)
+		info.CreatedAt = time.Date(2025, 3, 2, 0, 0, 0, 0, time.UTC)
+		if err := s.Create(ctx, info); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := s.List(ctx, repository.NoteFilter{
+			Types:    []domain.NoteType{domain.NoteTypeTask},
+			Tag:      "combo",
+			Statuses: []domain.TaskStatus{domain.TaskStatusPending},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].ID != "c-pt" {
+			t.Fatalf("combined filter must narrow to the single match, got %v", got)
 		}
 	})
 

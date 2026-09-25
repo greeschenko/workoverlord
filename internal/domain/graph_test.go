@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func rels(rs ...Relation) []Relation { return rs }
 
@@ -17,8 +20,8 @@ func TestPartOfRejectsCycle(t *testing.T) {
 	a, _ := NewRelation("a", "b", RelationPartOf) // a part of b
 	b, _ := NewRelation("b", "c", RelationPartOf) // b part of c
 	c, _ := NewRelation("c", "a", RelationPartOf) // c part of a -> cycle
-	if err := ValidateNewRelation(rels(a, b), c); err == nil {
-		t.Fatalf("cycle in part_of must be rejected")
+	if err := ValidateNewRelation(rels(a, b), c); !errors.Is(err, ErrCycle) {
+		t.Fatalf("cycle in part_of must be rejected with ErrCycle, got %v", err)
 	}
 }
 
@@ -26,8 +29,8 @@ func TestDependsOnRejectsCycle(t *testing.T) {
 	x, _ := NewRelation("x", "y", RelationDependsOn) // x needs y
 	y, _ := NewRelation("y", "z", RelationDependsOn) // y needs z
 	z, _ := NewRelation("z", "x", RelationDependsOn) // z needs x -> cycle
-	if err := ValidateNewRelation(rels(x, y), z); err == nil {
-		t.Fatalf("cycle in depends_on must be rejected")
+	if err := ValidateNewRelation(rels(x, y), z); !errors.Is(err, ErrCycle) {
+		t.Fatalf("cycle in depends_on must be rejected with ErrCycle, got %v", err)
 	}
 }
 
@@ -50,37 +53,37 @@ func TestPartOfCycleWithIntermediate(t *testing.T) {
 	b, _ := NewRelation("a", "b", RelationPartOf)
 	c, _ := NewRelation("b", "c", RelationPartOf)
 	dup, _ := NewRelation("c", "b", RelationPartOf)
-	if err := ValidateNewRelation(rels(b, c), dup); err == nil {
-		t.Fatalf("duplicate-sibling cycle path must be rejected")
+	if err := ValidateNewRelation(rels(b, c), dup); !errors.Is(err, ErrCycle) {
+		t.Fatalf("duplicate-sibling cycle path must be rejected with ErrCycle, got %v", err)
 	}
 }
 
 func TestDuplicateRelationRejected(t *testing.T) {
 	r, _ := NewRelation("a", "b", RelationDependsOn)
-	if err := ValidateNewRelation(rels(r), r); err == nil {
-		t.Fatalf("duplicate relation must be rejected")
+	if err := ValidateNewRelation(rels(r), r); !errors.Is(err, ErrDuplicateRelation) {
+		t.Fatalf("duplicate relation must be rejected with ErrDuplicateRelation, got %v", err)
 	}
 }
 
 func TestDuplicateRelatedToCanonicalizedRejected(t *testing.T) {
 	r, _ := NewRelation("a", "b", RelationRelatedTo)
 	dup, _ := NewRelation("b", "a", RelationRelatedTo)
-	if err := ValidateNewRelation(rels(r), dup); err == nil {
-		t.Fatalf("canonicalized duplicate related_to must be rejected")
+	if err := ValidateNewRelation(rels(r), dup); !errors.Is(err, ErrDuplicateRelation) {
+		t.Fatalf("canonicalized duplicate related_to must be rejected with ErrDuplicateRelation, got %v", err)
 	}
 }
 
 func TestDemoteBlockedWhenParentOfChildren(t *testing.T) {
 	kid, _ := NewRelation("kid", "parent", RelationPartOf) // parent is a container
-	if err := CheckDemote(rels(kid), "parent"); err == nil {
-		t.Fatalf("demote must be blocked while the note is a parent")
+	if err := CheckDemote(rels(kid), "parent"); !errors.Is(err, ErrDemoteBlocked) {
+		t.Fatalf("demote must be blocked with ErrDemoteBlocked while the note is a parent, got %v", err)
 	}
 }
 
 func TestDemoteBlockedWhenDependentsRelyOnIt(t *testing.T) {
 	dep, _ := NewRelation("billing", "auth", RelationDependsOn) // billing needs auth
-	if err := CheckDemote(rels(dep), "auth"); err == nil {
-		t.Fatalf("demote must be blocked while others depend on the note")
+	if err := CheckDemote(rels(dep), "auth"); !errors.Is(err, ErrDemoteBlocked) {
+		t.Fatalf("demote must be blocked with ErrDemoteBlocked while others depend on the note, got %v", err)
 	}
 }
 
@@ -92,7 +95,7 @@ func TestDemoteAllowedWhenNoRelations(t *testing.T) {
 }
 
 func TestValidateNewRelationRejectsInvalid(t *testing.T) {
-	if err := ValidateNewRelation(nil, Relation{FromID: "a", ToID: "a", Kind: RelationRelatedTo}); err == nil {
-		t.Fatalf("self-relation must be rejected")
+	if err := ValidateNewRelation(nil, Relation{FromID: "a", ToID: "a", Kind: RelationRelatedTo}); !errors.Is(err, ErrSelfRelation) {
+		t.Fatalf("self-relation must be rejected with ErrSelfRelation, got %v", err)
 	}
 }
