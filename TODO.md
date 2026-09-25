@@ -110,6 +110,18 @@ before implementation.
 
 ## Backlog / decisions
 
+### Resolved
+
+- [x] **PATCH task updates**: `task` accepted on `PATCH /api/v1/notes/{id}`
+      with partial-merge semantics (see `domain.MergeTaskAttributes`, shared
+      with `promote`); `UpdateTaskNote` (dead code) removed; `task` on a
+      non-task note → `invalid_task`.
+- [x] **Duplicate create sentinel**: `domain.ErrDuplicateNote`; the store
+      contract returns it on a duplicate id (memory + SQLite adapters, covered
+      by the `storetest` conformance suite); HTTP maps it to `409 duplicate_note`.
+
+### Open
+
 - [ ] Full-text search (needed early by graph clients — decide placement)
 - [ ] gRPC alongside HTTP if a client needs it (same application services)
 - [ ] Storage evolution review (Postgres / graph) — through ports only

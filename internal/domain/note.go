@@ -92,6 +92,31 @@ func (ta *TaskAttributes) Validate() error {
 	return nil
 }
 
+// MergeTaskAttributes applies a partial patch over base task attributes: only
+// fields explicitly set on the patch (non-empty status, non-zero importance /
+// effort, non-nil due) replace the base, and the merged result is validated.
+// This is the merge semantics shared by promote and PATCH task updates. A
+// valid zero field cannot be targeted by a patch (effort 0 / clearing a
+// deadline); use UpdateTask for a wholesale replacement.
+func MergeTaskAttributes(base TaskAttributes, patch TaskAttributes) (TaskAttributes, error) {
+	if patch.Status != "" {
+		base.Status = patch.Status
+	}
+	if patch.Importance != 0 {
+		base.Importance = patch.Importance
+	}
+	if patch.EffortMin != 0 {
+		base.EffortMin = patch.EffortMin
+	}
+	if patch.DueAt != nil {
+		base.DueAt = patch.DueAt
+	}
+	if err := base.Validate(); err != nil {
+		return TaskAttributes{}, err
+	}
+	return base, nil
+}
+
 // Note is the universal block of the system: knowledge, tasks, goals, plans
 // and intents are all notes. A note is a task when it is of type "task" and
 // carries TaskAttributes. This is enforced by Validate.

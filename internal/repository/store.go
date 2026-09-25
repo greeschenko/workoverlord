@@ -22,7 +22,8 @@ type NoteFilter struct {
 
 // NoteRepository persists notes (the aggregate root).
 type NoteRepository interface {
-	// Create stores a new note.
+	// Create stores a new note. Returns domain.ErrDuplicateNote when a note
+	// with the same id already exists.
 	Create(ctx context.Context, n *domain.Note) error
 	// Get returns a note by id, including soft-deleted ones (the caller
 	// decides what deletion means). Returns domain.ErrNotFound when absent.

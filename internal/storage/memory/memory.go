@@ -56,7 +56,7 @@ func (s *Store) Create(_ context.Context, n *domain.Note) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.notes[n.ID]; ok {
-		return fmt.Errorf("note %s already exists", n.ID)
+		return fmt.Errorf("%w: %s", domain.ErrDuplicateNote, n.ID)
 	}
 	s.notes[n.ID] = cloneNote(n)
 	return nil

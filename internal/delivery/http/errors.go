@@ -54,6 +54,8 @@ func mapError(err error) (int, string, string) {
 		return http.StatusConflict, "already_actionable", err.Error()
 	case errors.Is(err, domain.ErrInvalidPromote):
 		return http.StatusConflict, "invalid_promote", err.Error()
+	case errors.Is(err, domain.ErrDuplicateNote):
+		return http.StatusConflict, "duplicate_note", err.Error()
 	case errors.Is(err, domain.ErrSelfRelation):
 		return http.StatusConflict, "self_relation", err.Error()
 	case errors.Is(err, domain.ErrDuplicateRelation):

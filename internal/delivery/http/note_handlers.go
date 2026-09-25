@@ -50,11 +50,12 @@ func (s *Server) getNote(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateNoteRequest struct {
-	Title           *string              `json:"title"`
-	Body            *string              `json:"body"`
-	Tags            *[]string            `json:"tags"`
-	Privacy         *domain.PrivacyScope `json:"privacy"`
-	PreferredParent *string              `json:"preferred_parent"`
+	Title           *string                `json:"title"`
+	Body            *string                `json:"body"`
+	Tags            *[]string              `json:"tags"`
+	Privacy         *domain.PrivacyScope   `json:"privacy"`
+	PreferredParent *string                `json:"preferred_parent"`
+	Task            *domain.TaskAttributes `json:"task"`
 }
 
 func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +69,7 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 		Tags:            in.Tags,
 		Privacy:         in.Privacy,
 		PreferredParent: in.PreferredParent,
+		Task:            in.Task,
 	})
 	if err != nil {
 		writeError(w, err)

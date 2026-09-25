@@ -29,6 +29,9 @@ type UpdateNoteInput struct {
 	Tags            *[]string
 	Privacy         *domain.PrivacyScope
 	PreferredParent *string
+	// Task is a partial merge over the current task attributes (see
+	// domain.MergeTaskAttributes): nil = leave the task untouched.
+	Task *domain.TaskAttributes
 }
 
 // NoteService implements the note aggregate use cases.
@@ -114,6 +117,16 @@ func (s *NoteService) UpdateNote(ctx context.Context, id string, in UpdateNoteIn
 	if in.PreferredParent != nil {
 		n.SetPreferredParent(*in.PreferredParent)
 	}
+	if in.Task != nil {
+		if n.Task == nil {
+			return nil, fmt.Errorf("%w: task attributes on %s note", domain.ErrInvalidTask, n.Type)
+		}
+		merged, err := domain.MergeTaskAttributes(*n.Task, *in.Task)
+		if err != nil {
+			return nil, err
+		}
+		n.Task = &merged
+	}
 	if err := n.Validate(); err != nil {
 		return nil, err
 	}
@@ -138,18 +151,11 @@ func (s *NoteService) PromoteNote(ctx context.Context, id string, ta domain.Task
 	if err := n.Promote(); err != nil {
 		return nil, err
 	}
-	if ta.Status != "" {
-		n.Task.Status = ta.Status
+	merged, err := domain.MergeTaskAttributes(*n.Task, ta)
+	if err != nil {
+		return nil, err
 	}
-	if ta.Importance != 0 {
-		n.Task.Importance = ta.Importance
-	}
-	if ta.EffortMin != 0 {
-		n.Task.EffortMin = ta.EffortMin
-	}
-	if ta.DueAt != nil {
-		n.Task.DueAt = ta.DueAt
-	}
+	n.Task = &merged
 	if err := n.Validate(); err != nil {
 		return nil, err
 	}
@@ -175,22 +181,6 @@ func (s *NoteService) DemoteNote(ctx context.Context, id string) (*domain.Note, 
 		return nil, err
 	}
 	if err := n.Demote(); err != nil {
-		return nil, err
-	}
-	if err := s.store.Update(ctx, n); err != nil {
-		return nil, err
-	}
-	return n, nil
-}
-
-// UpdateTaskNote replaces a task note's attributes wholesale (via the domain
-// value-object validation).
-func (s *NoteService) UpdateTaskNote(ctx context.Context, id string, ta domain.TaskAttributes) (*domain.Note, error) {
-	n, err := s.store.Get(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if err := n.UpdateTask(ta); err != nil {
 		return nil, err
 	}
 	if err := s.store.Update(ctx, n); err != nil {

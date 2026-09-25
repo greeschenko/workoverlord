@@ -100,7 +100,18 @@ func (s *Store) Close() error { return s.db.Close() }
 // Create stores a new note.
 func (s *Store) Create(ctx context.Context, n *domain.Note) error {
 	return s.dbExec(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `
+		// Storage-level guard: a duplicate id returns the domain sentinel so
+		// every adapter behaves identically. Writes are serialized (single
+		// connection + tx), so the check is race-free in practice.
+		var one int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM notes WHERE id = ?`, n.ID).Scan(&one)
+		if err == nil {
+			return fmt.Errorf("%w: %s", domain.ErrDuplicateNote, n.ID)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
 			INSERT INTO notes (id, type, title, body, tags, task_status,
 				task_importance, task_effort_min, task_due_at, privacy,
 				preferred_parent, created_at, updated_at, deleted_at)

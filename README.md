@@ -78,7 +78,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes` | create note (info or task) |
 | `GET` | `/api/v1/notes` | list + filter (`type`, `tag`, `status`, `include_deleted`) |
 | `GET` | `/api/v1/notes/{id}` | get one |
-| `PATCH` | `/api/v1/notes/{id}` | update title/body/tags/privacy |
+| `PATCH` | `/api/v1/notes/{id}` | update title/body/tags/privacy/task (task = partial merge) |
 | `DELETE` | `/api/v1/notes/{id}` | soft delete (relations survive) |
 | `POST` | `/api/v1/notes/{id}/promote` | info → task |
 | `POST` | `/api/v1/notes/{id}/demote` | task → info (guarded) |
@@ -98,6 +98,12 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 **Graph edges:** returned edges are stored kinds; `depends_on` edges also yield
 their derived `blocks` inverse. Kind filters are exact — they restrict both
 traversal and the reported edges.
+
+**Task updates via PATCH:** sending `task` on a PATCH to a task note performs a
+partial merge — only the provided fields (status, importance, effort, due) are
+applied, the rest are kept. Sending `task` to a non-task note is rejected
+(`invalid_task`). The merge rule lives in the domain
+(`MergeTaskAttributes`) and is shared by `promote`.
 
 **Media attachments:** uploaded bytes are stored **content-addressed** (a file's
 SHA-256 is its key), so the same file attached to several notes is stored once.

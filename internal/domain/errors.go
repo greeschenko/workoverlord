@@ -9,6 +9,7 @@ import "errors"
 // API codes via errors.Is.
 var (
 	ErrNotFound          = errors.New("not found")
+	ErrDuplicateNote     = errors.New("note already exists")
 	ErrEmptyTitle        = errors.New("title must not be empty")
 	ErrInvalidNoteType   = errors.New("invalid note type")
 	ErrInvalidTaskStatus = errors.New("invalid task status")

@@ -47,6 +47,18 @@ func Check(t *testing.T, s repository.Store) {
 		}
 	})
 
+	t.Run("CreateDuplicateReturnsErrDuplicateNote", func(t *testing.T) {
+		n := mkNote("note-dup", domain.NoteTypeInfo, "Original")
+		if err := s.Create(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+		// Same id, different content: the storage guard must be keyed on id.
+		other := mkNote("note-dup", domain.NoteTypeTask, "Collision")
+		if err := s.Create(ctx, other); !errors.Is(err, domain.ErrDuplicateNote) {
+			t.Fatalf("expected ErrDuplicateNote, got %v", err)
+		}
+	})
+
 	t.Run("UpdatePersists", func(t *testing.T) {
 		n := mkNote("note-2", domain.NoteTypeInfo, "Before")
 		if err := s.Create(ctx, n); err != nil {
