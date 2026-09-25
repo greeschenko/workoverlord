@@ -90,6 +90,8 @@ func mapError(err error) (int, string, string) {
 		return http.StatusServiceUnavailable, "ai_unavailable", err.Error()
 	case errors.Is(err, domain.ErrInvalidSearchQuery):
 		return http.StatusBadRequest, "invalid_search_query", err.Error()
+	case errors.Is(err, domain.ErrNotGoal):
+		return http.StatusConflict, "not_goal", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

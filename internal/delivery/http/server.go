@@ -64,6 +64,9 @@ func NewHandler(svc *application.Services) http.Handler {
 	// Scheduler: the derived "what should I do now" projection (read-only).
 	mux.HandleFunc("GET /api/v1/now", s.now)
 
+	// Goal depth: the derived next-action projection for one goal (read-only).
+	mux.HandleFunc("GET /api/v1/goals/{id}/next", s.goalNext)
+
 	// Full-text search: recall in the store, ranking a pure domain rule.
 	mux.HandleFunc("GET /api/v1/search", s.search)
 

@@ -47,13 +47,46 @@ type NowResult struct {
 // Now computes the now set. It is a pure read: the store is only queried, and
 // the snapshot passed to the domain scheduler is immutable.
 func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, error) {
-	notes, err := s.store.List(ctx, repository.NoteFilter{})
+	snap, byID, _, err := loadSchedulerSnapshot(ctx, s.store)
 	if err != nil {
 		return nil, err
 	}
-	rels, err := s.store.ListAll(ctx)
+	cands, excluded := domain.RankTasks(snap, domain.RankOptions{
+		Now:              s.now(),
+		Limit:            in.Limit,
+		ContextTags:      in.ContextTags,
+		AvailableMinutes: in.AvailableMinutes,
+	})
+
+	res := &NowResult{
+		Candidates:  make([]NowCandidate, 0, len(cands)),
+		Excluded:    make([]NowExcluded, 0, len(excluded)),
+		GeneratedAt: s.now(),
+	}
+	for _, c := range cands {
+		res.Candidates = append(res.Candidates, NowCandidate{Note: byID[c.Task.ID], Score: c.Score, Reasons: c.Reasons})
+	}
+	for _, e := range excluded {
+		res.Excluded = append(res.Excluded, NowExcluded{Note: byID[e.Task.ID], Reason: e.Reason})
+	}
+	return res, nil
+}
+
+const maxAncestorDepth = 6
+
+// loadSchedulerSnapshot loads everything the scheduler projections read into
+// one immutable snapshot: notes, relations, active instances and execution
+// statistics. Both /now and the goal next-action projection (Stage 7) rank
+// this exact data, so their answers are consistent. It is a pure read — the
+// snapshot is thrown away and never written back.
+func loadSchedulerSnapshot(ctx context.Context, store repository.Store) (domain.Snapshot, map[string]*domain.Note, []domain.Relation, error) {
+	notes, err := store.List(ctx, repository.NoteFilter{})
 	if err != nil {
-		return nil, err
+		return domain.Snapshot{}, nil, nil, err
+	}
+	rels, err := store.ListAll(ctx)
+	if err != nil {
+		return domain.Snapshot{}, nil, nil, err
 	}
 
 	byID := make(map[string]*domain.Note, len(notes))
@@ -103,9 +136,9 @@ func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, er
 	// Recurring templates rank on their current occurrence: the earliest
 	// non-terminal instance. Loading it here keeps the scheduler a pure read,
 	// and the domain hard-filters templates whose occurrence is not actionable.
-	activeInsts, err := s.store.ListActiveInstances(ctx)
+	activeInsts, err := store.ListActiveInstances(ctx)
 	if err != nil {
-		return nil, err
+		return domain.Snapshot{}, nil, nil, err
 	}
 	instsByNote := make(map[string][]*domain.TaskInstance)
 	for _, inst := range activeInsts {
@@ -116,9 +149,9 @@ func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, er
 	// the template estimate for effort fit once real sessions exist) and the
 	// deferral count (repeated deferral adds urgency). Pure read; this never
 	// touches task state.
-	stats, err := observedStats(ctx, s.store)
+	stats, err := observedStats(ctx, store)
 	if err != nil {
-		return nil, err
+		return domain.Snapshot{}, nil, nil, err
 	}
 
 	snap := domain.Snapshot{Tasks: make([]domain.SchedulableTask, 0, len(tasks))}
@@ -162,30 +195,8 @@ func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, er
 		}
 		snap.Tasks = append(snap.Tasks, st)
 	}
-
-	cands, excluded := domain.RankTasks(snap, domain.RankOptions{
-		Now:              s.now(),
-		Limit:            in.Limit,
-		ContextTags:      in.ContextTags,
-		AvailableMinutes: in.AvailableMinutes,
-	})
-
-	generatedAt := s.now()
-	res := &NowResult{
-		Candidates:  make([]NowCandidate, 0, len(cands)),
-		Excluded:    make([]NowExcluded, 0, len(excluded)),
-		GeneratedAt: generatedAt,
-	}
-	for _, c := range cands {
-		res.Candidates = append(res.Candidates, NowCandidate{Note: byID[c.Task.ID], Score: c.Score, Reasons: c.Reasons})
-	}
-	for _, e := range excluded {
-		res.Excluded = append(res.Excluded, NowExcluded{Note: byID[e.Task.ID], Reason: e.Reason})
-	}
-	return res, nil
+	return snap, byID, rels, nil
 }
-
-const maxAncestorDepth = 6
 
 // ancestorReachesGoal marks a task goal-relevant when walking its
 // derived_from / part_of lineage (depth-capped, cycle-safe via a visited

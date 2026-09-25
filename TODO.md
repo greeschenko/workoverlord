@@ -271,27 +271,39 @@ lookup by title/body/tags that the exact-list filters cannot give.
   title/body/tags, case-insensitive, `domain.Tokenize` is the single word
   definition, deterministic order (created_at asc, id asc).
 
-## Stage 7 — Next action per goal (scheduler depth) ✅ scheduled
+## Stage 7 — Next action per goal (scheduler depth) ✅ done
 
 Purpose: answer "now" one level up — given a goal/plan, what is the next
 concrete action? A derived projection, same discipline as `/now`.
 
 ### Red phase (specs) → Green
 
-- [ ] Domain red: goal → next-action projection tests (walk `derived_from` /
-      `part_of` lineage to actionable descendants, rank via the `/now` scoring
-      rule, cycle-safe, bounds-checked, goal with no actionable descendant →
-      empty projection, deleted targets excluded)
-- [ ] Domain green: pure `NextAction` projection over a read-only snapshot —
-      derived, never persisted
-- [ ] Application red: `GET /api/v1/goals/{id}/next` use-case tests (missing /
-      non-goal / deleted goal guards, never-writes assertion)
-- [ ] Application green: `GoalService.Next` loads snapshot + calls the domain
-- [ ] HTTP red: handler tests (shape, cap, error envelope)
-- [ ] HTTP green: route + handler
-- [ ] Optional synergy: draft a `PlanProposal` for a goal with no actionable
-      next step (Stage 5 pipeline) — separate small red/green cycle
-- [ ] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+- [x] Domain red: goal → next-action projection tests (`GoalDescendants`
+      walking `derived_from` / `part_of` lineage to actionable descendants,
+      rank via the `/now` scoring rule, cycle-safe, depth-capped/bounds-
+      checked, goal with no actionable descendant → empty projection, goal
+      guards: nil/deleted/non-goal)
+- [x] Domain green: pure `NextAction` projection (`RankNextActions`) over a
+      read-only snapshot — derived, never persisted
+- [x] Application red: `GET /api/v1/goals/{id}/next` use-case tests (missing /
+      non-goal / deleted goal guards, never-writes assertion, deleted
+      descendants excluded, cap)
+- [x] Application green: `GoalService.Next` loads snapshot + calls the domain
+      (shared `loadSchedulerSnapshot` builder extracted from `/now` so both
+      projections rank identical data)
+- [x] HTTP red: handler tests (shape, cap, error envelope) + `not_goal` in the
+      error-map contract
+- [x] HTTP green: route + handler
+- [ ] Optional synergy (deferred — not part of this stage's commit): draft a
+      `PlanProposal` for a goal with no actionable next step (Stage 5
+      pipeline) — a separate small red/green cycle, revisit when the proposal
+      pipeline gains a real provider
+- [x] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+
+Note: "deleted targets excluded" is enforced at the application boundary —
+the snapshot only projects live notes, so soft-deleted descendants never
+reach the ranking. The domain cannot see deleted state in `SchedulableTask`
+(by design, same as the scheduler).
 
 ## Backlog / decisions
 

@@ -21,6 +21,7 @@ type Services struct {
 	Scheduler   *SchedulerService
 	Proposals   *ProposalService
 	Search      *SearchService
+	Goals       *GoalService
 }
 
 // Option customizes the Services bundle after construction.
@@ -42,6 +43,7 @@ func WithClock(now func() time.Time) Option {
 		s.Executions.now = now
 		s.Scheduler.now = now
 		s.Proposals.now = now
+		s.Goals.now = now
 	}
 }
 
@@ -68,6 +70,7 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Scheduler:   &SchedulerService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Proposals:   &ProposalService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Search:      &SearchService{store: store},
+		Goals:       &GoalService{store: store, now: func() time.Time { return time.Now().UTC() }},
 	}
 	// NoteService auto-materializes instances when a task template carries a
 	// recurrence (create/promote) and resyncs on template-anchor changes.

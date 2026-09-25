@@ -102,6 +102,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/executions/{id}/reopen` | restart a deferred session |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
 | `GET` | `/api/v1/search?q&type&tag&limit` | full-text search (recall in store, ranking a domain rule) |
+| `GET` | `/api/v1/goals/{id}/next?limit` | derived next action per goal (goal depth) |
 | `GET` | `/api/v1/ai/context?tier=local\|cloud` | privacy-pruned prompt snapshot for an AI tier |
 | `POST` | `/api/v1/ai/proposals` | generate proposals from the pruned context (read-only) |
 | `POST` | `/api/v1/ai/proposals/apply` | validate + apply one proposal (`kind` = `task` \| `plan`) |
@@ -218,6 +219,19 @@ capped by `limit` (default 20). Soft-deleted notes are never searchable;
 `invalid_search_query` (400). Search is a derived projection — reading it
 never writes state.
 
+**Goal depth (`/api/v1/goals/{id}/next`):** answers "now" one level up — given
+a goal, what is the next concrete action? `domain.GoalDescendants` walks the
+goal's lineage (children via `part_of` / `derived_from`, depth-capped at 6,
+cycle-safe) and the goal's descendants that are actionable tasks rank with the
+**exact `/now` scoring rule** (same `RankTasks` machinery, same hard filters
+and reasons, capped by `limit`, default 10). Guardrails mirror the rest of the
+API: a missing goal → 404, a soft-deleted goal → `note_deleted` (409), a note
+that is not a goal → `not_goal` (409). Unrelated and soft-deleted tasks never
+rank; excluded lineage tasks are reported with the same `excluded` reasons as
+`/now`. Both projections read the identical snapshot (shared builder), so the
+goal's best next action is always the same task `/now` would put on top. The
+projection is derived — it never writes task state.
+
 ## Development
 
 ```sh
@@ -232,5 +246,7 @@ Stage 2 (done): scheduler. Stage 2.5a (done): task instances & recurrence.
 Stage 2.5b (done): execution history feeding observed effort + deferral
 pressure into the scheduler. Stage 5 (done): AI proposals + privacy-scoped
 context assembly behind a swappable provider port. Stage 6 (done): full-text
-search — FTS5 recall in the store, ranking as a pure domain rule. Next is
+search — FTS5 recall in the store, ranking as a pure domain rule.
+Stage 7 (done): next action per goal — a derived per-goal projection reusing
+the `/now` ranking rule. Next is
 whichever backlog item the client needs first (see `PLAN.md` / `TODO.md`).

@@ -136,6 +136,29 @@ green with its own TDD red phase before the next begins.
   `invalid_search_query` (400); unknown `type=` rejected like note creation
   (`invalid_note_type`); negative/non-numeric `limit` → `bad_request` (400).
 
+## Stage 7 — Next action per goal ✅ (done)
+
+- Endpoint: `GET /api/v1/goals/{id}/next?limit=`. Answers "now" one level up:
+  given a goal, what is the next concrete action? A derived projection —
+  reading it never writes state, and both `/now` and goal depth rank the
+  **identical snapshot** (shared `loadSchedulerSnapshot` builder), so a goal's
+  best next action is always the top task `/now` would report for it.
+- **Lineage: `domain.GoalDescendants`** — every note reachable from the goal
+  going down `part_of` / `derived_from` edges (children and below),
+  depth-capped at 6 and cycle-safe (visited set). Structural: the application
+  intersects it with its live-task projection, so deleted targets never rank.
+- **Ranking: the exact `/now` rule** — the goal's actionable descendants go
+  through `domain.RankTasks` (same hard filters, same weighted scoring, same
+  reasons, capped by `limit`, default 10); excluded lineage tasks are reported
+  with reasons like `/now`. Goals without actionable descendants project an
+  empty, non-nil result — no error.
+- Guards: missing goal → `ErrNotFound` (404); soft-deleted goal →
+  `ErrNoteDeleted` (`note_deleted`, 409); a note that is not a goal →
+  `ErrNotGoal` (`not_goal`, 409 — new sentinel, locked in `errors_test`).
+- Reuse: `SchedulerService.Now` was refactored to call the shared snapshot
+  builder; `GoalService.Next` reuses it verbatim, keeping the two projections
+  deterministic and consistent (no behavior change, `make test` green).
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.
