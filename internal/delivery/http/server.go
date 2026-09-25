@@ -48,6 +48,13 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/attachments/{id}/content", s.getAttachmentContent)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
 
+	// Task instances (materialized occurrences of a task template).
+	mux.HandleFunc("POST /api/v1/notes/{id}/instances/materialize", s.materializeInstances)
+	mux.HandleFunc("GET /api/v1/notes/{id}/instances", s.listInstances)
+	mux.HandleFunc("PATCH /api/v1/instances/{id}", s.updateInstance)
+	mux.HandleFunc("POST /api/v1/instances/{id}/complete", s.completeInstance)
+	mux.HandleFunc("POST /api/v1/instances/{id}/cancel", s.cancelInstance)
+
 	// Scheduler: the derived "what should I do now" projection (read-only).
 	mux.HandleFunc("GET /api/v1/now", s.now)
 

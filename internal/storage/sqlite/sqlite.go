@@ -42,11 +42,27 @@ func Open(path string) (*Store, error) {
 		// WAL is a performance nicety; ":memory:" cannot use it.
 		_ = err
 	}
-	if _, err := db.Exec(schemaSQL); err != nil {
+	if err := migrate(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate sqlite: %w", err)
 	}
 	return &Store{db: db}, nil
+}
+
+// migrate creates missing tables and adds columns introduced after the first
+// release. It is idempotent and cheap to run on every open.
+func migrate(db *sql.DB) error {
+	if _, err := db.Exec(schemaSQL); err != nil {
+		return err
+	}
+	// Added in Stage 2.5: recurrence rule of a task template. Fresh databases
+	// already have it (schemaSQL); older files need ALTER TABLE, which fails
+	// with "duplicate column name" when the column exists.
+	if _, err := db.Exec(`ALTER TABLE notes ADD COLUMN task_recurrence TEXT`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return err
+	}
+	return nil
 }
 
 const schemaSQL = `
@@ -60,6 +76,7 @@ CREATE TABLE IF NOT EXISTS notes (
 	task_importance  INTEGER,
 	task_effort_min  INTEGER,
 	task_due_at      TEXT,
+	task_recurrence  TEXT,
 	privacy          TEXT NOT NULL DEFAULT 'public',
 	preferred_parent TEXT NOT NULL DEFAULT '',
 	created_at       TEXT NOT NULL,
@@ -92,6 +109,18 @@ CREATE TABLE IF NOT EXISTS attachments (
 	deleted_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_note ON attachments(note_id);
+
+CREATE TABLE IF NOT EXISTS task_instances (
+	id         TEXT PRIMARY KEY,
+	note_id    TEXT NOT NULL,
+	due_at     TEXT NOT NULL,
+	status     TEXT NOT NULL,
+	is_override INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_instances_note ON task_instances(note_id);
+CREATE INDEX IF NOT EXISTS idx_instances_status ON task_instances(status);
 `
 
 // Close closes the underlying database.
@@ -113,11 +142,11 @@ func (s *Store) Create(ctx context.Context, n *domain.Note) error {
 		}
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO notes (id, type, title, body, tags, task_status,
-				task_importance, task_effort_min, task_due_at, privacy,
-				preferred_parent, created_at, updated_at, deleted_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				task_importance, task_effort_min, task_due_at, task_recurrence,
+				privacy, preferred_parent, created_at, updated_at, deleted_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			n.ID, string(n.Type), n.Title, n.Body, marshalTags(n.Tags),
-			taskCols(n.Task, 0), taskCols(n.Task, 1), taskCols(n.Task, 2), taskCols(n.Task, 3),
+			taskCols(n.Task, 0), taskCols(n.Task, 1), taskCols(n.Task, 2), taskCols(n.Task, 3), taskCols(n.Task, 4),
 			string(n.Privacy), n.PreferredParent,
 			timeRFC3339(n.CreatedAt), timeRFC3339(n.UpdatedAt), timePtrRFC3339(n.DeletedAt),
 		)
@@ -129,7 +158,7 @@ func (s *Store) Create(ctx context.Context, n *domain.Note) error {
 func (s *Store) Get(ctx context.Context, id string) (*domain.Note, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, type, title, body, tags, task_status, task_importance,
-			task_effort_min, task_due_at, privacy, preferred_parent,
+			task_effort_min, task_due_at, task_recurrence, privacy, preferred_parent,
 			created_at, updated_at, deleted_at
 		FROM notes WHERE id = ?`, id)
 	n, err := scanNote(row)
@@ -170,7 +199,7 @@ func (s *Store) List(ctx context.Context, f repository.NoteFilter) ([]*domain.No
 	}
 	query := `
 		SELECT id, type, title, body, tags, task_status, task_importance,
-			task_effort_min, task_due_at, privacy, preferred_parent,
+			task_effort_min, task_due_at, task_recurrence, privacy, preferred_parent,
 			created_at, updated_at, deleted_at
 		FROM notes WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY created_at ASC, id ASC`
@@ -198,11 +227,11 @@ func (s *Store) Update(ctx context.Context, n *domain.Note) error {
 	return s.dbExec(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `
 			UPDATE notes SET type=?, title=?, body=?, tags=?, task_status=?,
-				task_importance=?, task_effort_min=?, task_due_at=?, privacy=?,
-				preferred_parent=?, updated_at=?, deleted_at=?
+				task_importance=?, task_effort_min=?, task_due_at=?, task_recurrence=?,
+				privacy=?, preferred_parent=?, updated_at=?, deleted_at=?
 			WHERE id=?`,
 			string(n.Type), n.Title, n.Body, marshalTags(n.Tags),
-			taskCols(n.Task, 0), taskCols(n.Task, 1), taskCols(n.Task, 2), taskCols(n.Task, 3),
+			taskCols(n.Task, 0), taskCols(n.Task, 1), taskCols(n.Task, 2), taskCols(n.Task, 3), taskCols(n.Task, 4),
 			string(n.Privacy), n.PreferredParent, timeRFC3339(n.UpdatedAt), timePtrRFC3339(n.DeletedAt),
 			n.ID,
 		)
@@ -376,6 +405,135 @@ func (s *Store) DeleteAttachment(ctx context.Context, id string, at time.Time) e
 	})
 }
 
+// CreateInstance stores a new instance.
+func (s *Store) CreateInstance(ctx context.Context, in *domain.TaskInstance) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO task_instances (id, note_id, due_at, status, is_override,
+			created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?)`,
+		in.ID, in.NoteID, timeRFC3339(in.DueAt), string(in.Status), boolInt(in.Override),
+		timeRFC3339(in.CreatedAt), timeRFC3339(in.UpdatedAt))
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return fmt.Errorf("instance %s already exists", in.ID)
+	}
+	return err
+}
+
+// GetInstance returns an instance by id.
+func (s *Store) GetInstance(ctx context.Context, id string) (*domain.TaskInstance, error) {
+	row := s.db.QueryRowContext(ctx, `
+		SELECT id, note_id, due_at, status, is_override, created_at, updated_at
+		FROM task_instances WHERE id = ?`, id)
+	in, err := scanInstance(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return in, err
+}
+
+// ListInstances returns a note's instances ordered by due then id.
+func (s *Store) ListInstances(ctx context.Context, noteID string) ([]*domain.TaskInstance, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, note_id, due_at, status, is_override, created_at, updated_at
+		FROM task_instances WHERE note_id = ?
+		ORDER BY due_at ASC, id ASC`, noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanInstances(rows)
+}
+
+// ListActiveInstances returns every non-terminal instance, ordered by due then id.
+func (s *Store) ListActiveInstances(ctx context.Context) ([]*domain.TaskInstance, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, note_id, due_at, status, is_override, created_at, updated_at
+		FROM task_instances
+		WHERE status IN ('pending','in_progress')
+		ORDER BY due_at ASC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanInstances(rows)
+}
+
+// UpdateInstance overwrites an instance.
+func (s *Store) UpdateInstance(ctx context.Context, in *domain.TaskInstance) error {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE task_instances SET note_id=?, due_at=?, status=?, is_override=?,
+			created_at=?, updated_at=?
+		WHERE id=?`,
+		in.NoteID, timeRFC3339(in.DueAt), string(in.Status), boolInt(in.Override),
+		timeRFC3339(in.CreatedAt), timeRFC3339(in.UpdatedAt), in.ID)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, in.ID)
+	}
+	return nil
+}
+
+// DeleteInstance removes an instance outright (template resync drops stale
+// live instances this way; terminal history is never deleted).
+func (s *Store) DeleteInstance(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM task_instances WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return nil
+}
+
+// scanInstance reads an instance row from any Scanner (row or rows).
+func scanInstance(s scanner) (*domain.TaskInstance, error) {
+	var (
+		id, noteID, dueAt, status, createdAt, updatedAt string
+		isOverride                                      int
+	)
+	if err := s.Scan(&id, &noteID, &dueAt, &status, &isOverride, &createdAt, &updatedAt); err != nil {
+		return nil, err
+	}
+	in := &domain.TaskInstance{
+		ID: id, NoteID: noteID,
+		DueAt: parseRFC3339(dueAt), Status: domain.TaskStatus(status),
+		Override: isOverride != 0,
+	}
+	in.CreatedAt = parseRFC3339(createdAt)
+	in.UpdatedAt = parseRFC3339(updatedAt)
+	return in, nil
+}
+
+func scanInstances(rows *sql.Rows) ([]*domain.TaskInstance, error) {
+	out := make([]*domain.TaskInstance, 0)
+	for rows.Next() {
+		in, err := scanInstance(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, in)
+	}
+	return out, rows.Err()
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // scanNote reads a note row from any Scanner (row or rows).
 type scanner interface{ Scan(dest ...any) error }
 
@@ -385,11 +543,11 @@ func scanNote(s scanner) (*domain.Note, error) {
 		createdAt, updatedAt                           string
 		taskStatus                                     sql.NullString
 		taskImportance, taskEffort                     sql.NullInt64
-		taskDueAt                                      sql.NullString
+		taskDueAt, taskRecurrence                      sql.NullString
 		deletedAt                                      sql.NullString
 	)
 	if err := s.Scan(&id, &typ, &title, &body, &tags, &taskStatus,
-		&taskImportance, &taskEffort, &taskDueAt, &privacy, &preferred,
+		&taskImportance, &taskEffort, &taskDueAt, &taskRecurrence, &privacy, &preferred,
 		&createdAt, &updatedAt, &deletedAt); err != nil {
 		return nil, err
 	}
@@ -414,12 +572,19 @@ func scanNote(s scanner) (*domain.Note, error) {
 			d := parseRFC3339(taskDueAt.String)
 			n.Task.DueAt = &d
 		}
+		if taskRecurrence.Valid {
+			var r domain.Recurrence
+			if err := json.Unmarshal([]byte(taskRecurrence.String), &r); err != nil {
+				return nil, fmt.Errorf("bad task_recurrence %q: %w", taskRecurrence.String, err)
+			}
+			n.Task.Recurrence = &r
+		}
 	}
 	return n, nil
 }
 
 // taskCols returns the nullable column value for index i of a TaskAttributes:
-// 0 status, 1 importance, 2 effort, 3 due_at.
+// 0 status, 1 importance, 2 effort, 3 due_at, 4 recurrence (JSON).
 func taskCols(ta *domain.TaskAttributes, i int) any {
 	if ta == nil {
 		return nil
@@ -433,6 +598,15 @@ func taskCols(ta *domain.TaskAttributes, i int) any {
 		return ta.EffortMin
 	case 3:
 		return timePtrRFC3339(ta.DueAt)
+	case 4:
+		if ta.Recurrence == nil {
+			return nil
+		}
+		b, err := json.Marshal(ta.Recurrence)
+		if err != nil {
+			return nil
+		}
+		return string(b)
 	}
 	return nil
 }

@@ -19,6 +19,7 @@ type Store struct {
 	notes       map[string]*domain.Note
 	rels        map[string]domain.Relation
 	attachments map[string]*domain.Attachment
+	instances   map[string]*domain.TaskInstance
 }
 
 var _ repository.Store = (*Store)(nil)
@@ -29,6 +30,7 @@ func New() *Store {
 		notes:       make(map[string]*domain.Note),
 		rels:        make(map[string]domain.Relation),
 		attachments: make(map[string]*domain.Attachment),
+		instances:   make(map[string]*domain.TaskInstance),
 	}
 }
 
@@ -42,6 +44,10 @@ func cloneNote(n *domain.Note) *domain.Note {
 		if n.Task.DueAt != nil {
 			d := *n.Task.DueAt
 			ta.DueAt = &d
+		}
+		if n.Task.Recurrence != nil {
+			r := *n.Task.Recurrence
+			ta.Recurrence = &r
 		}
 		c.Task = &ta
 	}
@@ -234,6 +240,81 @@ func relKey(r domain.Relation) string {
 		return fmt.Sprintf("%s|%s|%s", r.ToID, r.Kind, r.FromID)
 	}
 	return fmt.Sprintf("%s|%s|%s", r.FromID, r.Kind, r.ToID)
+}
+
+func cloneInstance(in *domain.TaskInstance) *domain.TaskInstance {
+	c := *in
+	return &c
+}
+
+func (s *Store) CreateInstance(_ context.Context, in *domain.TaskInstance) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.instances[in.ID]; ok {
+		return fmt.Errorf("instance %s already exists", in.ID)
+	}
+	s.instances[in.ID] = cloneInstance(in)
+	return nil
+}
+
+func (s *Store) GetInstance(_ context.Context, id string) (*domain.TaskInstance, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	in, ok := s.instances[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	return cloneInstance(in), nil
+}
+
+func (s *Store) ListInstances(_ context.Context, noteID string) ([]*domain.TaskInstance, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listInstances(s.instances, func(in *domain.TaskInstance) bool { return in.NoteID == noteID }), nil
+}
+
+func (s *Store) ListActiveInstances(_ context.Context) ([]*domain.TaskInstance, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return listInstances(s.instances, func(in *domain.TaskInstance) bool {
+		return !in.IsTerminal()
+	}), nil
+}
+
+func listInstances(all map[string]*domain.TaskInstance, keep func(*domain.TaskInstance) bool) []*domain.TaskInstance {
+	out := make([]*domain.TaskInstance, 0)
+	for _, in := range all {
+		if keep(in) {
+			out = append(out, cloneInstance(in))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DueAt.Equal(out[j].DueAt) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].DueAt.Before(out[j].DueAt)
+	})
+	return out
+}
+
+func (s *Store) UpdateInstance(_ context.Context, in *domain.TaskInstance) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.instances[in.ID]; !ok {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, in.ID)
+	}
+	s.instances[in.ID] = cloneInstance(in)
+	return nil
+}
+
+func (s *Store) DeleteInstance(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.instances[id]; !ok {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	delete(s.instances, id)
+	return nil
 }
 
 func containsType(ts []domain.NoteType, t domain.NoteType) bool {

@@ -50,21 +50,40 @@ green with its own TDD red phase before the next begins.
   `no_priority_signals`).
 - **Capped "now set"**: `limit` (default 10), optionally narrowed by `tags`
   (context) and `available_minutes`.
-- Recurrence pressure and execution-history inputs arrive with Stages 3 + 4.
+- Recurring instances (Stage 2.5a) and execution-history inputs (Stage 2.5b)
+  feed the ranking.
 
-## Stage 3 — Task instances & recurrence
+## Stage 2.5a — Task instances & recurrence ✅ (done)
 
-- `TaskInstance` = a scheduled occurrence of a task note (always create dated
-  copies for uniformity; one-off tasks get exactly one).
-- Recurrence rule lives on the task note; instances are materialized over a
-  horizon.
-- Instance dates match the rule unless explicitly overridden (flagged).
-- Scheduler consumes instances instead of raw task notes.
+- Recurrence lives on the task note's `TaskAttributes` (`task.recurrence`:
+  `daily`/`weekly`/`monthly` + `interval ≥ 1`) and requires a due anchor.
+  Instances exist only for opted-in templates — non-recurring tasks keep
+  ranking from the raw note, so existing behavior is unchanged.
+- `TaskInstance` = one concrete occurrence: its own row referencing the note
+  by id, a concrete `due_at`, a status, and an `override` flag for
+  manually-owned occurrences (never regenerated). Terminal (done/cancelled)
+  occurrences are immutable and still occupy their slot.
+- `domain.Materialize` is a **pure function** returning the occurrence
+  schedule (`[]time.Time`): one-off = one copy at the due anchor (unless an
+  instance already exists); recurring = occurrences in
+  `[now − one period, now + horizon]` with a 14-day default horizon, deduped
+  against existing occurrences — idempotent by construction. Monthly series
+  clamp to month-end (Jan 31 → Feb 28 → Mar 31).
+- Materialization runs on **write paths only**: task create/promote with a
+  recurrence, the explicit `POST .../instances/materialize` endpoint (with
+  `?horizon`), completing an occurrence (the series rolls forward while the
+  template is open), and any PATCH that changes the rule or its due anchor
+  (stale live occurrences are dropped, the new schedule regenerated). The
+  `/now` read path never materializes.
+- Scheduler ranks a recurring template via its **current live occurrence**
+  (earliest non-terminal); a template with none is hard-filtered
+  `no_current_instance`. The template's own status gates the series —
+  done/cancelled closes it regardless of open instances.
 
-## Stage 4 — Execution history
+## Stage 2.5b — Execution history
 
-- `Execution` records: start/end, outcome (done/deferred/cancelled/partial),
-  effort spent, note, context snapshot.
+- `Execution` records: start/end, outcome (done/deferred/cancelled), effort
+  spent, note, context snapshot.
 - Feeds the scheduler: observed duration, deferral patterns, context
   tendencies.
 - Immutable-after-terminal transitions (explicit re-open only).

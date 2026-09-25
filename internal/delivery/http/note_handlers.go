@@ -91,6 +91,7 @@ type promoteRequest struct {
 	Importance *int               `json:"importance"`
 	EffortMin  *int               `json:"effort_min"`
 	DueAt      *time.Time         `json:"due_at"`
+	Recurrence *domain.Recurrence `json:"recurrence"`
 }
 
 func (s *Server) promoteNote(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +104,7 @@ func (s *Server) promoteNote(w http.ResponseWriter, r *http.Request) {
 		Importance: derefInt(in.Importance),
 		EffortMin:  derefInt(in.EffortMin),
 		DueAt:      in.DueAt,
+		Recurrence: in.Recurrence,
 	})
 	if err != nil {
 		writeError(w, err)

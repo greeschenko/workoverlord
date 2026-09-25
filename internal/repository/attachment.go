@@ -54,11 +54,12 @@ type BlobStore interface {
 }
 
 // Store is the combined storage contract for note metadata (notes, relations,
-// attachment rows). Blob bytes are NOT part of this interface — they live in a
-// BlobStore.
+// attachment rows, task instances). Blob bytes are NOT part of this interface —
+// they live in a BlobStore.
 type Store interface {
 	NoteRepository
 	RelationRepository
 	AttachmentRepository
+	InstanceRepository
 	Close() error
 }

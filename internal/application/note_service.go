@@ -38,9 +38,14 @@ type UpdateNoteInput struct {
 type NoteService struct {
 	store repository.Store
 	now   func() time.Time
+	// instances materializes and resyncs task instances when a template's
+	// recurrence changes. It is wired by New(); nil keeps the service pure
+	// (unit tests without instance concerns).
+	instances *InstanceService
 }
 
-// CreateNote creates and persists a note.
+// CreateNote creates and persists a note. When the note is a task template
+// with a recurrence, its initial instances are materialized.
 func (s *NoteService) CreateNote(ctx context.Context, in CreateNoteInput) (*domain.Note, error) {
 	nt := in.Type
 	if nt == "" {
@@ -77,6 +82,11 @@ func (s *NoteService) CreateNote(ctx context.Context, in CreateNoteInput) (*doma
 	}
 	if err := s.store.Create(ctx, n); err != nil {
 		return nil, err
+	}
+	if s.instances != nil && n.Task != nil && n.Task.Recurrence != nil {
+		if _, err := s.instances.Materialize(ctx, n.ID, 0); err != nil {
+			return nil, err
+		}
 	}
 	return n, nil
 }
@@ -117,15 +127,24 @@ func (s *NoteService) UpdateNote(ctx context.Context, id string, in UpdateNoteIn
 	if in.PreferredParent != nil {
 		n.SetPreferredParent(*in.PreferredParent)
 	}
+	var resyncID string
 	if in.Task != nil {
 		if n.Task == nil {
 			return nil, fmt.Errorf("%w: task attributes on %s note", domain.ErrInvalidTask, n.Type)
 		}
+		oldRec, oldDue := n.Task.Recurrence, n.Task.DueAt
 		merged, err := domain.MergeTaskAttributes(*n.Task, *in.Task)
 		if err != nil {
 			return nil, err
 		}
 		n.Task = &merged
+		// The recurrence series is anchored on the task's due time. Changing
+		// either the rule or the anchor invalidates the materialized schedule,
+		// so it must be resynced after persisting.
+		if (oldRec != nil || merged.Recurrence != nil) &&
+			(!recurrencesEqual(oldRec, merged.Recurrence) || !dueTimesEqual(oldDue, merged.DueAt)) {
+			resyncID = id
+		}
 	}
 	if err := n.Validate(); err != nil {
 		return nil, err
@@ -133,12 +152,62 @@ func (s *NoteService) UpdateNote(ctx context.Context, id string, in UpdateNoteIn
 	if err := s.store.Update(ctx, n); err != nil {
 		return nil, err
 	}
+	if resyncID != "" {
+		if err := s.resyncInstances(ctx, resyncID); err != nil {
+			return nil, err
+		}
+	}
 	return n, nil
 }
 
 // SoftDeleteNote marks a note deleted; its relations survive.
 func (s *NoteService) SoftDeleteNote(ctx context.Context, id string) error {
 	return s.store.SoftDelete(ctx, id, s.now())
+}
+
+// resyncInstances aligns a task template's instances with its current
+// recurrence rule: live instances from a stale schedule are dropped (they are
+// derivative artifacts of the old rule — terminal history is never touched),
+// then the new schedule is materialized.
+func (s *NoteService) resyncInstances(ctx context.Context, id string) error {
+	if s.instances == nil {
+		return nil
+	}
+	existing, err := s.store.ListInstances(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, inst := range existing {
+		if !inst.IsTerminal() {
+			if err := s.store.DeleteInstance(ctx, inst.ID); err != nil {
+				return err
+			}
+		}
+	}
+	n, err := s.store.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if n.Task != nil && n.Task.Recurrence != nil {
+		_, err = s.instances.Materialize(ctx, id, 0)
+	}
+	return err
+}
+
+// recurrencesEqual compares two recurrence rules by value; nil-nil is equal.
+func recurrencesEqual(a, b *domain.Recurrence) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Frequency == b.Frequency && a.Interval == b.Interval
+}
+
+// dueTimesEqual compares two due delegations by instant; nil-nil is equal.
+func dueTimesEqual(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }
 
 // PromoteNote turns an info note into a task note, optionally merging
@@ -161,6 +230,11 @@ func (s *NoteService) PromoteNote(ctx context.Context, id string, ta domain.Task
 	}
 	if err := s.store.Update(ctx, n); err != nil {
 		return nil, err
+	}
+	if s.instances != nil && n.Task.Recurrence != nil {
+		if _, err := s.instances.Materialize(ctx, n.ID, 0); err != nil {
+			return nil, err
+		}
 	}
 	return n, nil
 }

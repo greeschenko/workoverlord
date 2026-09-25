@@ -87,18 +87,75 @@ before implementation.
   · effort fit .1; `Weights` override is supported by the domain rule.
 - History + recurrence inputs arrive once Stages 3/4 exist.
 
-## Stage 3 — Task instances & recurrence
+## Stage 2.5a — Task instances & recurrence ✅ (done)
 
-- [ ] Red: instance materialization tests (one-off = one copy; recurrence
-      generates horizon; override flag respected)
-- [ ] `TaskInstance` entity + recurrence rule parsing
-- [ ] Instance endpoints + scheduler consuming instances
+### Red phase (specs) → Green
 
-## Stage 4 — Execution history
+- [x] Domain red: recurrence validation tests (frequency/interval invariants)
+- [x] Domain red: `TaskInstance` entity tests (defaults, status transitions,
+      terminal immutability, override) + `Materialize` occurrence-schedule
+      tests (one-off = one copy, recurring window, missed-occurrence
+      back-window, idempotence, override-slot respect, interval, monthly
+      month-end clamping)
+- [x] Domain green: `Recurrence` value object (`recurrence.go`),
+      `TaskInstance` aggregate + `Materialize` pure function (`instance.go`);
+      `Recurrence *Recurrence` on `TaskAttributes` (validate + merge) —
+      recurrence requires a due anchor
+- [x] Domain green: scheduler consumes instances — `SchedulableTask.Recurring`
+      + `HasActionableInstance`, hard filter `no_current_instance`
+- [x] Storage red: `storetest.CheckInstances` (roundtrip, missing → NotFound,
+      due-asc ordering, terminal kept in series, active-only list, update
+      persists, delete)
+- [x] Storage green: `InstanceRepository` port (`Create/Get/List/ListActive/
+      Update/Delete`); `task_instances` table + `notes.task_recurrence` column
+      (fresh schema + `ALTER TABLE` migration tolerating duplicate column);
+      memory + SQLite adapters
+- [x] Application red: `InstanceService` tests (auto-materialize on create,
+      series roll-forward on complete, one-off copy, idempotence, resync on
+      rule/anchor change, deleted/non-task guards)
+- [x] Application green: `InstanceService` (Materialize/List/Update/Complete/
+      Cancel), `NoteService` auto-materialize + resync when wired,
+      `SchedulerService.Now` ranks recurring templates via their current
+      live instance (template status gates the series)
+- [x] HTTP red: instance endpoint tests (materialize/list/patch/complete/
+      cancel, `?horizon`, error codes incl. `instance_terminal` 409)
+- [x] HTTP green: routes + handlers (`instance_handlers.go`), promote carries
+      `recurrence`, error map entries (`invalid_recurrence` /
+      `invalid_instance` → 400, `instance_terminal` → 409)
+- [x] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
 
-- [ ] Red: execution record tests (terminal immutability, re-open)
-- [ ] `Execution` entity, endpoints
+### Decisions (locked)
+
+- **Uniform-instances model rejected** (would have broken every existing
+  scheduler/HTTP test): instances exist only for opted-in templates
+  (`task.recurrence` set). Non-recurring tasks keep ranking from raw notes —
+  unchanged behavior.
+- `Materialize` is a **pure domain function** returning `[]time.Time`
+  (occurrence schedule), never entities; application persists the results.
+  One-off = one copy at the due anchor (only when no instance exists yet);
+  recurring = occurrences in `[now − period, now + horizon]`, deduped against
+  existing instances by `(note, due)` — an occupied slot (any status,
+  including override) is never regenerated; horizon ≤ 0 → 14 days.
+- Recurrence lives on `TaskAttributes` (`frequency` daily/weekly/monthly,
+  `interval ≥ 1`); PATCH merge replaces when non-nil (cannot clear via merge —
+  documented limitation, like clearing a deadline). Requires a due anchor.
+- Template status gates the series: done/cancelled template = series over →
+  `not_actionable` even with open instances. Completing an occurrence rolls
+  the series forward only while the template is open.
+- Changing `recurrence` or `due_at` on a template resyncs: stale **live**
+  instances are hard-deleted (derivative artifacts; terminal history kept),
+  then the new schedule is materialized. This avoids cancelled-but-still-
+  occupying stale slots silently suppressing new occurrences.
+- Scheduler stays a derived projection: instances are read via
+  `ListActiveInstances`, never written on the `/now` path.
+
+## Stage 2.5b — Execution history
+
+- [ ] Red: execution record tests (open/done/deferred/cancelled, terminal
+      immutability, deferred → reopenable)
+- [ ] `Execution` entity (note-level, `note_id`), endpoints
 - [ ] Scheduler uses observed effort + deferral patterns
+      (`ObservedEffortMin`, `DeferralCount`, effort-stats port)
 
 ## Stage 5 — AI proposals + privacy
 

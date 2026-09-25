@@ -92,6 +92,10 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments |
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (blob kept for later GC) |
+| `POST` | `/api/v1/notes/{id}/instances/materialize?horizon` | materialize a template's occurrences (write path) |
+| `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
+| `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
+| `POST` | `/api/v1/instances/{id}/complete` `/cancel` | finish an occurrence (terminal) |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
 | `GET` | `/healthz` | liveness |
 
@@ -100,9 +104,11 @@ their derived `blocks` inverse. Kind filters are exact — they restrict both
 traversal and the reported edges.
 
 **Task updates via PATCH:** sending `task` on a PATCH to a task note performs a
-partial merge — only the provided fields (status, importance, effort, due) are
-applied, the rest are kept. Sending `task` to a non-task note is rejected
-(`invalid_task`). The merge rule lives in the domain
+partial merge — only the provided fields (status, importance, effort, due,
+recurrence) are applied, the rest are kept. Changing `recurrence` or `due_at`
+on a recurring template resyncs its instances (stale live occurrences are
+dropped, the new schedule is materialized). Sending `task` to a non-task note
+is rejected (`invalid_task`). The merge rule lives in the domain
 (`MergeTaskAttributes`) and is shared by `promote`.
 
 **Media attachments:** uploaded bytes are stored **content-addressed** (a file's
@@ -115,16 +121,34 @@ soft-deleted attachment's bytes are never served.
 
 **Scheduler (`/api/v1/now`):** a deterministic, weighted projection answering
 "what should I do now?". Hard filters run first — not-actionable (done /
-cancelled), tasks whose open dependencies block them, and tasks outside the
-requested context tags. The rest are ranked by importance (weight .3), deadline
-urgency (.3 — linear over a 7-day horizon, overdue = 1), unblocks (.2 — how
-many open tasks depend on this one), goal relevance (.1 — `derived_from` or
-`part_of` lineage reaching a goal note) and effort fit (.1 — estimate vs the
-`available_minutes` window). Every candidate carries at least one reason
-(`high_importance`, `overdue`, `near_deadline`, `unblocks`, `goal_relevance`,
-`effort_fit`, or `no_priority_signals`). The result is capped (`limit`,
-default 10), deterministically ordered, and **never persisted**: scheduling
-never writes task state.
+cancelled), tasks whose open dependencies block them, tasks outside the
+requested context tags, and recurring templates without a currently-open
+occurrence (`no_current_instance`). The rest are ranked by importance (weight
+.3), deadline urgency (.3 — linear over a 7-day horizon, overdue = 1), unblocks
+(.2 — how many open tasks depend on this one), goal relevance (.1 —
+`derived_from` or `part_of` lineage reaching a goal note) and effort fit (.1 —
+estimate vs the `available_minutes` window). Every candidate carries at least
+one reason (`high_importance`, `overdue`, `near_deadline`, `unblocks`,
+`goal_relevance`, `effort_fit`, or `no_priority_signals`). The result is capped
+(`limit`, default 10), deterministically ordered, and **never persisted**:
+scheduling never writes task state.
+
+**Recurring tasks & instances:** a task note becomes a template when its
+`task.recurrence` is set (`{"frequency":"daily|weekly|monthly","interval":N}`).
+Each occurrence is a `TaskInstance` — its own row referencing the note by id,
+with a concrete `due_at`, status, and an `override` flag for manually-owned
+occurrences. Occurrences are **materialized** (idempotently) on write paths —
+task create/promote, `POST .../instances/materialize`, completing an
+occurrence (the series rolls forward), and any PATCH that changes the rule or
+its due anchor (stale live occurrences are dropped and the new schedule
+regenerated). A `TaskInstance` forms a calendar series anchored on the
+template's due date: one-off weekly on Mondays, monthly series clamp to
+month-end (Jan 31 → Feb 28 → Mar 31). Completed/cancelled occurrences are
+terminal and immutable; `override` occurrences are never regenerated.
+Materialization never happens on the `/now` read path — the scheduler ranks a
+recurring template via its current live occurrence (earliest non-terminal),
+and hard-filters templates with none. A template's own status gates the
+series: done/cancelled closes it regardless of open instances.
 
 ## Architecture
 
@@ -151,5 +175,7 @@ make vet
 ## Roadmap
 
 Stage 1 (done): note core + graph API. Stage 1.5 (done): attachments & media.
-Stage 2 (done): scheduler. Planned: task instances & recurrence, execution
-history, AI proposals with privacy-scoped context. See `PLAN.md` and `TODO.md`.
+Stage 2 (done): scheduler. Stage 2.5a (done): task instances & recurrence.
+Stage 2.5b: execution history feeding observed effort + deferral pressure into
+the scheduler. Planned: AI proposals with privacy-scoped context. See
+`PLAN.md` and `TODO.md`.

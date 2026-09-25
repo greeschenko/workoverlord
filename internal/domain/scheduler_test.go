@@ -34,6 +34,44 @@ func hasReason(c Candidate, r Reason) bool {
 	return false
 }
 
+func TestRankTasksRecurringWithoutOpenInstanceExcluded(t *testing.T) {
+	rec := taskView("rec", 5)
+	rec.Recurring = true
+	rec.HasActionableInstance = false
+	oneoff := taskView("one", 1)
+	snap := Snapshot{Tasks: []SchedulableTask{rec, oneoff}}
+
+	cands, excluded := RankTasks(snap, RankOptions{Now: alwaysNow()})
+	if len(cands) != 1 || cands[0].Task.ID != "one" {
+		t.Fatalf("only the one-off task may rank, got %v", ids(cands))
+	}
+	ex := excluded[0]
+	if ex.Task.ID != "rec" || ex.Reason != ReasonNoCurrentInstance {
+		t.Fatalf("recurring template without an open occurrence must be excluded with no_current_instance, got %+v", ex)
+	}
+}
+
+func TestRankTasksRecurringWithInstanceRanksOnItsOccurrence(t *testing.T) {
+	rec := taskView("rec", 3)
+	rec.Recurring = true
+	rec.HasActionableInstance = true
+	rec.Status = TaskStatusInProgress // the current instance's state
+	due := time.Date(2026, 9, 26, 9, 0, 0, 0, time.UTC)
+	rec.DueAt = &due
+	snap := Snapshot{Tasks: []SchedulableTask{rec}}
+
+	cands, excluded := RankTasks(snap, RankOptions{Now: alwaysNow(), AvailableMinutes: 60})
+	if len(excluded) != 0 {
+		t.Fatalf("no exclusions expected: %v", excluded)
+	}
+	if len(cands) != 1 || cands[0].Task.ID != "rec" {
+		t.Fatalf("recurring task with an open occurrence must rank: %v", ids(cands))
+	}
+	if !cands[0].Task.DueAt.Equal(due) || cands[0].Task.Status != TaskStatusInProgress {
+		t.Fatalf("candidate must carry the instance's due/status: %+v", cands[0].Task)
+	}
+}
+
 func TestRankTasksByImportance(t *testing.T) {
 	snap := Snapshot{
 		Tasks: []SchedulableTask{

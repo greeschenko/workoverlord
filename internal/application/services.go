@@ -16,6 +16,7 @@ type Services struct {
 	Notes       *NoteService
 	Graph       *GraphService
 	Attachments *AttachmentService
+	Instances   *InstanceService
 	Scheduler   *SchedulerService
 }
 
@@ -25,6 +26,18 @@ type Option func(*Services)
 // WithMaxUploadBytes overrides the per-upload size cap (default 512 MiB).
 func WithMaxUploadBytes(n int64) Option {
 	return func(s *Services) { s.Attachments.maxUploadBytes = n }
+}
+
+// WithClock overrides the time source of every service. The scheduler and the
+// instance materialization window both depend on "now"; freezing it makes
+// tests deterministic. Production keeps time.Now via New().
+func WithClock(now func() time.Time) Option {
+	return func(s *Services) {
+		s.Notes.now = now
+		s.Attachments.now = now
+		s.Instances.now = now
+		s.Scheduler.now = now
+	}
 }
 
 // New wires the services onto a store (any repository.Store implementation)
@@ -37,8 +50,12 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Notes:       &NoteService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Graph:       &GraphService{store: store},
 		Attachments: newAttachmentService(store, blobs, 0),
+		Instances:   &InstanceService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Scheduler:   &SchedulerService{store: store, now: func() time.Time { return time.Now().UTC() }},
 	}
+	// NoteService auto-materializes instances when a task template carries a
+	// recurrence (create/promote) and resyncs on template-anchor changes.
+	svc.Notes.instances = svc.Instances
 	for _, o := range opts {
 		o(svc)
 	}

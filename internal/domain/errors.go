@@ -27,4 +27,7 @@ var (
 	ErrDemoteBlocked     = errors.New("note cannot be demoted while it has children or dependents")
 	ErrInvalidAttachment = errors.New("invalid attachment")
 	ErrUnsafeFilename    = errors.New("filename is unsafe")
+	ErrInvalidRecurrence = errors.New("invalid recurrence rule")
+	ErrInvalidInstance   = errors.New("invalid task instance")
+	ErrInstanceTerminal  = errors.New("task instance is terminal")
 )

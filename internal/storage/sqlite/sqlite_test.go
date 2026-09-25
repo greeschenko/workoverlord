@@ -15,6 +15,7 @@ func TestSQLiteStore(t *testing.T) {
 	defer s.Close()
 	storetest.Check(t, s)
 	storetest.CheckAttachments(t, s)
+	storetest.CheckInstances(t, s)
 }
 
 func TestSQLiteInMemory(t *testing.T) {
@@ -25,4 +26,5 @@ func TestSQLiteInMemory(t *testing.T) {
 	defer s.Close()
 	storetest.Check(t, s)
 	storetest.CheckAttachments(t, s)
+	storetest.CheckInstances(t, s)
 }

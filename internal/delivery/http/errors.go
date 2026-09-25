@@ -68,6 +68,12 @@ func mapError(err error) (int, string, string) {
 		return http.StatusBadRequest, "invalid_attachment", err.Error()
 	case errors.Is(err, domain.ErrUnsafeFilename):
 		return http.StatusBadRequest, "unsafe_filename", err.Error()
+	case errors.Is(err, domain.ErrInvalidRecurrence):
+		return http.StatusBadRequest, "invalid_recurrence", err.Error()
+	case errors.Is(err, domain.ErrInvalidInstance):
+		return http.StatusBadRequest, "invalid_instance", err.Error()
+	case errors.Is(err, domain.ErrInstanceTerminal):
+		return http.StatusConflict, "instance_terminal", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

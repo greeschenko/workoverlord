@@ -76,6 +76,9 @@ type TaskAttributes struct {
 	Importance int        `json:"importance"`       // 1..5
 	EffortMin  int        `json:"effort_min"`       // estimated minutes
 	DueAt      *time.Time `json:"due_at,omitempty"` // optional soft deadline
+	// Recurrence, when set, turns the task note into a template whose
+	// occurrences are materialized as TaskInstances. Recurs once per interval.
+	Recurrence *Recurrence `json:"recurrence,omitempty"`
 }
 
 // Validate enforces the value-object invariants.
@@ -89,15 +92,24 @@ func (ta *TaskAttributes) Validate() error {
 	if ta.EffortMin < 0 {
 		return fmt.Errorf("%w: effort cannot be negative, got %d", ErrInvalidTask, ta.EffortMin)
 	}
+	if ta.Recurrence != nil {
+		if err := ta.Recurrence.Validate(); err != nil {
+			return err
+		}
+		if ta.DueAt == nil {
+			return fmt.Errorf("%w: a recurring task needs a due anchor", ErrInvalidTask)
+		}
+	}
 	return nil
 }
 
 // MergeTaskAttributes applies a partial patch over base task attributes: only
 // fields explicitly set on the patch (non-empty status, non-zero importance /
-// effort, non-nil due) replace the base, and the merged result is validated.
-// This is the merge semantics shared by promote and PATCH task updates. A
-// valid zero field cannot be targeted by a patch (effort 0 / clearing a
-// deadline); use UpdateTask for a wholesale replacement.
+// effort, non-nil due, non-nil recurrence) replace the base, and the merged
+// result is validated. This is the merge semantics shared by promote and PATCH
+// task updates. A valid zero field cannot be targeted by a patch (effort 0,
+// clearing a deadline, clearing a recurrence); use UpdateTask for a wholesale
+// replacement.
 func MergeTaskAttributes(base TaskAttributes, patch TaskAttributes) (TaskAttributes, error) {
 	if patch.Status != "" {
 		base.Status = patch.Status
@@ -110,6 +122,9 @@ func MergeTaskAttributes(base TaskAttributes, patch TaskAttributes) (TaskAttribu
 	}
 	if patch.DueAt != nil {
 		base.DueAt = patch.DueAt
+	}
+	if patch.Recurrence != nil {
+		base.Recurrence = patch.Recurrence
 	}
 	if err := base.Validate(); err != nil {
 		return TaskAttributes{}, err

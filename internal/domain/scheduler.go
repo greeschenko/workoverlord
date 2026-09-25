@@ -25,6 +25,14 @@ type SchedulableTask struct {
 	BlockedBy    []string // open tasks this task depends on (still blocking)
 	Unblocks     int      // open tasks that depend on this one
 	GoalRelevant bool     // derived_from / part_of lineage reaches a goal note
+	// Recurring marks a task template whose actionable state lives in
+	// TaskInstances (the scheduler ranks the current occurrence, carried in
+	// Status/DueAt). One-off tasks leave it false and rank from raw notes.
+	Recurring bool
+	// HasActionableInstance is meaningful only when Recurring: false means
+	// the template currently has no pending/in_progress occurrence, so it is
+	// hard-filtered with ReasonNoCurrentInstance. One-off tasks always rank.
+	HasActionableInstance bool
 }
 
 // Snapshot is the immutable state the scheduler reads.
@@ -101,6 +109,9 @@ const (
 	ReasonBlocked       Reason = "blocked"
 	ReasonWrongContext  Reason = "wrong_context"
 	ReasonNotActionable Reason = "not_actionable"
+	// ReasonNoCurrentInstance marks a recurring template that has no open
+	// occurrence right now (all instances terminal, or none materialized yet).
+	ReasonNoCurrentInstance Reason = "no_current_instance"
 )
 
 // Candidate is one ranked task: the projection of a task plus its score and
@@ -117,10 +128,10 @@ type ExcludedNote struct {
 	Reason Reason
 }
 
-// RankTasks applies the hard filters (blocked, wrong context, not actionable),
-// scores the rest, and returns the capped, deterministically ordered "now set"
-// plus the excluded tasks with their reasons. Output is a derived projection —
-// the snapshot is never modified.
+// RankTasks applies the hard filters (no actionable instance, blocked, wrong
+// context, not actionable), scores the rest, and returns the capped,
+// deterministically ordered "now set" plus the excluded tasks with their
+// reasons. Output is a derived projection — the snapshot is never modified.
 func RankTasks(snap Snapshot, opts RankOptions) ([]Candidate, []ExcludedNote) {
 	w := DefaultWeights()
 	if opts.Weights != nil {
@@ -137,6 +148,10 @@ func RankTasks(snap Snapshot, opts RankOptions) ([]Candidate, []ExcludedNote) {
 	cands := make([]Candidate, 0, len(snap.Tasks))
 	excluded := make([]ExcludedNote, 0)
 	for _, t := range snap.Tasks {
+		if t.Recurring && !t.HasActionableInstance {
+			excluded = append(excluded, ExcludedNote{Task: t, Reason: ReasonNoCurrentInstance})
+			continue
+		}
 		if t.Status != TaskStatusPending && t.Status != TaskStatusInProgress {
 			excluded = append(excluded, ExcludedNote{Task: t, Reason: ReasonNotActionable})
 			continue

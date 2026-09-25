@@ -38,6 +38,9 @@ func TestMapError(t *testing.T) {
 		{"demote_blocked", domain.ErrDemoteBlocked, http.StatusConflict, "demote_blocked"},
 		{"invalid_attachment", domain.ErrInvalidAttachment, http.StatusBadRequest, "invalid_attachment"},
 		{"unsafe_filename", domain.ErrUnsafeFilename, http.StatusBadRequest, "unsafe_filename"},
+		{"invalid_recurrence", domain.ErrInvalidRecurrence, http.StatusBadRequest, "invalid_recurrence"},
+		{"invalid_instance", domain.ErrInvalidInstance, http.StatusBadRequest, "invalid_instance"},
+		{"instance_terminal", domain.ErrInstanceTerminal, http.StatusConflict, "instance_terminal"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

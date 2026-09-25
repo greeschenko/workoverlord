@@ -100,20 +100,55 @@ func (s *SchedulerService) Now(ctx context.Context, in NowInput) (*NowResult, er
 
 	goalRelevant := ancestorReachesGoal(tasks, derivesFrom, partOf, byID)
 
+	// Recurring templates rank on their current occurrence: the earliest
+	// non-terminal instance. Loading it here keeps the scheduler a pure read,
+	// and the domain hard-filters templates whose occurrence is not actionable.
+	activeInsts, err := s.store.ListActiveInstances(ctx)
+	if err != nil {
+		return nil, err
+	}
+	instsByNote := make(map[string][]*domain.TaskInstance)
+	for _, inst := range activeInsts {
+		instsByNote[inst.NoteID] = append(instsByNote[inst.NoteID], inst)
+	}
+
 	snap := domain.Snapshot{Tasks: make([]domain.SchedulableTask, 0, len(tasks))}
 	for _, n := range tasks {
-		snap.Tasks = append(snap.Tasks, domain.SchedulableTask{
-			ID:           n.ID,
-			Title:        n.Title,
-			Status:       n.Task.Status,
-			Importance:   n.Task.Importance,
-			EffortMin:    n.Task.EffortMin,
-			DueAt:        n.Task.DueAt,
-			Tags:         n.Tags,
-			BlockedBy:    blockedBy[n.ID],
-			Unblocks:     unblocks[n.ID],
-			GoalRelevant: goalRelevant[n.ID],
-		})
+		st := domain.SchedulableTask{
+			ID:                    n.ID,
+			Title:                 n.Title,
+			Status:                n.Task.Status,
+			Importance:            n.Task.Importance,
+			EffortMin:             n.Task.EffortMin,
+			DueAt:                 n.Task.DueAt,
+			Tags:                  n.Tags,
+			BlockedBy:             blockedBy[n.ID],
+			Unblocks:              unblocks[n.ID],
+			GoalRelevant:          goalRelevant[n.ID],
+			Recurring:             n.Task.Recurrence != nil,
+			HasActionableInstance: true, // one-off tasks always rank
+		}
+		if n.Task.Recurrence != nil {
+			// The live instance carries the actionable occurrence, but the
+			// template's OWN status gates the series: a closed template (done /
+			// cancelled) is not_actionable regardless of open instances.
+			if n.Task.Status == domain.TaskStatusPending || n.Task.Status == domain.TaskStatusInProgress {
+				var current *domain.TaskInstance
+				for _, inst := range instsByNote[n.ID] {
+					if inst.Status == domain.TaskStatusPending || inst.Status == domain.TaskStatusInProgress {
+						current = inst
+						break
+					}
+				}
+				if current == nil {
+					st.HasActionableInstance = false
+				} else {
+					st.Status = current.Status
+					st.DueAt = &current.DueAt
+				}
+			}
+		}
+		snap.Tasks = append(snap.Tasks, st)
 	}
 
 	cands, excluded := domain.RankTasks(snap, domain.RankOptions{
