@@ -2,17 +2,24 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	"workoverlord/internal/domain"
+	"workoverlord/internal/media"
 	"workoverlord/internal/repository"
 )
 
 // defaultMaxUploadBytes caps a single upload when no option overrides it.
 const defaultMaxUploadBytes = 512 << 20 // 512 MiB
+
+// defaultPurgeGrace is how long a soft-deleted attachment keeps its row (and
+// its blob) before garbage collection purges it. Zero is configured
+// explicitly via WithAttachmentPurgeGrace (orphan-only mode).
+const defaultPurgeGrace = 30 * 24 * time.Hour
 
 // UploadInput describes a new attachment upload.
 type UploadInput struct {
@@ -29,6 +36,7 @@ type AttachmentService struct {
 	store          repository.Store
 	blobs          repository.BlobStore
 	maxUploadBytes int64
+	purgeGrace     time.Duration
 	now            func() time.Time
 }
 
@@ -40,6 +48,7 @@ func newAttachmentService(store repository.Store, blobs repository.BlobStore, ma
 		store:          store,
 		blobs:          blobs,
 		maxUploadBytes: maxUploadBytes,
+		purgeGrace:     defaultPurgeGrace,
 		now:            func() time.Time { return time.Now().UTC() },
 	}
 }
@@ -48,10 +57,12 @@ func newAttachmentService(store repository.Store, blobs repository.BlobStore, ma
 // enforces it, keeping content streaming all the way to the blob store.
 func (s *AttachmentService) MaxUploadBytes() int64 { return s.maxUploadBytes }
 
-// Upload validates the filename and note, streams Content into the blob store
-// under its content address, then persists the metadata. Privacy is inherited
-// from the note at upload time, so a cloud-forbidden note's media can never be
-// treated as public later.
+// Upload validates the filename and note, scrubs identifying metadata out of
+// recognized image formats (GPS dies at this boundary — the transform runs
+// before the blob store, so the content address covers exactly the scrubbed
+// bytes), streams Content into the blob store under its content address, then
+// persists the metadata. Privacy is inherited from the note at upload time,
+// so a cloud-forbidden note's media can never be treated as public later.
 func (s *AttachmentService) Upload(ctx context.Context, in UploadInput) (*domain.Attachment, error) {
 	if err := domain.ValidateFilename(in.Filename); err != nil {
 		return nil, err
@@ -66,8 +77,14 @@ func (s *AttachmentService) Upload(ctx context.Context, in UploadInput) (*domain
 	if n.IsDeleted() {
 		return nil, fmt.Errorf("%w: note %s", domain.ErrNoteDeleted, in.NoteID)
 	}
-	key, size, err := s.blobs.Put(ctx, in.Content)
+	r, scrubbed := media.Scrub(in.Content)
+	key, size, err := s.blobs.Put(ctx, r)
 	if err != nil {
+		if errors.Is(err, media.ErrMalformed) {
+			// A recognized image we cannot walk safely is never stored:
+			// fail closed as invalid content rather than leak unscrubbed.
+			return nil, fmt.Errorf("%w: %v", domain.ErrInvalidAttachment, err)
+		}
 		return nil, err
 	}
 	mime := strings.TrimSpace(in.MIME)
@@ -78,6 +95,7 @@ func (s *AttachmentService) Upload(ctx context.Context, in UploadInput) (*domain
 	if err != nil {
 		return nil, err
 	}
+	a.Scrubbed = scrubbed
 	if err := s.store.CreateAttachment(ctx, a); err != nil {
 		return nil, err
 	}
@@ -125,4 +143,60 @@ func (s *AttachmentService) Delete(ctx context.Context, id string) error {
 		return nil // idempotent repeat delete
 	}
 	return s.store.DeleteAttachment(ctx, id, s.now())
+}
+
+// GCReport summarizes one garbage-collection pass.
+type GCReport struct {
+	PurgedAttachments int   `json:"purged_attachments"`
+	DeletedBlobs      int   `json:"deleted_blobs"`
+	FreedBytes        int64 `json:"freed_bytes"`
+}
+
+// GarbageCollect runs one explicit maintenance pass: tombstone rows older
+// than the grace period are purged, then every blob that no surviving row
+// references — crash-orphans included — is deleted. Order is deliberate: rows
+// go first, so the reference set computed from the snapshot stays valid while
+// blobs disappear.
+//
+// The pass is triggered explicitly (an admin endpoint), never by a
+// background ticker. Because an in-flight upload writes its blob before its
+// row exists, run it while no uploads are in flight — that race is the
+// accepted trade for keeping v1 machinery-free.
+func (s *AttachmentService) GarbageCollect(ctx context.Context) (*GCReport, error) {
+	rows, err := s.store.ListAllAttachments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	blobKeys, err := s.blobs.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var cutoff *time.Time
+	if s.purgeGrace > 0 {
+		c := s.now().Add(-s.purgeGrace)
+		cutoff = &c
+	}
+	plan := domain.GarbageCollect(rows, blobKeys, cutoff)
+	if len(plan.PurgeIDs) > 0 {
+		if err := s.store.PurgeAttachments(ctx, plan.PurgeIDs); err != nil {
+			return nil, err
+		}
+	}
+	report := &GCReport{PurgedAttachments: len(plan.PurgeIDs)}
+	for _, key := range plan.FreeKeys {
+		rc, size, err := s.blobs.Open(ctx, key)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				continue // vanished between listing and this pass: nothing to free
+			}
+			return nil, err
+		}
+		rc.Close()
+		if err := s.blobs.Delete(ctx, key); err != nil {
+			return nil, err
+		}
+		report.DeletedBlobs++
+		report.FreedBytes += size
+	}
+	return report, nil
 }

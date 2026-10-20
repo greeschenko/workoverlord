@@ -33,6 +33,15 @@ type AttachmentRepository interface {
 	// DeleteAttachment softly deletes an attachment at `at`. Returns
 	// domain.ErrNotFound when absent; deleting twice is idempotent.
 	DeleteAttachment(ctx context.Context, id string, at time.Time) error
+	// ListAllAttachments returns every attachment row — live and
+	// soft-deleted — ordered by id ascending. Garbage collection plans over
+	// this snapshot. An empty store yields an empty, non-nil slice.
+	ListAllAttachments(ctx context.Context) ([]*domain.Attachment, error)
+	// PurgeAttachments hard-deletes the rows with the given ids, skipping
+	// ids that do not exist (idempotent). This is the raw purge mechanism;
+	// *which* rows may be purged is decided by domain.GarbageCollect — the
+	// port carries no grace policy of its own.
+	PurgeAttachments(ctx context.Context, ids []string) error
 }
 
 // BlobStore stores raw attachment bytes, content-addressed by their SHA-256
@@ -51,6 +60,10 @@ type BlobStore interface {
 	Open(ctx context.Context, key string) (io.ReadSeekCloser, int64, error)
 	// Delete removes a blob. Idempotent: deleting a missing blob succeeds.
 	Delete(ctx context.Context, key string) error
+	// List returns the keys of every blob currently stored, sorted. Garbage
+	// collection needs it to see crash-orphans: blobs written between Put
+	// and CreateAttachment that no attachment row references.
+	List(ctx context.Context) ([]string, error)
 }
 
 // Store is the combined storage contract for note metadata (notes, relations,

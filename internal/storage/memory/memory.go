@@ -292,6 +292,30 @@ func (s *Store) DeleteAttachment(_ context.Context, id string, at time.Time) err
 	return nil
 }
 
+// ListAllAttachments returns every row — live and tombstoned — ordered by id
+// ascending. Garbage collection plans over this snapshot.
+func (s *Store) ListAllAttachments(_ context.Context) ([]*domain.Attachment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*domain.Attachment, 0, len(s.attachments))
+	for _, a := range s.attachments {
+		out = append(out, cloneAttachment(a))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// PurgeAttachments hard-deletes rows by id. Unknown ids are skipped — the
+// policy that decides which ids are purgeable lives in domain.GarbageCollect.
+func (s *Store) PurgeAttachments(_ context.Context, ids []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		delete(s.attachments, id)
+	}
+	return nil
+}
+
 func relKey(r domain.Relation) string {
 	if !r.Kind.IsDirected() && r.FromID > r.ToID {
 		return fmt.Sprintf("%s|%s|%s", r.ToID, r.Kind, r.FromID)

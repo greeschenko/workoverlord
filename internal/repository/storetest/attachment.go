@@ -128,6 +128,104 @@ func CheckAttachments(t *testing.T, s repository.Store) {
 			t.Fatalf("expected ErrNotFound, got %v", err)
 		}
 	})
+
+	t.Run("AttachmentPurge", func(t *testing.T) {
+		deletedAt := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
+		pLive := mkAtt("att-p1", "note-p", "live.bin", 10, time.Date(2026, 9, 5, 0, 0, 0, 0, time.UTC))
+		pTomb := mkAtt("att-p2", "note-p", "tomb.bin", 11, time.Date(2026, 9, 5, 1, 0, 0, 0, time.UTC))
+		pKeep := mkAtt("att-p3", "note-p", "keep.bin", 12, time.Date(2026, 9, 5, 2, 0, 0, 0, time.UTC))
+		for _, a := range []*domain.Attachment{pLive, pTomb, pKeep} {
+			if err := s.CreateAttachment(ctx, a); err != nil {
+				t.Fatalf("create %s: %v", a.ID, err)
+			}
+		}
+		if err := s.DeleteAttachment(ctx, "att-p2", deletedAt); err != nil {
+			t.Fatalf("soft delete: %v", err)
+		}
+
+		// Purge one tombstone plus a missing id: missing must be skipped.
+		if err := s.PurgeAttachments(ctx, []string{"att-p2", "att-p-missing"}); err != nil {
+			t.Fatalf("purge: %v", err)
+		}
+		if _, err := s.GetAttachment(ctx, "att-p2"); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("purged row must be gone, got %v", err)
+		}
+		if got, err := s.GetAttachment(ctx, "att-p3"); err != nil || got.IsDeleted() {
+			t.Fatalf("unrelated rows must survive: %v", err)
+		}
+		// Empty purge is a no-op.
+		if err := s.PurgeAttachments(ctx, nil); err != nil {
+			t.Fatalf("empty purge: %v", err)
+		}
+		// The port is the raw mechanism: policy lives in the domain, so a
+		// live id passed in is purged like any other.
+		if err := s.PurgeAttachments(ctx, []string{"att-p1"}); err != nil {
+			t.Fatalf("purge live row: %v", err)
+		}
+		if _, err := s.GetAttachment(ctx, "att-p1"); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("purged live row must be gone, got %v", err)
+		}
+		// Repeat purge of already-gone ids is idempotent.
+		if err := s.PurgeAttachments(ctx, []string{"att-p1", "att-p2"}); err != nil {
+			t.Fatalf("repeat purge must be idempotent: %v", err)
+		}
+		if got, err := s.GetAttachment(ctx, "att-p3"); err != nil || got == nil {
+			t.Fatalf("surviving row damaged by purge: %v", err)
+		}
+	})
+
+	t.Run("AttachmentScrubbedRoundtrip", func(t *testing.T) {
+		plain := mkAtt("att-s1", "note-s", "clip.mp4", 20, time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC))
+		if plain.Scrubbed {
+			t.Fatalf("fresh attachments must default to scrubbed=false")
+		}
+		scrubbed := mkAtt("att-s2", "note-s", "photo.jpg", 21, time.Date(2026, 9, 7, 1, 0, 0, 0, time.UTC))
+		scrubbed.Scrubbed = true
+		for _, a := range []*domain.Attachment{plain, scrubbed} {
+			if err := s.CreateAttachment(ctx, a); err != nil {
+				t.Fatalf("create %s: %v", a.ID, err)
+			}
+		}
+		if got, err := s.GetAttachment(ctx, "att-s1"); err != nil || got.Scrubbed {
+			t.Fatalf("scrubbed=false must roundtrip: %+v err=%v", got, err)
+		}
+		if got, err := s.GetAttachment(ctx, "att-s2"); err != nil || !got.Scrubbed {
+			t.Fatalf("scrubbed=true must roundtrip: got=%v err=%v", got, err)
+		}
+	})
+
+	t.Run("AttachmentListAll", func(t *testing.T) {
+		live := mkAtt("att-l1", "note-l", "a.bin", 1, time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC))
+		tomb := mkAtt("att-l2", "note-l", "b.bin", 2, time.Date(2026, 9, 8, 1, 0, 0, 0, time.UTC))
+		for _, a := range []*domain.Attachment{live, tomb} {
+			if err := s.CreateAttachment(ctx, a); err != nil {
+				t.Fatalf("create %s: %v", a.ID, err)
+			}
+		}
+		if err := s.DeleteAttachment(ctx, "att-l2", time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+
+		all, err := s.ListAllAttachments(ctx)
+		if err != nil {
+			t.Fatalf("list all: %v", err)
+		}
+		ids := idsOfAttachments(all)
+		seen := map[string]bool{}
+		prev := ""
+		for i, id := range ids {
+			seen[id] = true
+			if i > 0 && id <= prev {
+				t.Fatalf("ListAllAttachments must be ordered by id ascending: %v", ids)
+			}
+			prev = id
+		}
+		for _, want := range []string{"att-l1", "att-l2"} {
+			if !seen[want] {
+				t.Fatalf("ListAllAttachments missing %s: %v", want, ids)
+			}
+		}
+	})
 }
 
 // CheckBlobStore runs the BlobStore contract against b.
@@ -138,6 +236,16 @@ func CheckBlobStore(t *testing.T, b repository.BlobStore) {
 	// Well-known digests pin the content-addressing contract.
 	const helloWorldKey = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
 	const emptyKey = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+	t.Run("ListEmptyStore", func(t *testing.T) {
+		keys, err := b.List(ctx)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		if keys == nil || len(keys) != 0 {
+			t.Fatalf("empty store must yield a non-nil empty list, got %v", keys)
+		}
+	})
 
 	t.Run("PutAndOpenRoundtrip", func(t *testing.T) {
 		content := []byte("hello world")
@@ -252,6 +360,46 @@ func CheckBlobStore(t *testing.T, b repository.BlobStore) {
 		}
 		if !bytes.Equal(data, content) {
 			t.Fatalf("large content mismatch")
+		}
+	})
+	t.Run("ListReturnsStoredKeys", func(t *testing.T) {
+		kGamma, _, _ := b.Put(ctx, bytes.NewReader([]byte("gamma content")))
+		kDelta, _, _ := b.Put(ctx, bytes.NewReader([]byte("delta content")))
+
+		keys, err := b.List(ctx)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		have := map[string]bool{}
+		prev := ""
+		for i, k := range keys {
+			if have[k] {
+				t.Fatalf("duplicate key in listing: %s", k)
+			}
+			if i > 0 && k <= prev {
+				t.Fatalf("listing must be sorted ascending: %v", keys)
+			}
+			have[k] = true
+			prev = k
+		}
+		for _, want := range []string{kGamma, kDelta, helloWorldKey} {
+			if !have[want] {
+				t.Fatalf("listing missing %s: %v", want, keys)
+			}
+		}
+
+		// A deleted blob disappears from the listing (GC must see removals).
+		if err := b.Delete(ctx, kGamma); err != nil {
+			t.Fatal(err)
+		}
+		keys, err = b.List(ctx)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		for _, k := range keys {
+			if k == kGamma {
+				t.Fatalf("deleted key %s still listed", k)
+			}
 		}
 	})
 }

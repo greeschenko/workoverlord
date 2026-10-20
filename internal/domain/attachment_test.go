@@ -131,3 +131,22 @@ func TestValidateFilename(t *testing.T) {
 		}
 	}
 }
+
+// TestAttachmentScrubbedFlag pins the metadata field: attachments default to
+// scrubbed=false (pass-through formats and pre-Stage-8 rows), the upload path
+// flips it to true for scrubbed image bytes, and it carries no validation
+// invariant — the byte transform happens before storage, the flag only
+// records that it did.
+func TestAttachmentScrubbedFlag(t *testing.T) {
+	a, err := NewAttachment("att-1", "note-1", "photo.jpg", "image/jpeg", 10, validSHA, validSHA, PrivacyPublic)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if a.Scrubbed {
+		t.Fatalf("new attachments must default to scrubbed=false")
+	}
+	a.Scrubbed = true
+	if err := a.Validate(); err != nil {
+		t.Fatalf("scrubbed flag must not affect validity: %v", err)
+	}
+}

@@ -47,6 +47,9 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/notes/{id}/attachments", s.listAttachments)
 	mux.HandleFunc("GET /api/v1/attachments/{id}/content", s.getAttachmentContent)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
+	// Maintenance: explicit blob GC (purge tombstones past grace, delete
+	// unreferenced blobs). Manual trigger by design — no background ticker.
+	mux.HandleFunc("POST /api/v1/admin/gc", s.adminGC)
 
 	// Task instances (materialized occurrences of a task template).
 	mux.HandleFunc("POST /api/v1/notes/{id}/instances/materialize", s.materializeInstances)

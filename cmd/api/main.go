@@ -33,7 +33,9 @@ func main() {
 	defer blobs.Close()
 	log.Printf("blobs: disk dir %s", cfg.BlobDir)
 
-	svc := application.New(store, blobs, application.WithMaxUploadBytes(cfg.MaxUploadBytes))
+	svc := application.New(store, blobs,
+		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
+		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour))
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           httpapi.NewHandler(svc),

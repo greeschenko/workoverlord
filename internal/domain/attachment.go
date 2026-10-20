@@ -22,6 +22,7 @@ type Attachment struct {
 	Checksum   string       `json:"checksum"`    // SHA-256 hex digest of the content
 	StorageKey string       `json:"storage_key"` // content-addressed blob key (== Checksum)
 	Privacy    PrivacyScope `json:"privacy"`     // inherited from the note at upload time
+	Scrubbed   bool         `json:"scrubbed"`    // bytes passed through the media scrubber before storage (Stage 8); false = pass-through format or pre-Stage-8 upload
 	CreatedAt  time.Time    `json:"created_at"`
 	UpdatedAt  time.Time    `json:"updated_at"`
 	DeletedAt  *time.Time   `json:"deleted_at,omitempty"` // soft delete; blob survives for GC later

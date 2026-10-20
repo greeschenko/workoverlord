@@ -32,6 +32,19 @@ func WithMaxUploadBytes(n int64) Option {
 	return func(s *Services) { s.Attachments.maxUploadBytes = n }
 }
 
+// WithAttachmentPurgeGrace overrides how long a soft-deleted attachment keeps
+// its row and blob before garbage collection purges them (default 30 days).
+// Zero means orphan-only mode: rows are never purged, only blobs that no row
+// at all references are collected. Negative values clamp to zero.
+func WithAttachmentPurgeGrace(d time.Duration) Option {
+	return func(s *Services) {
+		if d < 0 {
+			d = 0
+		}
+		s.Attachments.purgeGrace = d
+	}
+}
+
 // WithClock overrides the time source of every service. The scheduler and the
 // instance materialization window both depend on "now"; freezing it makes
 // tests deterministic. Production keeps time.Now via New().

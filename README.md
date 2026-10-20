@@ -40,6 +40,7 @@ ADDR=:8080
 DB_PATH=/path/to/workoverlord.db      # or :memory: for a transient DB
 BLOB_DIR=/path/to/blobs               # attachment bytes (content-addressed)
 MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
+ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mode
 ```
 
 ## Quick tour
@@ -91,7 +92,8 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments |
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
-| `DELETE` | `/api/v1/attachments/{id}` | soft delete (blob kept for later GC) |
+| `DELETE` | `/api/v1/attachments/{id}` | soft delete (bytes freed later by GC) |
+| `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
 | `POST` | `/api/v1/notes/{id}/instances/materialize?horizon` | materialize a template's occurrences (write path) |
 | `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
 | `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
@@ -123,10 +125,31 @@ is rejected (`invalid_task`). The merge rule lives in the domain
 **Media attachments:** uploaded bytes are stored **content-addressed** (a file's
 SHA-256 is its key), so the same file attached to several notes is stored once.
 Blob bytes live on disk (see `BLOB_DIR`), never in SQLite; metadata (filename,
-MIME, size, checksum, privacy) lives with the note. Content responses support
-`Range` requests → `206 Partial Content`, so video/audio seek and resume work
-on mobile. An attachment inherits its note's `PrivacyScope` at upload time; a
-soft-deleted attachment's bytes are never served.
+MIME, size, checksum, privacy, `scrubbed`) lives with the note. Content
+responses support `Range` requests → `206 Partial Content`, so video/audio
+seek and resume work on mobile. An attachment inherits its note's
+`PrivacyScope` at upload time; a soft-deleted attachment's bytes are never
+served.
+
+**Media scrub (privacy at rest):** uploads in formats we can walk safely —
+JPEG, PNG, WebP, sniffed by magic bytes — are scrubbed *before* they reach the
+blob store, so GPS coordinates, camera make, XMP/IPTC and comments die at the
+upload boundary and the content address covers exactly the scrubbed bytes.
+JPEG keeps only structural markers, JFIF, ICC and the Orientation value (your
+photos still rotate); PNG/WebP keep only render-critical chunks; anything
+unknown is dropped. The upload response carries `"scrubbed": true` for
+transformed media. Content that sniffs as one of those formats but cannot be
+walked safely (truncated, broken lengths) is **rejected** (`400
+invalid_attachment`) — never stored unscrubbed. HEIC/video/audio pass through
+untouched (`"scrubbed": false`); their metadata is not covered.
+
+**Attachment GC:** deleting an attachment is soft; `POST /api/v1/admin/gc`
+purges tombstone rows older than `ATTACHMENT_PURGE_GRACE_DAYS` (default 30,
+`0` = never purge rows, only collect orphans) and deletes every blob no
+surviving row references — including crash-orphans that never got a row. It
+is an explicit admin action, not a background ticker; run it while no uploads
+are in flight. Identical files shared between a tombstone and a live
+attachment keep their blob (reference counting lives in the domain).
 
 **Scheduler (`/api/v1/now`):** a deterministic, weighted projection answering
 "what should I do now?". Hard filters run first — not-actionable (done /
@@ -248,5 +271,7 @@ pressure into the scheduler. Stage 5 (done): AI proposals + privacy-scoped
 context assembly behind a swappable provider port. Stage 6 (done): full-text
 search — FTS5 recall in the store, ranking as a pure domain rule.
 Stage 7 (done): next action per goal — a derived per-goal projection reusing
-the `/now` ranking rule. Next is
-whichever backlog item the client needs first (see `PLAN.md` / `TODO.md`).
+the `/now` ranking rule. Stage 8 (done): blob GC + upload-time EXIF/GPS media
+scrub — privacy at rest for images, reference-counted blob collection via an
+explicit admin endpoint. Next is whichever backlog item the client needs
+first (see `PLAN.md` / `TODO.md`).

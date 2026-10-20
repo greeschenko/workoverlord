@@ -56,8 +56,11 @@ before implementation.
 
 ### Deferred (tracked, not built)
 
-- [ ] Blob garbage collection with reference counting (deletes keep bytes)
-- [ ] EXIF/GPS metadata scrub for `local-ai` / `cloud-forbidden` media
+- [x] Blob garbage collection with reference counting — built in Stage 8
+- [x] EXIF/GPS metadata scrub for uploaded media — built in Stage 8 (scrub runs
+      at upload for every format we can walk, regardless of privacy tier; the
+      tier only ever prunes what AI may *see*, it does not justify storing
+      GPS at rest)
 - [ ] Resumable chunked uploads for very large files
 - [ ] S3-compatible `BlobStore` adapter (same port)
 
@@ -305,6 +308,72 @@ the snapshot only projects live notes, so soft-deleted descendants never
 reach the ranking. The domain cannot see deleted state in `SchedulableTask`
 (by design, same as the scheduler).
 
+## Stage 8 — Blob GC + media scrub ✅ done
+
+Purpose: close the Stage 1.5 deferred pair — stop storing what we cannot
+guarantee is clean (EXIF/GPS dies at the upload boundary) and stop keeping
+blob bytes forever (explicit GC with reference counting).
+
+### Red phase (specs) → Green
+
+- [x] Media red: `internal/media` scrub specs — JPEG with GPS/XMP/IPTC/COM
+      loses all of it while Orientation=6 and JFIF survive and the output
+      still decodes; PNG tEXt/eXIf/tIME dropped, output still decodes; WebP
+      EXIF/XMP dropped, structural walk intact; pass-through byte-identical
+      for text/mp4/RIFF-AVI/GIF/tiny/empty; `ErrMalformed` for truncated
+      JPEG (mid-segment, EOF-at-marker, bad length, garbage marker), PNG
+      without IEND, WebP cut mid-chunk; malformed-Exif-in-sound-JPEG →
+      segment dropped, no error
+- [x] Media green: streaming `Scrub` (magic-byte sniff, constant memory, no
+      re-encode) — allow-lists only, JPEG Exif rebuilt down to Orientation
+- [x] Domain red: `GarbageCollect` specs (live rows never freed, orphans from
+      the blob listing freed, grace cutoff purges only old tombstones, shared
+      key survives while any survivor references it, purged shared key freed
+      once, cutoff nil = orphan-only, sorted deterministic output, snapshot
+      never mutated) + `Scrubbed` flag spec
+- [x] Domain green: pure `domain.GarbageCollect(rows, blobKeys, cutoff)` +
+      `GCPlan`; `Attachment.Scrubbed` field
+- [x] Storetest red: `ListAllAttachments` (ordered, tombstones included),
+      `PurgeAttachments` (raw mechanism, idempotent, missing ids skipped),
+      `BlobStore.List` (empty → non-nil, sorted, no dupes, deletions
+      visible), `Scrubbed` roundtrip — storage adapters fail the interface
+- [x] Storetest green: memory + SQLite implementations, `scrubbed` column
+      (schemaSQL + duplicate-column-tolerant ALTER migration), all three
+      adapter suites pass
+- [x] Application red: scrub-on-upload integration (GPS JPEG → scrubbed,
+      key/hash/size cover the *scrubbed* bytes, flag persisted; PNG private
+      chunk gone and still decodable; video byte-identical and
+      `scrubbed=false`; malformed JPEG → `ErrInvalidAttachment` and zero
+      blobs left), `GarbageCollect` use case (purge/freeze counts, shared-key
+      protection end-to-end, orphan-only mode), default grace = 30 days
+- [x] Application green: `media.Scrub` wired into `Upload` before
+      `blobs.Put`; `AttachmentService.GarbageCollect` + `GCReport`;
+      `WithAttachmentPurgeGrace`
+- [x] HTTP red: `POST /api/v1/admin/gc` (200, numeric-zero report, spares
+      live attachments and their bytes), `scrubbed` in upload JSON (true for
+      scrubbed PNG, present-and-false for pass-through), malformed JPEG →
+      400 `invalid_attachment`
+- [x] HTTP green: route + `adminGC` handler (error mapping already covered
+      by the locked `errors_test` contract)
+- [x] Config red/green: `ATTACHMENT_PURGE_GRACE_DAYS` — default 30, explicit
+      `0` honored (orphan-only, unlike `getenvInt64` zero-rejection),
+      negative/invalid → default; wired into `cmd/api`
+- [x] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+
+### Decisions (locked)
+
+- Scrub runs **on upload** in `AttachmentService.Upload` before `blobs.Put`
+  (disk Put = temp + atomic rename, so a mid-stream scrub error aborts the
+  whole upload with no partial blob — streaming transform chosen over eager
+  parse).
+- Formats: JPEG/PNG/WebP scrubbed with stdlib only (no re-encode, no new
+  deps); HEIC/video/audio pass through untouched with `scrubbed=false`.
+- Allow-lists everywhere: unknown markers/chunks are dropped, never kept.
+- GC: grace purge, `ATTACHMENT_PURGE_GRACE_DAYS` default 30, `0` =
+  orphan-only; trigger is the explicit admin endpoint, no ticker — the
+  upload-vs-GC race is documented, not engineered around.
+- `scrubbed` bool in attachment metadata; no domain invariant on it.
+
 ## Backlog / decisions
 
 ### Resolved
@@ -342,5 +411,6 @@ reach the ranking. The domain cannot see deleted state in `SchedulableTask`
       new delivery facade
 - [ ] **Storage evolution review** (Postgres / graph) — through ports only
 - [ ] **Desktop client (Tauri) graph view** (Canvas/WebGPU)
-- [ ] **Blob GC + EXIF/GPS media scrub** (tracked under Stage 1.5 "Deferred";
-      prerequisite if attachments ever enter AI context)
+- [x] **Blob GC + EXIF/GPS media scrub** — shipped as Stage 8 (`domain.
+      GarbageCollect` + admin endpoint + upload-time `media.Scrub`; attachments
+      can enter AI context without carrying GPS)

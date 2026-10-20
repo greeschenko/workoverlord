@@ -159,6 +159,39 @@ green with its own TDD red phase before the next begins.
   builder; `GoalService.Next` reuses it verbatim, keeping the two projections
   deterministic and consistent (no behavior change, `make test` green).
 
+## Stage 8 — Blob GC + media scrub ✅ (done)
+
+- **Upload-time scrub** (`internal/media`): every upload passes through
+  `media.Scrub` before `blobs.Put`, so the content address (SHA-256) covers
+  exactly the scrubbed bytes — dedup, checksum and key never see the original.
+  JPEG/PNG/WebP are sniffed by magic bytes (never by client MIME) and walked as
+  allow-listed structures: JPEG keeps structural markers, JFIF and ICC, and
+  rebuilds Exif down to the Orientation tag alone (photos still rotate; GPS,
+  camera make, XMP, IPTC and comments die); PNG keeps render-critical chunks
+  (IHDR/PLTE/IDAT/IEND/tRNS/gAMA/cHRM/sRGB/iCCP/sBIT/bKGD/pHYs) and copies
+  them verbatim — tEXt/zTXt/iTXt/eXIf/tIME and unknown chunks are dropped;
+  WebP keeps VP8/VP8L/VP8X/ALPH/ANIM/ANMF/ICCP/FCRP and drops EXIF/XMP chunks.
+  Everything else (HEIC, video, audio, text) passes through byte-identical with
+  `scrubbed=false`.
+- **Fail closed**: a file that sniffs as JPEG/PNG/WebP but cannot be walked
+  safely (truncated, broken lengths, missing terminators) is rejected as
+  `invalid_attachment` (400) and no partial blob survives the failed upload.
+  A malformed Exif payload inside a sound JPEG is the one soft spot: its whole
+  segment is dropped, which is privacy-safe and keeps the upload usable.
+- **`Attachment.Scrubbed`** records whether the transform ran (domain field,
+  SQLite column with ALTER migration, storetest roundtrip, `scrubbed` in JSON).
+- **Garbage collection** (`POST /api/v1/admin/gc`): `domain.GarbageCollect` is
+  a pure plan over read-only snapshots (all rows + all blob keys) —
+  tombstones older than `ATTACHMENT_PURGE_GRACE_DAYS` (default 30) are purged,
+  then every blob no surviving row references is freed. The reference-count
+  invariant lives in the domain: a key shared with a surviving row is never
+  freed. `0` days = orphan-only mode (rows never purged; only crash-orphans —
+  blobs with no row at all — collected). The pass is a manual admin endpoint,
+  never a background ticker; run it while no uploads are in flight.
+- New port methods (both adapters + conformance suite):
+  `AttachmentRepository.ListAllAttachments` / `PurgeAttachments`,
+  `BlobStore.List`.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

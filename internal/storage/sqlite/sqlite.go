@@ -62,6 +62,13 @@ func migrate(db *sql.DB) error {
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return err
 	}
+	// Stage 8: whether the attachment's bytes passed through the media
+	// scrubber. Fresh databases already have it (schemaSQL); older files need
+	// ALTER TABLE, which fails with "duplicate column name" when present.
+	if _, err := db.Exec(`ALTER TABLE attachments ADD COLUMN scrubbed INTEGER NOT NULL DEFAULT 0`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return err
+	}
 	// Stage 6 FTS index: populate it once for databases written before
 	// full-text search existed (later writes keep it in sync incrementally).
 	if err := backfillSearchIndex(db); err != nil {
@@ -160,6 +167,7 @@ CREATE TABLE IF NOT EXISTS attachments (
 	checksum    TEXT NOT NULL,
 	storage_key TEXT NOT NULL,
 	privacy     TEXT NOT NULL,
+	scrubbed    INTEGER NOT NULL DEFAULT 0,
 	created_at  TEXT NOT NULL,
 	updated_at  TEXT NOT NULL,
 	deleted_at  TEXT
@@ -481,11 +489,11 @@ func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) erro
 	return s.dbExec(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO attachments (id, note_id, filename, mime, size,
-				checksum, storage_key, privacy, created_at, updated_at, deleted_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+				checksum, storage_key, privacy, scrubbed, created_at, updated_at, deleted_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ID, a.NoteID, a.Filename, a.MIME, a.Size, a.Checksum, a.StorageKey,
-			string(a.Privacy), timeRFC3339(a.CreatedAt), timeRFC3339(a.UpdatedAt),
-			timePtrRFC3339(a.DeletedAt))
+			string(a.Privacy), boolInt(a.Scrubbed), timeRFC3339(a.CreatedAt),
+			timeRFC3339(a.UpdatedAt), timePtrRFC3339(a.DeletedAt))
 		return err
 	})
 }
@@ -494,7 +502,7 @@ func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) erro
 func (s *Store) GetAttachment(ctx context.Context, id string) (*domain.Attachment, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, created_at, updated_at, deleted_at
+			privacy, scrubbed, created_at, updated_at, deleted_at
 		FROM attachments WHERE id = ?`, id)
 	a, err := scanAttachment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -508,7 +516,7 @@ func (s *Store) GetAttachment(ctx context.Context, id string) (*domain.Attachmen
 func (s *Store) ListAttachments(ctx context.Context, noteID string, f repository.AttachmentFilter) ([]*domain.Attachment, error) {
 	query := `
 		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, created_at, updated_at, deleted_at
+			privacy, scrubbed, created_at, updated_at, deleted_at
 		FROM attachments WHERE note_id = ?`
 	if !f.IncludeDeleted {
 		query += " AND deleted_at IS NULL"
@@ -557,6 +565,49 @@ func (s *Store) DeleteAttachment(ctx context.Context, id string, at time.Time) e
 }
 
 // CreateInstance stores a new instance.
+// ListAllAttachments returns every attachment row — live and tombstoned —
+// ordered by id ascending. Garbage collection plans over this snapshot.
+func (s *Store) ListAllAttachments(ctx context.Context) ([]*domain.Attachment, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, note_id, filename, mime, size, checksum, storage_key,
+			privacy, scrubbed, created_at, updated_at, deleted_at
+		FROM attachments ORDER BY id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*domain.Attachment, 0)
+	for rows.Next() {
+		a, err := scanAttachment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// PurgeAttachments hard-deletes rows by id inside one transaction. Unknown
+// ids are skipped (idempotent) — the purge policy lives in
+// domain.GarbageCollect, not here.
+func (s *Store) PurgeAttachments(ctx context.Context, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		placeholders := make([]string, len(ids))
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		_, err := tx.ExecContext(ctx,
+			"DELETE FROM attachments WHERE id IN ("+strings.Join(placeholders, ",")+")",
+			args...)
+		return err
+	})
+}
+
 func (s *Store) CreateInstance(ctx context.Context, in *domain.TaskInstance) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO task_instances (id, note_id, due_at, status, is_override,
@@ -879,16 +930,18 @@ func scanAttachment(s scanner) (*domain.Attachment, error) {
 	var (
 		id, noteID, filename, mime, checksum, storageKey, privacy string
 		size                                                      int64
+		scrubbed                                                  int
 		createdAt, updatedAt                                      string
 		deletedAt                                                 sql.NullString
 	)
 	if err := s.Scan(&id, &noteID, &filename, &mime, &size, &checksum,
-		&storageKey, &privacy, &createdAt, &updatedAt, &deletedAt); err != nil {
+		&storageKey, &privacy, &scrubbed, &createdAt, &updatedAt, &deletedAt); err != nil {
 		return nil, err
 	}
 	a := &domain.Attachment{
 		ID: id, NoteID: noteID, Filename: filename, MIME: mime, Size: size,
 		Checksum: checksum, StorageKey: storageKey, Privacy: domain.PrivacyScope(privacy),
+		Scrubbed: scrubbed != 0,
 	}
 	a.CreatedAt = parseRFC3339(createdAt)
 	a.UpdatedAt = parseRFC3339(updatedAt)

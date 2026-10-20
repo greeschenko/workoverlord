@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"sort"
 	"sync"
 
 	"workoverlord/internal/domain"
@@ -58,6 +59,19 @@ func (b *BlobStore) Delete(_ context.Context, key string) error {
 	defer b.mu.Unlock()
 	delete(b.blobs, key)
 	return nil
+}
+
+// List returns every blob key sorted ascending — garbage collection's view
+// of what is stored, including crash-orphans no attachment row references.
+func (b *BlobStore) List(_ context.Context) ([]string, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	keys := make([]string, 0, len(b.blobs))
+	for k := range b.blobs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys, nil
 }
 
 // nopReadSeekCloser wraps bytes.Reader with the io.ReadSeekCloser shape

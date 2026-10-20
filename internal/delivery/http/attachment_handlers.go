@@ -86,3 +86,19 @@ func (s *Server) deleteAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// adminGC runs one attachment garbage-collection pass and reports what it
+// destroyed: POST /api/v1/admin/gc.
+//
+// Purges tombstone rows past the grace period, then deletes blobs no
+// surviving row references (crash-orphans included). It is explicit — an
+// admin endpoint, never a background ticker — so run it while no uploads are
+// in flight.
+func (s *Server) adminGC(w http.ResponseWriter, r *http.Request) {
+	report, err := s.svc.Attachments.GarbageCollect(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}

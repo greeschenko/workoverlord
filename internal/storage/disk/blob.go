@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
 	"workoverlord/internal/domain"
 	"workoverlord/internal/repository"
@@ -102,6 +104,30 @@ func (s *store) Delete(_ context.Context, key string) error {
 		return err
 	}
 	return nil
+}
+
+// List returns every blob key in the store directory, sorted ascending —
+// garbage collection's view of what is stored. In-flight upload temp files
+// (.upload-*) and anything else that is not a content-addressed key are
+// skipped: they are not blobs, and only keys may reach Delete.
+func (s *store) List(_ context.Context) ([]string, error) {
+	ents, err := os.ReadDir(s.dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []string{}, nil
+		}
+		return nil, err
+	}
+	keys := make([]string, 0, len(ents))
+	for _, e := range ents {
+		name := e.Name()
+		if e.IsDir() || strings.HasPrefix(name, ".upload-") || !validKey(name) {
+			continue
+		}
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	return keys, nil
 }
 
 // validKey reports whether key is a lowercase 64-char hex digest — the only
