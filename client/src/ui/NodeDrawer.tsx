@@ -7,7 +7,6 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
-import Drawer from "@mui/material/Drawer";
 import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
@@ -46,17 +45,29 @@ interface Props {
 // Detail panel for the selected node. Read paths show the snapshot; the
 // actions here are the write paths: attach files (picker or dropped/pasted
 // elsewhere), reuse an existing file node, and unlink a reuse edge.
+//
+// The panel is persistent and non-modal on purpose: Vim navigation keeps
+// working while it is open, and only the picker dialogs take ownership of the
+// keyboard.
 export function NodeDrawer({ index, selected, onClose, actions }: Props) {
   const ref = selected ? parseNodeKey(selected) : null;
   const note = ref?.kind === "note" ? index.notes.get(ref.id) : undefined;
   const attachment = ref?.kind === "attachment" ? index.attachments.get(ref.id) : undefined;
 
+  if (!ref) return null;
+
   return (
-    <Drawer
-      anchor="right"
-      open={!!ref}
-      onClose={onClose}
-      slotProps={{ paper: { sx: { width: 390, p: 2 } } }}
+    <Box
+      component="aside"
+      sx={{
+        width: 390,
+        flexShrink: 0,
+        borderLeft: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+        overflowY: "auto",
+        p: 2,
+      }}
     >
       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, mb: 1 }}>
         <Typography
@@ -71,7 +82,7 @@ export function NodeDrawer({ index, selected, onClose, actions }: Props) {
       </Box>
       {note && <NoteDetails note={note} index={index} actions={actions} />}
       {attachment && <AttachmentDetails attachment={attachment} index={index} actions={actions} />}
-    </Drawer>
+    </Box>
   );
 }
 

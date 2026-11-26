@@ -4,7 +4,8 @@ import { api } from "../api/client";
 import type { GraphIndex, NodeRef } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
 import { cachedThumbnail, loadThumbnail } from "../thumbnails/cache";
-import { drawGraph, type Rect } from "./renderer";
+import { centerOn, ensureVisible } from "../keyboard/navigate";
+import { drawGraph, FILE_H, FILE_W, NOTE_H, NOTE_W, type Rect } from "./renderer";
 import {
   fitViewport,
   panBy,
@@ -24,6 +25,8 @@ interface Props {
   onDropFiles: (ref: NodeRef | null, files: File[]) => void;
   /** Increment to fit the current graph in view. */
   fitSignal: number;
+  /** Increment to centre the selected node. */
+  centerSignal: number;
 }
 
 type Drag =
@@ -33,7 +36,16 @@ type Drag =
 // CanvasView owns pan/zoom and pointer interaction; the renderer owns pixels.
 // Positions arrive already resolved (stored + deterministic fallback) — this
 // component never invents coordinates, only drag deltas.
-export function CanvasView({ index, positions, selected, onSelect, onMove, onDropFiles, fitSignal }: Props) {
+export function CanvasView({
+  index,
+  positions,
+  selected,
+  onSelect,
+  onMove,
+  onDropFiles,
+  fitSignal,
+  centerSignal,
+}: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxesRef = useRef<Rect[]>([]);
@@ -47,6 +59,14 @@ export function CanvasView({ index, positions, selected, onSelect, onMove, onDro
   const [dragging, setDragging] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [thumbVersion, setThumbVersion] = useState(0);
+
+  // Latest values for imperative effects without re-registering them.
+  const positionsRef = useRef(positions);
+  positionsRef.current = positions;
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -145,6 +165,29 @@ export function CanvasView({ index, positions, selected, onSelect, onMove, onDro
     setViewport(fitViewport({ minX, minY, maxX, maxY }, size.w, size.h));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- explicit command
   }, [fitSignal]);
+
+  // Keep the keyboard selection on screen; zz (centerSignal) centres it hard.
+  useEffect(() => {
+    if (!selected) return;
+    const pos = positionsRef.current.get(selected);
+    if (!pos) return;
+    const kind = parseNodeKey(selected).kind;
+    const w = kind === "note" ? NOTE_W : FILE_W;
+    const h = kind === "note" ? NOTE_H : FILE_H;
+    const next = ensureVisible(
+      { x: pos.x - w / 2, y: pos.y - h / 2, w, h },
+      viewportRef.current,
+      sizeRef.current,
+    );
+    if (next) setViewport(next);
+  }, [selected]);
+
+  useEffect(() => {
+    if (centerSignal <= 0 || !selected) return;
+    const pos = positionsRef.current.get(selected);
+    if (!pos) return;
+    setViewport(centerOn(pos, viewportRef.current.zoom, sizeRef.current));
+  }, [centerSignal]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

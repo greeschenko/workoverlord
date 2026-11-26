@@ -281,6 +281,38 @@ green with its own TDD red phase before the next begins.
   fallback, no separators). Unknown attachments offer no link candidates
   (fail-closed rather than a server 404).
 
+## Stage 12 — Vim engine: keyboard-first navigation ✅ (done)
+
+- **Pure engine** (`client/src/keyboard/engine.ts`): a state machine mapping
+  keystrokes to commands — no DOM, no React. Supports counts (`3j`), multi-key
+  prefixes (`gg`, `zz`), and a search mode where every printable key is
+  literal text. Commands are a closed union (`move`, `first-root`,
+  `last-root`, `center`, `arrange`, `fit`, `open`, `close`, `search:*`), so the
+  editing modes of the next stage extend the union without reshaping the hook.
+- **Spatial navigation** (`navigate.ts`): `hjkl` picks the nearest node in a
+  direction, penalising sideways drift (straight-right beats a closer
+  diagonal); nodes behind the cursor never move backwards. `gg`/`G` jump to
+  the first/last **root** in top-left order (`part_of` lineage); a cycle or
+  missing roots fall back to all nodes so navigation never dead-ends. With
+  nothing selected, the first movement selects the first root.
+- **Search** (`search.ts`): `/` filters the loaded snapshot by title, tags and
+  filename (case-insensitive), previews the first match live, `Enter` commits,
+  `Esc` restores the previous selection, `n`/`N` cycle with counts. Pure
+  filter/cycle functions, unit-tested.
+- **Viewport**: selection is auto-kept on screen (`ensureVisible`, 48 px
+  margin); `zz`/`Enter` centre it (`centerOn`). Panning/zoom stay untouched by
+  selection changes.
+- **Keyboard priority** unchanged and explicit: open MUI modal (picker
+  dialogs) > editable field > Vim engine. Consumed keys always
+  `preventDefault`.
+- **UI**: the node panel became **persistent and non-modal** — navigation
+  keeps working while it is open, and only picker dialogs take the keyboard.
+  A Vim-style status line shows mode (`NORMAL`/`SEARCH`), pending keys/count,
+  live `/query`, match position (`3/7`), the selected title and the
+  discoverable shortcuts.
+- Tests: 60 client specs (engine grammar, navigation geometry, roots,
+  viewport helpers, search) plus the existing layout/index suites.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

@@ -514,6 +514,52 @@ notes without duplicating bytes.
   positions — layout is still derived, positions are still user state.
 - No backend changes in this stage: Stage 9's endpoints already cover it.
 
+## Stage 12 — Vim engine (keyboard-first navigation) ✅ done
+
+Purpose: the map must be fully navigable without a mouse, in the Vim muscle
+memory of `hjkl`/`gg`/`/` — the feature that makes this project different from
+a generic canvas.
+
+### Red phase (specs) → Green
+
+- [x] Engine red: key grammar tests (hjkl defaults, digit counts, leading
+      zero, `gg`/stray key after `g`, `zz`, `G`, a/f/Enter/Esc, count cleared
+      by Escape, unknown keys, `/` opens search, typing is literal and never
+      navigates, Enter commits + remembers the query, Backspace edits, Escape
+      cancels)
+- [x] Engine green: pure `reduce(state, key)` → commands; modes normal/search;
+      counts and prefixes; closed command union
+- [x] Navigation red: nearest-in-direction, behind-the-cursor ignored,
+      sideways-drift penalty, deterministic ties, missing origin, roots
+      top-left order, cycle fallback, `ensureVisible` edges, `centerOn`
+- [x] Navigation green: `nextInDirection`, `navNodes`, `rootNodeKeys`,
+      `ensureVisible`, `centerOn`
+- [x] Search red/green: case-insensitive title/tag matching, empty query, order,
+      `cycleMatch` wraparound both directions
+- [x] Hook: window keydown → engine → commands; modal/editable priority;
+      consumed keys preventDefault; first move selects the first root;
+      search preview/commit/cancel with selection restore; `n`/`N` counts
+- [x] UI: persistent non-modal detail panel; Vim status line (mode, pending
+      count/prefix, `/query`, match position, selection, hints)
+- [x] Canvas: auto-scroll to keep selection visible; `zz`/Enter centring
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (60), Go gates
+
+### Decisions (locked)
+
+- The engine is pure and DOM-free; the hook owns the event listener and keeps
+  context in refs so it registers once.
+- Panel is **persistent, not modal** — navigation continues while it is open.
+  Only picker dialogs (MUI modals) take the keyboard.
+- `gg`/`G` traverse roots ordered **top-left first** (y, then x, then key); a
+  cycle falls back to all nodes so keys never dead-end.
+- `j`/`k` follow screen space (y grows downwards); sideways drift is penalised
+  1.5× so direct neighbours beat diagonals.
+- `Enter` and `zz` both centre the selection (discoverable vs Vim-native).
+- `/` searches the **loaded snapshot** (title/tags/filename) for instant
+  recall; the server's full-text search remains the content-search endpoint.
+- Counts are parsed from day one even where they are trivial (`3g` is
+  ignored); this keeps the grammar ready for editing commands.
+
 ## Backlog / decisions
 
 ### Resolved

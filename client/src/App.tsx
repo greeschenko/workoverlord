@@ -7,12 +7,14 @@ import { api } from "./api/client";
 import type { GraphSnapshot } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { CanvasView } from "./canvas/CanvasView";
-import { useAppKeyboard, isEditableTarget } from "./keyboard/useAppKeyboard";
+import { isEditableTarget } from "./keyboard/editable";
+import { useVimKeyboard } from "./keyboard/useVimKeyboard";
 import { arrangeLayout, fallbackLayout } from "./layout/layout";
 import type { Vec } from "./canvas/viewport";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
 import { AppToolbar } from "./ui/AppToolbar";
 import { NodeDrawer } from "./ui/NodeDrawer";
+import { StatusBar } from "./ui/StatusBar";
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
@@ -22,6 +24,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
+  const [centerSignal, setCenterSignal] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -150,13 +153,26 @@ export default function App() {
 
   const fit = useCallback(() => setFitSignal((n) => n + 1), []);
 
-  useAppKeyboard({
-    onEscape: () => setSelected(null),
-    onArrange: () => {
-      void arrange();
+  const { engine, search } = useVimKeyboard(
+    { index, positions, selected },
+    {
+      onSelect: setSelected,
+      onCenter: () => setCenterSignal((n) => n + 1),
+      onArrange: () => {
+        void arrange();
+      },
+      onFit: fit,
+      onClose: () => setSelected(null),
     },
-    onFit: fit,
-  });
+  );
+
+  const selectedTitle = useMemo(() => {
+    if (!index || !selected) return null;
+    const ref = parseNodeKey(selected);
+    return ref.kind === "note"
+      ? index.notes.get(ref.id)?.title ?? null
+      : index.attachments.get(ref.id)?.filename ?? null;
+  }, [index, selected]);
 
   // Paste uploads to the selected note. Clipboard files are the fastest
   // capture path on a mind map: select a node, paste, done.
@@ -205,11 +221,31 @@ export default function App() {
             }}
             onDropFiles={handleDrop}
             fitSignal={fitSignal}
+            centerSignal={centerSignal}
           />
         ) : (
           <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}>
             <CircularProgress size={28} />
           </Box>
+        )}
+        {index && (
+          <NodeDrawer
+            index={index}
+            selected={selected}
+            onClose={() => setSelected(null)}
+            actions={{
+              busy,
+              onAttach: (noteID, files) => {
+                void uploadFiles(noteID, files);
+              },
+              onLink: (attachmentID, noteID) => {
+                void linkAttachment(attachmentID, noteID);
+              },
+              onUnlink: (attachmentID, noteID) => {
+                void unlinkAttachment(attachmentID, noteID);
+              },
+            }}
+          />
         )}
         {error && (
           <Alert
@@ -221,25 +257,7 @@ export default function App() {
           </Alert>
         )}
       </Box>
-      {index && (
-        <NodeDrawer
-          index={index}
-          selected={selected}
-          onClose={() => setSelected(null)}
-          actions={{
-            busy,
-            onAttach: (noteID, files) => {
-              void uploadFiles(noteID, files);
-            },
-            onLink: (attachmentID, noteID) => {
-              void linkAttachment(attachmentID, noteID);
-            },
-            onUnlink: (attachmentID, noteID) => {
-              void unlinkAttachment(attachmentID, noteID);
-            },
-          }}
-        />
-      )}
+      <StatusBar engine={engine} search={search} selectedTitle={selectedTitle} />
     </Box>
   );
 }

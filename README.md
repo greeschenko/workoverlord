@@ -56,14 +56,19 @@ make client-dev       # Vite on :5173, proxying /api → :8080
 ```
 
 Controls: drag a node to move it (persisted as one bulk write), drag the
-background to pan, wheel to zoom at the cursor, click to select — the MUI
-drawer shows notes, file nodes, attachments and task metadata. Attach files by
+background to pan, wheel to zoom at the cursor, click to select — the detail
+panel shows notes, file nodes, attachments and task metadata. Attach files by
 **dropping them onto a note**, **pasting from the clipboard** with a note
-selected, or the drawer's **Attach file** button; **Link existing** reuses a
+selected, or the panel's **Attach file** button; **Link existing** reuses a
 stored file on another note and **Link to note** does the same from the file
-node (both unlinkable). Keyboard: `a` arrange (radial tidy tree over `part_of`,
-file nodes parked next to their anchor note), `f` fit, `Esc` close. The Vim
-mode machine is the next client stage, not this one.
+node (both unlinkable).
+
+Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
+selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
+centres the selection, `/` searches titles/tags/filenames with `n`/`N`
+cycling, `a` arranges, `f` fits, `Esc` deselects. Counts work (`3j`). The
+status line shows the mode, pending keys and search match count; the detail
+panel is persistent, so navigation keeps working while it is open.
 
 ```sh
 make client-test      # Vitest: pure layout, viewport and graph-index specs
@@ -328,5 +333,6 @@ snapshot, manually owned canvas positions, reusable file nodes and image
 dimensions. Stage 10 (done): mind-map client — React 19 + MUI shell, Canvas 2D
 graph with pan/zoom/drag, deterministic radial layout, client-side thumbnail
 cache, read-only node drawer. Stage 11 (done): files on the map — drop onto a
-note, paste from the clipboard, reuse and unlink file nodes. Next is the Vim
-engine (see `PLAN.md`).
+note, paste from the clipboard, reuse and unlink file nodes. Stage 12 (done):
+Vim engine — modal key machine, spatial hjkl navigation, gg/G roots, `/`
+search, counts and a Vim-style status line. Next is editing (see `PLAN.md`).
