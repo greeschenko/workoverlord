@@ -67,6 +67,10 @@ describe("vim engine — normal mode", () => {
   test("unknown keys produce nothing", () => {
     expect(run(["x", "q", "?"]).commands).toEqual([]);
   });
+
+  test("colon opens the command palette", () => {
+    expect(run([":"]).commands).toEqual([{ type: "command-open" }]);
+  });
 });
 
 describe("vim engine — editing commands", () => {

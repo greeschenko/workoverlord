@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -7,6 +7,7 @@ import { api } from "./api/client";
 import type { GraphSnapshot } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { CanvasView } from "./canvas/CanvasView";
+import type { CommandContext } from "./commands/registry";
 import { descendantNoteIDs, movePlan, noteNodeKey, siblingParents } from "./editing/plans";
 import { isEditableTarget } from "./keyboard/editable";
 import { useVimKeyboard } from "./keyboard/useVimKeyboard";
@@ -14,11 +15,17 @@ import { arrangeLayout, fallbackLayout } from "./layout/layout";
 import type { Vec } from "./canvas/viewport";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
 import { AppToolbar } from "./ui/AppToolbar";
-import { BodyEditorDialog } from "./ui/BodyEditorDialog";
+import { CommandBar } from "./ui/CommandBar";
 import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
 import { RenameBar } from "./ui/RenameBar";
 import { StatusBar } from "./ui/StatusBar";
+
+// CodeMirror only loads when the body editor opens, keeping the initial
+// bundle small.
+const BodyEditorDialog = lazy(() =>
+  import("./ui/BodyEditorDialog").then((m) => ({ default: m.BodyEditorDialog })),
+);
 
 interface UndoEntry {
   label: string;
@@ -45,6 +52,7 @@ export default function App() {
   const [bodyEdit, setBodyEdit] = useState<{ id: string } | null>(null);
   const undoRef = useRef<UndoEntry[]>([]);
   const [undoDepth, setUndoDepth] = useState(0);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -363,7 +371,7 @@ export default function App() {
 
   const fit = useCallback(() => setFitSignal((n) => n + 1), []);
 
-  const { engine, search } = useVimKeyboard(
+  const { engine, search, openSearch } = useVimKeyboard(
     { index, positions, selected },
     {
       onSelect: setSelected,
@@ -385,6 +393,7 @@ export default function App() {
       onUndo: () => {
         void runUndo();
       },
+      onCommand: () => setCommandOpen(true),
     },
   );
 
@@ -405,6 +414,33 @@ export default function App() {
       .sort((a, b) => a.title.localeCompare(b.title))
       .map((n) => ({ id: n.id, title: n.title }));
   }, [index, move]);
+
+  const selectedRef = selected ? parseNodeKey(selected) : null;
+  const commandContext: CommandContext = {
+    hasSelection: !!selectedRef,
+    hasNoteSelection: selectedRef?.kind === "note",
+    arrange: () => {
+      void arrange();
+    },
+    fit,
+    center: () => setCenterSignal((n) => n + 1),
+    reload: () => {
+      void load();
+    },
+    create: (mode) => {
+      void createNote(mode, selected);
+    },
+    rename: () => startRename(selected),
+    editBody: () => startEditBody(selected),
+    move: () => startMove(selected),
+    deleteSelected: () => {
+      void deleteNode(selected);
+    },
+    undo: () => {
+      void runUndo();
+    },
+    search: openSearch,
+  };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
   // capture path on a mind map: select a node, paste, done.
@@ -495,6 +531,7 @@ export default function App() {
           </Alert>
         )}
       </Box>
+      <CommandBar open={commandOpen} context={commandContext} onClose={() => setCommandOpen(false)} />
       {rename && (
         <RenameBar
           value={rename.value}
@@ -519,16 +556,18 @@ export default function App() {
         }}
         onClose={() => setMove(null)}
       />
-      <BodyEditorDialog
-        open={!!bodyEdit}
-        title={bodyEdit ? index?.notes.get(bodyEdit.id)?.title ?? "Note" : "Note"}
-        body={bodyEdit ? index?.notes.get(bodyEdit.id)?.body ?? "" : ""}
-        busy={busy}
-        onSave={(body) => {
-          void saveBody(body);
-        }}
-        onClose={() => setBodyEdit(null)}
-      />
+      <Suspense fallback={null}>
+        <BodyEditorDialog
+          open={!!bodyEdit}
+          title={bodyEdit ? index?.notes.get(bodyEdit.id)?.title ?? "Note" : "Note"}
+          body={bodyEdit ? index?.notes.get(bodyEdit.id)?.body ?? "" : ""}
+          busy={busy}
+          onSave={(body) => {
+            void saveBody(body);
+          }}
+          onClose={() => setBodyEdit(null)}
+        />
+      </Suspense>
     </Box>
   );
 }

@@ -74,7 +74,7 @@ export function StatusBar({ engine, search, selectedTitle, undoDepth }: Props) {
         component="span"
         sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", md: "block" } }}
       >
-        hjkl move · i rename · o/O/Tab new · dd delete · m move · e body · u undo · / search · a arrange
+        hjkl move · i rename · o/O/Tab new · dd delete · m move · e body · u undo · / search · : commands
       </Box>
     </Box>
   );

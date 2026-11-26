@@ -1,0 +1,153 @@
+// Command palette registry. Pure data: each command declares its label,
+// shortcut, search keywords, prerequisites and the handler to invoke through
+// the context the application supplies. Filtering and enablement are pure so
+// the palette is testable without a DOM.
+
+export type CreationMode = "sibling" | "child" | "root";
+
+export interface CommandContext {
+  hasSelection: boolean;
+  hasNoteSelection: boolean;
+  arrange: () => void;
+  fit: () => void;
+  center: () => void;
+  reload: () => void;
+  create: (mode: CreationMode) => void;
+  rename: () => void;
+  editBody: () => void;
+  move: () => void;
+  deleteSelected: () => void;
+  undo: () => void;
+  search: () => void;
+}
+
+export interface AppCommand {
+  id: string;
+  label: string;
+  /** Vim shortcut shown on the right, purely informational. */
+  keys?: string;
+  keywords?: string[];
+  /** Prerequisites beyond the base context. */
+  needs?: "selection" | "note";
+  run: (ctx: CommandContext) => void;
+}
+
+export const COMMANDS: AppCommand[] = [
+  {
+    id: "arrange",
+    label: "Arrange map",
+    keys: "a",
+    keywords: ["layout", "radial", "tree", "auto"],
+    run: (ctx) => ctx.arrange(),
+  },
+  {
+    id: "fit",
+    label: "Fit to view",
+    keys: "f",
+    keywords: ["zoom", "frame"],
+    run: (ctx) => ctx.fit(),
+  },
+  {
+    id: "center",
+    label: "Center selection",
+    keys: "zz",
+    keywords: ["focus", "scroll"],
+    needs: "selection",
+    run: (ctx) => ctx.center(),
+  },
+  {
+    id: "reload",
+    label: "Reload snapshot",
+    keywords: ["refresh", "fetch", "sync"],
+    run: (ctx) => ctx.reload(),
+  },
+  {
+    id: "search",
+    label: "Search nodes",
+    keys: "/",
+    keywords: ["find", "filter", "title", "tag"],
+    run: (ctx) => ctx.search(),
+  },
+  {
+    id: "new-child",
+    label: "New child note",
+    keys: "Tab",
+    keywords: ["create", "add", "under"],
+    run: (ctx) => ctx.create("child"),
+  },
+  {
+    id: "new-sibling",
+    label: "New sibling note",
+    keys: "o",
+    keywords: ["create", "add", "same parent"],
+    run: (ctx) => ctx.create("sibling"),
+  },
+  {
+    id: "new-root",
+    label: "New root note",
+    keys: "O",
+    keywords: ["create", "add", "top level"],
+    run: (ctx) => ctx.create("root"),
+  },
+  {
+    id: "rename",
+    label: "Rename note",
+    keys: "i",
+    keywords: ["title", "edit"],
+    needs: "note",
+    run: (ctx) => ctx.rename(),
+  },
+  {
+    id: "body",
+    label: "Edit body",
+    keys: "e",
+    keywords: ["markdown", "text", "content"],
+    needs: "note",
+    run: (ctx) => ctx.editBody(),
+  },
+  {
+    id: "move",
+    label: "Move under…",
+    keys: "m",
+    keywords: ["reparent", "parent", "relink"],
+    needs: "note",
+    run: (ctx) => ctx.move(),
+  },
+  {
+    id: "delete",
+    label: "Delete note",
+    keys: "dd",
+    keywords: ["remove", "trash", "soft delete"],
+    needs: "note",
+    run: (ctx) => ctx.deleteSelected(),
+  },
+  {
+    id: "undo",
+    label: "Undo",
+    keys: "u",
+    keywords: ["revert", "back"],
+    run: (ctx) => ctx.undo(),
+  },
+];
+
+export function commandEnabled(cmd: AppCommand, ctx: CommandContext): boolean {
+  if (cmd.needs === "note") return ctx.hasNoteSelection;
+  if (cmd.needs === "selection") return ctx.hasSelection;
+  return true;
+}
+
+// filterCommands keeps registry order and matches the query against the label,
+// id and keywords. An empty query lists every enabled command.
+export function filterCommands(
+  query: string,
+  ctx: CommandContext,
+  commands: AppCommand[] = COMMANDS,
+): AppCommand[] {
+  const q = query.trim().toLowerCase();
+  return commands.filter((cmd) => {
+    if (!commandEnabled(cmd, ctx)) return false;
+    if (!q) return true;
+    const haystack = `${cmd.label} ${cmd.id} ${(cmd.keywords ?? []).join(" ")}`.toLowerCase();
+    return haystack.includes(q);
+  });
+}

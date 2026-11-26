@@ -41,7 +41,8 @@ export type Command =
   | { type: "create-child" }
   | { type: "delete" }
   | { type: "move-note" }
-  | { type: "undo" };
+  | { type: "undo" }
+  | { type: "command-open" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -118,6 +119,8 @@ function reduceNormal(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "move-note" }] };
     case "u":
       return { state: reset(state), commands: [{ type: "undo" }] };
+    case ":":
+      return { state: reset(state), commands: [{ type: "command-open" }] };
     case "G":
       return { state: reset(state), commands: [{ type: "last-root" }] };
     case "a":

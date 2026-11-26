@@ -76,6 +76,11 @@ another parent, `e` opens the markdown body in a CodeMirror editor with vim
 keys. `u` undoes the last create/rename/body/delete/move (delete restores the
 note with its relations). Attachments remain untouched by undo.
 
+Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every action with
+its shortcut, filtered by name or keyword, `↑`/`↓`/`Tab` to choose, `Enter` to
+run. The body editor understands `:w` (save), `:q` (close) and `:wq`, and it
+loads lazily so the initial bundle stays lean.
+
 ```sh
 make client-test      # Vitest: pure layout, viewport and graph-index specs
 make client-build     # tsc + vite production bundle
@@ -344,4 +349,5 @@ note, paste from the clipboard, reuse and unlink file nodes. Stage 12 (done):
 Vim engine — modal key machine, spatial hjkl navigation, gg/G roots, `/`
 search, counts and a Vim-style status line. Stage 13 (done): editing —
 create/rename/delete/move with undo, and a markdown body editor with vim keys.
-Next is the command palette / visual mode (see `PLAN.md`).
+Stage 14 (done): command palette, ex commands in the body editor, lazy-loaded
+editor chunk. Next is visual/subtree selection (see `PLAN.md`).

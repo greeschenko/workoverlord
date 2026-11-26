@@ -344,6 +344,30 @@ green with its own TDD red phase before the next begins.
 - Tests: 72 client specs; live smoke: rename → relation → body → delete →
   search excludes → restore → search matches → move.
 
+## Stage 14 — Command palette + editor polish ✅ (done)
+
+- **Palette** (`:` or `Ctrl/Cmd+P`; the alias matters on non-Latin layouts):
+  a Vim-style line above the status bar with a filtered command list — label,
+  id and keywords are matched case-insensitively, prerequisites hide commands
+  that cannot run (rename/move/delete need a note selection). `↑`/`↓`/`Tab`
+  move the highlight, `Enter` runs, `Esc` closes.
+- **Registry** (`client/src/commands/registry.ts`): pure data — id, label,
+  shortcut, keywords, `needs` prerequisite and a handler invoked through a
+  `CommandContext`. Enablement and filtering are pure functions, unit-tested;
+  the UI stays dumb. Commands cover navigation (arrange/fit/center/reload),
+  creation (child/sibling/root), editing (rename/body/move/delete/undo) and
+  search.
+- **Engine**: one new command (`:` → `command-open`); the palette input owns
+  the keyboard while open, exactly like rename, so editable-field priority is
+  preserved without a second text mode in the state machine.
+- **Ex commands in the body editor**: `:w` saves, `:q` closes, `:wq` does both
+  — registered through `Vim.defineEx` with refs so the handlers always point at
+  the live dialog. Escape stays owned by vim.
+- **Lazy editor**: the CodeMirror dialog is `React.lazy`-loaded into its own
+  chunk; the initial shell no longer carries the editor. The Vite warning
+  limit is raised to 800 kB because the remaining size (MUI shell) is expected
+  for a desktop app.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

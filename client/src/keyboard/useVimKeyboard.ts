@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Vec } from "../canvas/viewport";
 import type { GraphIndex } from "../model/graph";
 import { isEditableTarget } from "./editable";
@@ -31,11 +31,14 @@ export interface VimHandlers {
   onDelete: (selected: string | null) => void;
   onMove: (selected: string | null) => void;
   onUndo: () => void;
+  onCommand: () => void;
 }
 
 export interface VimKeyboard {
   engine: EngineState;
   search: SearchState;
+  /** Opens search from outside the key engine (command palette). */
+  openSearch: () => void;
 }
 
 const closedSearch: SearchState = { open: false, query: "", matches: [], active: null };
@@ -64,6 +67,14 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
     searchRef.current = next;
     setSearchState(next);
   };
+
+  // Search is engine-driven for "/", but the palette can open it directly.
+  const openSearch = useCallback(() => {
+    originRef.current = ctxRef.current.selected;
+    setEngine({ ...engineRef.current, mode: "search", query: "", count: "", pending: "" });
+    setSearch({ open: true, query: "", matches: [], active: ctxRef.current.selected });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stable setters
+  }, []);
 
   useEffect(() => {
     const matchesFor = (query: string): string[] => {
@@ -178,6 +189,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
         case "undo":
           h.onUndo();
           break;
+        case "command-open":
+          h.onCommand();
+          break;
       }
     };
 
@@ -187,7 +201,10 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
       if (isEditableTarget(event.target)) return;
 
       const before = engineRef.current;
-      const { state, commands } = reduce(before, event.key);
+      // Ctrl/Cmd+P is a palette alias, so it works on layouts without ":".
+      const alias =
+        before.mode === "normal" && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p";
+      const { state, commands } = reduce(before, alias ? ":" : event.key);
       if (commands.length === 0 && state === before) return;
 
       event.preventDefault();
@@ -199,5 +216,5 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  return { engine, search };
+  return { engine, search, openSearch };
 }

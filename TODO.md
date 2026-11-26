@@ -606,6 +606,41 @@ applied to nodes — and every operation is reversible.
 - Navigation and editing share one engine; `move` (navigation) and `move-note`
   (editing) are deliberately distinct command names.
 
+## Stage 14 — Command palette + editor polish ✅ done
+
+Purpose: make every feature discoverable without memorising keys, and polish
+the body editor (ex commands, lazy loading).
+
+### Red phase (specs) → Green
+
+- [x] Engine red/green: `:` emits `command-open`; the palette input owns the
+      keyboard while open (no second text mode in the state machine)
+- [x] Registry red/green: prerequisite enablement (note commands disabled
+      without a note), label/id/keyword filtering (case-insensitive),
+      registry-order stability, empty query lists all enabled, each command
+      invokes exactly its handler
+- [x] UI: `CommandBar` (filtered list, highlight, ↑/↓/Tab, Enter, Esc,
+      auto-focus) + `Ctrl/Cmd+P` alias for non-Latin layouts
+- [x] Body editor: `:w` / `:q` / `:wq` via `Vim.defineEx` with refs to live
+      callbacks; Escape still belongs to vim
+- [x] Lazy-loaded editor chunk (`React.lazy` + `Suspense`) and a documented
+      chunk-size limit
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (78), Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- The palette is **not** a new engine mode: `:` only opens it; the input
+  handles typing/filtering/selection locally. This keeps editable-field
+  priority intact and avoids duplicating text state.
+- Commands are pure registry data with a `CommandContext` of callbacks; the
+  same handlers serve keys, buttons and palette, so behavior cannot diverge.
+- `needs` is declarative (`note` / `selection`): unavailable commands are
+  hidden rather than shown-disabled.
+- CodeMirror is lazy-loaded; `:w`/`:q`/`:wq` are registered globally with
+  ref-based handlers and cleaned up to no-ops on unmount.
+- Git GC stays out of the palette for now (admin action via HTTP); revisit
+  with a proper notification surface.
+
 ## Backlog / decisions
 
 ### Resolved
