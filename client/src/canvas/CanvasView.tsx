@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../api/client";
 import type { GraphIndex, NodeRef } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
@@ -20,6 +20,8 @@ interface Props {
   selected: string | null;
   onSelect: (key: string | null) => void;
   onMove: (moves: { ref: NodeRef; pos: Vec }[]) => void;
+  /** Files dropped on the canvas; ref is the node under the cursor, if any. */
+  onDropFiles: (ref: NodeRef | null, files: File[]) => void;
   /** Increment to fit the current graph in view. */
   fitSignal: number;
 }
@@ -31,7 +33,7 @@ type Drag =
 // CanvasView owns pan/zoom and pointer interaction; the renderer owns pixels.
 // Positions arrive already resolved (stored + deterministic fallback) — this
 // component never invents coordinates, only drag deltas.
-export function CanvasView({ index, positions, selected, onSelect, onMove, fitSignal }: Props) {
+export function CanvasView({ index, positions, selected, onSelect, onMove, onDropFiles, fitSignal }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxesRef = useRef<Rect[]>([]);
@@ -43,6 +45,7 @@ export function CanvasView({ index, positions, selected, onSelect, onMove, fitSi
   const [hover, setHover] = useState<string | null>(null);
   const [dragPos, setDragPos] = useState<{ key: string; pos: Vec } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [thumbVersion, setThumbVersion] = useState(0);
 
   useEffect(() => {
@@ -164,6 +167,12 @@ export function CanvasView({ index, positions, selected, onSelect, onMove, fitSi
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const pointFromEvent = (e: { clientX: number; clientY: number }): Vec => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
   const hitTest = (world: Vec): Rect | null => {
     const boxes = boxesRef.current;
     for (let i = boxes.length - 1; i >= 0; i--) {
@@ -237,8 +246,44 @@ export function CanvasView({ index, positions, selected, onSelect, onMove, fitSi
     }
   };
 
+  // Drag-and-drop upload: files are accepted by the node under the cursor.
+  // The caller decides what a valid target is (only notes own attachments).
+  const isFileDrag = (e: ReactDragEvent<HTMLDivElement>): boolean =>
+    e.dataTransfer.types.includes("Files");
+
+  const onDragOver = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDragOver(true);
+    const world = screenToWorld(viewport, pointFromEvent(e));
+    setHover(hitTest(world)?.key ?? null);
+  };
+
+  const onDragLeave = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDragOver(false);
+    setHover(null);
+  };
+
+  const onDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    setDragOver(false);
+    setHover(null);
+    const world = screenToWorld(viewport, pointFromEvent(e));
+    const hit = hitTest(world);
+    onDropFiles(hit ? parseNodeKey(hit.key) : null, [...e.dataTransfer.files]);
+  };
+
   return (
-    <div ref={wrapRef} style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden" }}>
+    <div
+      ref={wrapRef}
+      style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden" }}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <canvas
         ref={canvasRef}
         style={{
@@ -254,6 +299,18 @@ export function CanvasView({ index, positions, selected, onSelect, onMove, fitSi
         onPointerCancel={onPointerUp}
         onPointerLeave={() => setHover(null)}
       />
+      {dragOver && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 6,
+            border: "2px dashed #7aa2f7",
+            borderRadius: 12,
+            opacity: 0.55,
+            pointerEvents: "none",
+          }}
+        />
+      )}
     </div>
   );
 }

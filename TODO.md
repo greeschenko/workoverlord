@@ -472,6 +472,48 @@ arrange command re-lays the map out.
 - Keyboard routing priority is fixed now (modal > editable > canvas) so the
   Vim engine can be dropped in without fighting MUI focus traps.
 
+## Stage 11 — Files on the map: drop, paste, reuse ✅ done
+
+Purpose: make capture and reuse first-class on the canvas — a file can enter
+the map from the OS or the clipboard, and one stored file can serve several
+notes without duplicating bytes.
+
+### Red phase (specs) → Green
+
+- [x] Client red: `pastedFilename` (extension map, MIME-subtype fallback, safe
+      basename, deterministic timestamp) and link helpers
+      (`attachmentsLinkableTo` excludes owned+linked, `notesUsingAttachment`
+      splits owner/linked, `linkableNotesForAttachment` excludes owner+linked,
+      unknown attachment → no candidates)
+- [x] Client green: `src/attachments/paste.ts` + `src/model/links.ts`, API
+      methods (`uploadAttachment` multipart, `linkAttachment`,
+      `unlinkAttachment`)
+- [x] Canvas: drag-over highlight + drop routed by hit-test (note targets
+      only; background/file-node drops hint instead of guessing)
+- [x] Paste: clipboard files upload to the selected note; unnamed blobs get
+      safe generated names; priority modal > editable > canvas
+- [x] Drawer actions: attach via file picker, link existing file to a note,
+      link a file node to a note, per-edge unlink; owner shown as privacy
+      origin (not removable)
+- [x] Snapshot reload preserves on-screen positions (server positions overlay
+      local; new nodes get the fallback) and selects the freshly uploaded file
+- [x] Gates: `tsc`, `vite build`, Vitest (26 tests), Go gates; live smoke test
+      (upload → link 204 → list on reuser → unlink 204)
+- [x] Docs: README / PLAN / TODO updated
+
+### Decisions (locked)
+
+- A drop target must be a **note**; attachments are files, not containers.
+  Guessing a target (e.g. an auto-created inbox) is postponed until the UX
+  demands it.
+- Clipboard blobs are renamed only when unnamed/browser-named; copied files
+  keep their names. Generated names are UTC-stamped and path-safe.
+- There is exactly one owner per attachment (`note_id`, privacy origin) plus
+  explicit many-to-many links; the owner edge is not removable.
+- After any write the client reloads the snapshot but never loses local
+  positions — layout is still derived, positions are still user state.
+- No backend changes in this stage: Stage 9's endpoints already cover it.
+
 ## Backlog / decisions
 
 ### Resolved

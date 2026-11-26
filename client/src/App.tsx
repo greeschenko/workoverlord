@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
+import LinearProgress from "@mui/material/LinearProgress";
 import { api } from "./api/client";
 import type { GraphSnapshot } from "./api/types";
+import { filesFromClipboard } from "./attachments/paste";
 import { CanvasView } from "./canvas/CanvasView";
-import { useAppKeyboard } from "./keyboard/useAppKeyboard";
+import { useAppKeyboard, isEditableTarget } from "./keyboard/useAppKeyboard";
 import { arrangeLayout, fallbackLayout } from "./layout/layout";
 import type { Vec } from "./canvas/viewport";
-import { buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
+import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
 import { AppToolbar } from "./ui/AppToolbar";
 import { NodeDrawer } from "./ui/NodeDrawer";
 
@@ -26,9 +28,14 @@ export default function App() {
     try {
       const snap = await api.snapshot();
       const index = buildIndex(snap);
+      setPositions((prev) => {
+        // Keep what is already on screen (manual drags, fallbacks for nodes
+        // without a stored position); server positions overlay local ones.
+        const stored = new Map(prev);
+        for (const [key, pos] of index.stored) stored.set(key, pos);
+        return fallbackLayout({ nodes: index.nodes, edges: index.edges, stored });
+      });
       setSnapshot(snap);
-      // Stored positions win; the rest get a deterministic radial fallback.
-      setPositions(fallbackLayout({ nodes: index.nodes, edges: index.edges, stored: index.stored }));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -58,6 +65,68 @@ export default function App() {
       setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
+
+  const uploadFiles = useCallback(
+    async (noteID: string, files: File[]) => {
+      if (files.length === 0) return;
+      setBusy(true);
+      try {
+        let lastID: string | null = null;
+        for (const file of files) {
+          const uploaded = await api.uploadAttachment(noteID, file);
+          lastID = uploaded.id;
+        }
+        await load();
+        if (lastID) setSelected(nodeKey(attachmentRef(lastID)));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+
+  const linkAttachment = useCallback(
+    async (attachmentID: string, noteID: string) => {
+      setBusy(true);
+      try {
+        await api.linkAttachment(attachmentID, noteID);
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+
+  const unlinkAttachment = useCallback(
+    async (attachmentID: string, noteID: string) => {
+      setBusy(true);
+      try {
+        await api.unlinkAttachment(attachmentID, noteID);
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+
+  const handleDrop = useCallback(
+    (ref: NodeRef | null, files: File[]) => {
+      if (!ref || ref.kind !== "note") {
+        setError("Drop files onto a note — file nodes are attachments themselves.");
+        return;
+      }
+      void uploadFiles(ref.id, files);
+    },
+    [uploadFiles],
+  );
 
   const arrange = useCallback(async () => {
     if (!index) return;
@@ -89,6 +158,27 @@ export default function App() {
     onFit: fit,
   });
 
+  // Paste uploads to the selected note. Clipboard files are the fastest
+  // capture path on a mind map: select a node, paste, done.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (document.querySelector(".MuiModal-root")) return;
+      if (isEditableTarget(event.target)) return;
+      const files = filesFromClipboard(event.clipboardData);
+      if (files.length === 0) return;
+      const target = selected ? parseNodeKey(selected) : null;
+      if (!target || target.kind !== "note") {
+        setError("Select a note first, then paste — the file is stored on that note.");
+        return;
+      }
+      event.preventDefault();
+      void uploadFiles(target.id, files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [selected, uploadFiles]);
+
   return (
     <Box sx={{ height: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
       <AppToolbar
@@ -102,6 +192,7 @@ export default function App() {
           void load();
         }}
       />
+      {(loading || busy) && <LinearProgress sx={{ height: 2 }} />}
       <Box sx={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>
         {index ? (
           <CanvasView
@@ -112,6 +203,7 @@ export default function App() {
             onMove={(moves) => {
               void moveNodes(moves);
             }}
+            onDropFiles={handleDrop}
             fitSignal={fitSignal}
           />
         ) : (
@@ -129,7 +221,25 @@ export default function App() {
           </Alert>
         )}
       </Box>
-      {index && <NodeDrawer index={index} selected={selected} onClose={() => setSelected(null)} />}
+      {index && (
+        <NodeDrawer
+          index={index}
+          selected={selected}
+          onClose={() => setSelected(null)}
+          actions={{
+            busy,
+            onAttach: (noteID, files) => {
+              void uploadFiles(noteID, files);
+            },
+            onLink: (attachmentID, noteID) => {
+              void linkAttachment(attachmentID, noteID);
+            },
+            onUnlink: (attachmentID, noteID) => {
+              void unlinkAttachment(attachmentID, noteID);
+            },
+          }}
+        />
+      )}
     </Box>
   );
 }

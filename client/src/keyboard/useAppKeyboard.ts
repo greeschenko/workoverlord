@@ -6,7 +6,7 @@ export interface AppShortcuts {
   onFit: () => void;
 }
 
-function isEditable(target: EventTarget | null): boolean {
+export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName.toLowerCase();
   return tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable;
@@ -24,7 +24,7 @@ export function useAppKeyboard({ onEscape, onArrange, onFit }: AppShortcuts): vo
     const handler = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (document.querySelector(".MuiModal-root")) return;
-      if (isEditable(event.target)) return;
+      if (isEditableTarget(event.target)) return;
       switch (event.key) {
         case "Escape":
           onEscape();

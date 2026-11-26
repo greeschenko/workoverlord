@@ -1,4 +1,4 @@
-import type { CanvasNodeInput, GraphSnapshot } from "./types";
+import type { Attachment, CanvasNodeInput, GraphSnapshot } from "./types";
 
 const BASE = "/api/v1";
 
@@ -47,5 +47,30 @@ export const api = {
 
   attachmentURL(id: string): string {
     return `${BASE}/attachments/${id}/content`;
+  },
+
+  uploadAttachment(noteID: string, file: File): Promise<Attachment> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    // No Content-Type header: the browser sets the multipart boundary.
+    return request(`/notes/${encodeURIComponent(noteID)}/attachments`, {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  linkAttachment(attachmentID: string, noteID: string): Promise<void> {
+    return request(`/attachments/${encodeURIComponent(attachmentID)}/links`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note_id: noteID }),
+    });
+  },
+
+  unlinkAttachment(attachmentID: string, noteID: string): Promise<void> {
+    return request(
+      `/attachments/${encodeURIComponent(attachmentID)}/links/${encodeURIComponent(noteID)}`,
+      { method: "DELETE" },
+    );
   },
 };

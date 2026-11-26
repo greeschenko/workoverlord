@@ -55,12 +55,15 @@ make run              # the Go API on :8080
 make client-dev       # Vite on :5173, proxying /api → :8080
 ```
 
-Controls in this stage: drag a node to move it (persisted as one bulk write),
-drag the background to pan, wheel to zoom at the cursor, click to select —
-the MUI drawer shows notes, file nodes, attachments and task metadata.
-Keyboard: `a` arrange (radial tidy tree over `part_of`, file nodes parked next
-to their anchor note), `f` fit, `Esc` close. The Vim mode machine is the next
-client stage, not this one.
+Controls: drag a node to move it (persisted as one bulk write), drag the
+background to pan, wheel to zoom at the cursor, click to select — the MUI
+drawer shows notes, file nodes, attachments and task metadata. Attach files by
+**dropping them onto a note**, **pasting from the clipboard** with a note
+selected, or the drawer's **Attach file** button; **Link existing** reuses a
+stored file on another note and **Link to note** does the same from the file
+node (both unlinkable). Keyboard: `a` arrange (radial tidy tree over `part_of`,
+file nodes parked next to their anchor note), `f` fit, `Esc` close. The Vim
+mode machine is the next client stage, not this one.
 
 ```sh
 make client-test      # Vitest: pure layout, viewport and graph-index specs
@@ -324,4 +327,6 @@ explicit admin endpoint. Stage 9 (done): mind-map backend — whole-graph
 snapshot, manually owned canvas positions, reusable file nodes and image
 dimensions. Stage 10 (done): mind-map client — React 19 + MUI shell, Canvas 2D
 graph with pan/zoom/drag, deterministic radial layout, client-side thumbnail
-cache, read-only node drawer. Next is the Vim engine (see `PLAN.md`).
+cache, read-only node drawer. Stage 11 (done): files on the map — drop onto a
+note, paste from the clipboard, reuse and unlink file nodes. Next is the Vim
+engine (see `PLAN.md`).

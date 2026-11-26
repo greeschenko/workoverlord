@@ -1,27 +1,52 @@
+import { useState } from "react";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import Drawer from "@mui/material/Drawer";
 import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
+import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import AttachFileIcon from "@mui/icons-material/AttachFile";
 import CloseIcon from "@mui/icons-material/Close";
+import LinkIcon from "@mui/icons-material/Link";
+import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { api } from "../api/client";
 import type { Attachment, Note } from "../api/types";
 import type { GraphIndex } from "../model/graph";
 import { parseNodeKey } from "../model/graph";
+import {
+  attachmentsLinkableTo,
+  linkableNotesForAttachment,
+  notesUsingAttachment,
+} from "../model/links";
+
+export interface NodeActions {
+  busy: boolean;
+  onAttach: (noteID: string, files: File[]) => void;
+  onLink: (attachmentID: string, noteID: string) => void;
+  onUnlink: (attachmentID: string, noteID: string) => void;
+}
 
 interface Props {
   index: GraphIndex;
   selected: string | null;
   onClose: () => void;
+  actions: NodeActions;
 }
 
-// Read-only detail panel for the selected node. Editing arrives with the Vim
-// engine; this stage proves the data the map needs is already available.
-export function NodeDrawer({ index, selected, onClose }: Props) {
+// Detail panel for the selected node. Read paths show the snapshot; the
+// actions here are the write paths: attach files (picker or dropped/pasted
+// elsewhere), reuse an existing file node, and unlink a reuse edge.
+export function NodeDrawer({ index, selected, onClose, actions }: Props) {
   const ref = selected ? parseNodeKey(selected) : null;
   const note = ref?.kind === "note" ? index.notes.get(ref.id) : undefined;
   const attachment = ref?.kind === "attachment" ? index.attachments.get(ref.id) : undefined;
@@ -31,7 +56,7 @@ export function NodeDrawer({ index, selected, onClose }: Props) {
       anchor="right"
       open={!!ref}
       onClose={onClose}
-      slotProps={{ paper: { sx: { width: 380, p: 2 } } }}
+      slotProps={{ paper: { sx: { width: 390, p: 2 } } }}
     >
       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, mb: 1 }}>
         <Typography
@@ -44,14 +69,17 @@ export function NodeDrawer({ index, selected, onClose }: Props) {
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
-      {note && <NoteDetails note={note} index={index} />}
-      {attachment && <AttachmentDetails attachment={attachment} index={index} />}
+      {note && <NoteDetails note={note} index={index} actions={actions} />}
+      {attachment && <AttachmentDetails attachment={attachment} index={index} actions={actions} />}
     </Drawer>
   );
 }
 
-function NoteDetails({ note, index }: { note: Note; index: GraphIndex }) {
+function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; actions: NodeActions }) {
+  const [picking, setPicking] = useState(false);
   const attachments = index.attachmentsByNote.get(note.id) ?? [];
+  const candidates = attachmentsLinkableTo(index, note.id);
+
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
@@ -67,7 +95,10 @@ function NoteDetails({ note, index }: { note: Note; index: GraphIndex }) {
           <Meta label="status" value={note.task.status} />
           <Meta label="importance" value={String(note.task.importance)} />
           <Meta label="effort" value={`${note.task.effort_min} min`} />
-          <Meta label="due" value={note.task.due_at ? new Date(note.task.due_at).toLocaleString() : "—"} />
+          <Meta
+            label="due"
+            value={note.task.due_at ? new Date(note.task.due_at).toLocaleString() : "—"}
+          />
         </Box>
       )}
 
@@ -82,7 +113,7 @@ function NoteDetails({ note, index }: { note: Note; index: GraphIndex }) {
             whiteSpace: "pre-wrap",
             fontFamily: "inherit",
             fontSize: 12,
-            maxHeight: 260,
+            maxHeight: 220,
             overflow: "auto",
           }}
         >
@@ -91,62 +122,105 @@ function NoteDetails({ note, index }: { note: Note; index: GraphIndex }) {
       )}
 
       <Divider />
+
+      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<AttachFileIcon />}
+          component="label"
+          disabled={actions.busy}
+        >
+          Attach file
+          <input
+            hidden
+            multiple
+            type="file"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = "";
+              if (files.length > 0) actions.onAttach(note.id, files);
+            }}
+          />
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<LinkIcon />}
+          disabled={actions.busy || candidates.length === 0}
+          onClick={() => setPicking(true)}
+        >
+          Link existing
+        </Button>
+      </Box>
+
       <Typography variant="caption" color="text.secondary">
         ATTACHMENTS ({attachments.length})
       </Typography>
       {attachments.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          none
+          Drop a file here, paste from the clipboard, or attach one above.
         </Typography>
       ) : (
         <List dense disablePadding>
           {attachments.map((a) => (
             <ListItem key={a.id} disableGutters sx={{ gap: 1 }}>
-              {a.mime.startsWith("image/") ? (
-                <Box
-                  component="img"
-                  src={api.attachmentURL(a.id)}
-                  alt={a.filename}
-                  sx={{ width: 40, height: 40, objectFit: "cover", borderRadius: 1 }}
-                />
-              ) : (
-                <Box
-                  sx={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 1,
-                    bgcolor: "background.default",
-                    display: "grid",
-                    placeItems: "center",
-                    fontSize: 10,
-                    color: "text.secondary",
-                  }}
-                >
-                  {a.mime.split("/")[1]?.slice(0, 4).toUpperCase() ?? "FILE"}
-                </Box>
-              )}
+              <AttachmentIcon attachment={a} />
               <ListItemText
                 primary={a.filename}
                 secondary={`${formatBytes(a.size)}${a.width ? ` · ${a.width}×${a.height}` : ""}${
                   a.note_id !== note.id ? " · linked" : ""
                 }`}
               />
+              {a.note_id !== note.id && (
+                <Tooltip title="Unlink from this note">
+                  <span>
+                    <IconButton
+                      size="small"
+                      disabled={actions.busy}
+                      onClick={() => actions.onUnlink(a.id, note.id)}
+                    >
+                      <LinkOffIcon fontSize="small" />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              )}
             </ListItem>
           ))}
         </List>
       )}
+
+      <PickerDialog
+        open={picking}
+        title="Link an existing file"
+        empty="Every stored file is already on this note."
+        onClose={() => setPicking(false)}
+        items={candidates.map((a) => ({
+          key: a.id,
+          primary: a.filename,
+          secondary: ownerLabel(index, a),
+          onClick: () => {
+            setPicking(false);
+            actions.onLink(a.id, note.id);
+          },
+        }))}
+      />
     </Box>
   );
 }
 
-function AttachmentDetails({ attachment, index }: { attachment: Attachment; index: GraphIndex }) {
-  const noteIDs = new Set<string>([attachment.note_id]);
-  for (const e of index.edges) {
-    if (e.kind === "attached_to" && e.from.kind === "attachment" && e.from.id === attachment.id && e.to.kind === "note") {
-      noteIDs.add(e.to.id);
-    }
-  }
-  const notes = [...noteIDs].map((id) => index.notes.get(id)).filter((n): n is Note => !!n);
+function AttachmentDetails({
+  attachment,
+  index,
+  actions,
+}: {
+  attachment: Attachment;
+  index: GraphIndex;
+  actions: NodeActions;
+}) {
+  const [picking, setPicking] = useState(false);
+  const usage = notesUsingAttachment(index, attachment.id);
+  const candidates = linkableNotesForAttachment(index, attachment.id);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -161,22 +235,149 @@ function AttachmentDetails({ attachment, index }: { attachment: Attachment; inde
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 0.5 }}>
         <Meta label="mime" value={attachment.mime} />
         <Meta label="size" value={formatBytes(attachment.size)} />
-        <Meta label="pixels" value={attachment.width ? `${attachment.width}×${attachment.height}` : "—"} />
+        <Meta
+          label="pixels"
+          value={attachment.width ? `${attachment.width}×${attachment.height}` : "—"}
+        />
         <Meta label="scrubbed" value={attachment.scrubbed ? "yes" : "no"} />
       </Box>
+
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<LinkIcon />}
+        disabled={actions.busy || candidates.length === 0}
+        onClick={() => setPicking(true)}
+      >
+        Link to note
+      </Button>
+
       <Divider />
       <Typography variant="caption" color="text.secondary">
-        USED BY ({notes.length})
+        USED BY ({usage.linked.length + (usage.owner ? 1 : 0)})
       </Typography>
       <List dense disablePadding>
-        {notes.map((n) => (
-          <ListItem key={n.id} disableGutters>
-            <ListItemText primary={n.title} secondary={n.type} />
+        {usage.owner && (
+          <ListItem disableGutters sx={{ gap: 1 }}>
+            <ListItemText primary={usage.owner.title} secondary="owner · privacy origin" />
+          </ListItem>
+        )}
+        {usage.linked.map((n) => (
+          <ListItem key={n.id} disableGutters sx={{ gap: 1 }}>
+            <ListItemText primary={n.title} secondary={`${n.type} · linked`} />
+            <Tooltip title="Remove this link">
+              <span>
+                <IconButton
+                  size="small"
+                  disabled={actions.busy}
+                  onClick={() => actions.onUnlink(attachment.id, n.id)}
+                >
+                  <LinkOffIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
           </ListItem>
         ))}
       </List>
+
+      <PickerDialog
+        open={picking}
+        title="Link this file to a note"
+        empty="Every note already uses this file."
+        onClose={() => setPicking(false)}
+        items={candidates.map((n) => ({
+          key: n.id,
+          primary: n.title,
+          secondary: n.type,
+          onClick: () => {
+            setPicking(false);
+            actions.onLink(attachment.id, n.id);
+          },
+        }))}
+      />
     </Box>
   );
+}
+
+interface PickerItem {
+  key: string;
+  primary: string;
+  secondary?: string;
+  onClick: () => void;
+}
+
+function PickerDialog({
+  open,
+  title,
+  empty,
+  items,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  empty: string;
+  items: PickerItem[];
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent dividers sx={{ p: 0 }}>
+        {items.length === 0 ? (
+          <Box sx={{ p: 2 }}>
+            <Typography variant="body2" color="text.secondary">
+              {empty}
+            </Typography>
+          </Box>
+        ) : (
+          <List dense disablePadding>
+            {items.map((item) => (
+              <ListItemButton key={item.key} onClick={item.onClick}>
+                <ListItemText primary={item.primary} secondary={item.secondary} />
+              </ListItemButton>
+            ))}
+          </List>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function AttachmentIcon({ attachment }: { attachment: Attachment }) {
+  if (attachment.mime.startsWith("image/")) {
+    return (
+      <Box
+        component="img"
+        src={api.attachmentURL(attachment.id)}
+        alt={attachment.filename}
+        sx={{ width: 40, height: 40, objectFit: "cover", borderRadius: 1 }}
+      />
+    );
+  }
+  return (
+    <Box
+      sx={{
+        width: 40,
+        height: 40,
+        borderRadius: 1,
+        bgcolor: "background.default",
+        display: "grid",
+        placeItems: "center",
+        fontSize: 10,
+        color: "text.secondary",
+      }}
+    >
+      {attachment.mime.split("/")[1]?.slice(0, 4).toUpperCase() ?? "FILE"}
+    </Box>
+  );
+}
+
+function ownerLabel(index: GraphIndex, attachment: Attachment): string {
+  const owner = index.notes.get(attachment.note_id);
+  return `owned by ${owner?.title ?? attachment.note_id}`;
 }
 
 function Meta({ label, value }: { label: string; value: string }) {

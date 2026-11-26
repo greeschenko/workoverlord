@@ -255,6 +255,32 @@ green with its own TDD red phase before the next begins.
 - Gates: `make client-build` (tsc + Vite), `make client-test` (Vitest) and
   `make test-all`; Go gates unchanged.
 
+## Stage 11 — Files on the map: drop, paste, reuse ✅ (done)
+
+- **Drop onto a note**: files dropped on the canvas upload to the note under
+  the cursor (one multipart POST per file). Dropping on empty space or on a
+  file node is rejected with a hint — only notes own attachments; file nodes
+  are attachments themselves. Duplicate drops dedupe at the blob layer.
+- **Paste from the clipboard**: with a note selected, pasted files upload to
+  it. Browser-named blobs (`image.png`) get deterministic safe basenames
+  (`pasted-YYYYMMDD-HHMMSS.ext`); copied files keep their own name. The paste
+  handler respects the same priority as the keyboard router (modal > editable
+  field > canvas).
+- **Reuse and unlink**: the note drawer links an existing stored file
+  ("Link existing"), the file node links itself to another note ("Link to
+  note"), and both list their usage with per-edge unlink buttons. The owner
+  stays the privacy origin and cannot be unlinked from itself.
+- **Data flow**: upload/link/unlink are client write paths against the
+  existing API (`POST /notes/{id}/attachments`, `POST|DELETE
+  /attachments/{id}/links`). After a write the client reloads the snapshot
+  and **preserves on-screen positions** (server positions overlay local ones,
+  new nodes get the deterministic fallback), then selects the uploaded file
+  node so it is immediately visible.
+- Pure helpers are unit-tested: link candidates (owned/linked excluded),
+  owner-vs-linked usage, pasted filename safety (extension mapping, MIME
+  fallback, no separators). Unknown attachments offer no link candidates
+  (fail-closed rather than a server 404).
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.
