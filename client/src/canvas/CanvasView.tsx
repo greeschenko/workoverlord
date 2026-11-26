@@ -1,0 +1,259 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { api } from "../api/client";
+import type { GraphIndex, NodeRef } from "../model/graph";
+import { nodeKey, parseNodeKey } from "../model/graph";
+import { cachedThumbnail, loadThumbnail } from "../thumbnails/cache";
+import { drawGraph, type Rect } from "./renderer";
+import {
+  fitViewport,
+  panBy,
+  screenToWorld,
+  zoomAt,
+  type Vec,
+  type Viewport,
+} from "./viewport";
+
+interface Props {
+  index: GraphIndex;
+  positions: Map<string, Vec>;
+  selected: string | null;
+  onSelect: (key: string | null) => void;
+  onMove: (moves: { ref: NodeRef; pos: Vec }[]) => void;
+  /** Increment to fit the current graph in view. */
+  fitSignal: number;
+}
+
+type Drag =
+  | { mode: "pan"; start: Vec; viewport: Viewport }
+  | { mode: "node"; key: string; ref: NodeRef; startWorld: Vec; startPos: Vec; moved: boolean };
+
+// CanvasView owns pan/zoom and pointer interaction; the renderer owns pixels.
+// Positions arrive already resolved (stored + deterministic fallback) — this
+// component never invents coordinates, only drag deltas.
+export function CanvasView({ index, positions, selected, onSelect, onMove, fitSignal }: Props) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const boxesRef = useRef<Rect[]>([]);
+  const dragRef = useRef<Drag | null>(null);
+  const centeredRef = useRef(false);
+
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
+  const [hover, setHover] = useState<string | null>(null);
+  const [dragPos, setDragPos] = useState<{ key: string; pos: Vec } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [thumbVersion, setThumbVersion] = useState(0);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect;
+      if (box) {
+        setSize({ w: Math.max(1, Math.round(box.width)), h: Math.max(1, Math.round(box.height)) });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // First layout: put the world origin in the middle of the viewport.
+  useEffect(() => {
+    if (!centeredRef.current && size.w > 0) {
+      centeredRef.current = true;
+      setViewport({ x: size.w / 2, y: size.h / 2, zoom: 1 });
+    }
+  }, [size]);
+
+  // Decode thumbnails once per snapshot; stored in IndexedDB by content key.
+  useEffect(() => {
+    let alive = true;
+    for (const a of index.attachments.values()) {
+      if (!a.mime.startsWith("image/")) continue;
+      if (cachedThumbnail(a.storage_key)) continue;
+      void loadThumbnail(a.storage_key, api.attachmentURL(a.id)).then((canvas) => {
+        if (alive && canvas) setThumbVersion((v) => v + 1);
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [index]);
+
+  const effective = useMemo(() => {
+    if (!dragPos) return positions;
+    const next = new Map(positions);
+    next.set(dragPos.key, dragPos.pos);
+    return next;
+  }, [positions, dragPos]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || size.w === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    const pixelW = Math.round(size.w * dpr);
+    const pixelH = Math.round(size.h * dpr);
+    if (canvas.width !== pixelW) canvas.width = pixelW;
+    if (canvas.height !== pixelH) canvas.height = pixelH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const nodes = index.nodes.map((ref) => {
+      const key = nodeKey(ref);
+      const attachment = ref.kind === "attachment" ? index.attachments.get(ref.id) : undefined;
+      return {
+        key,
+        ref,
+        pos: effective.get(key) ?? { x: 0, y: 0 },
+        note: ref.kind === "note" ? index.notes.get(ref.id) : undefined,
+        attachment,
+        thumbnail: attachment ? cachedThumbnail(attachment.storage_key) ?? null : null,
+      };
+    });
+
+    boxesRef.current = drawGraph({
+      ctx,
+      width: size.w,
+      height: size.h,
+      dpr,
+      viewport,
+      nodes,
+      edges: index.edges,
+      selected,
+      hovered: hover,
+    });
+  }, [index, effective, viewport, size, selected, hover, thumbVersion]);
+
+  // Fit is an explicit command (toolbar / later a Vim command), not a
+  // reaction to every positions change — dragging must not move the camera.
+  useEffect(() => {
+    if (fitSignal <= 0 || size.w === 0 || positions.size === 0) return;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of positions.values()) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+    setViewport(fitViewport({ minX, minY, maxX, maxY }, size.w, size.h));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- explicit command
+  }, [fitSignal]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Native listener: React's wheel handlers are passive, and zoom must
+    // preventDefault to keep the page from scrolling.
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const factor = Math.exp(-e.deltaY * 0.0015);
+      setViewport((v) => zoomAt(v, point, v.zoom * factor));
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const localPoint = (e: ReactPointerEvent<HTMLCanvasElement>): Vec => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const hitTest = (world: Vec): Rect | null => {
+    const boxes = boxesRef.current;
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const b = boxes[i];
+      if (world.x >= b.x && world.x <= b.x + b.w && world.y >= b.y && world.y <= b.y + b.h) {
+        return b;
+      }
+    }
+    return null;
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const screen = localPoint(e);
+    const world = screenToWorld(viewport, screen);
+    const hit = hitTest(world);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (hit) {
+      const ref = parseNodeKey(hit.key);
+      dragRef.current = {
+        mode: "node",
+        key: hit.key,
+        ref,
+        startWorld: world,
+        startPos: effective.get(hit.key) ?? world,
+        moved: false,
+      };
+      onSelect(hit.key);
+    } else {
+      dragRef.current = { mode: "pan", start: screen, viewport };
+      onSelect(null);
+    }
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const screen = localPoint(e);
+    const world = screenToWorld(viewport, screen);
+    const drag = dragRef.current;
+    if (!drag) {
+      setHover(hitTest(world)?.key ?? null);
+      return;
+    }
+    if (drag.mode === "pan") {
+      setViewport(panBy(drag.viewport, screen.x - drag.start.x, screen.y - drag.start.y));
+      return;
+    }
+    const dx = world.x - drag.startWorld.x;
+    const dy = world.y - drag.startWorld.y;
+    if (!drag.moved && Math.hypot(dx, dy) > 3) {
+      drag.moved = true;
+      setDragging(true);
+    }
+    if (drag.moved) {
+      setDragPos({ key: drag.key, pos: { x: drag.startPos.x + dx, y: drag.startPos.y + dy } });
+    }
+  };
+
+  const onPointerUp = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setDragging(false);
+    if (drag?.mode === "node" && drag.moved) {
+      const world = screenToWorld(viewport, localPoint(e));
+      const pos = {
+        x: drag.startPos.x + (world.x - drag.startWorld.x),
+        y: drag.startPos.y + (world.y - drag.startWorld.y),
+      };
+      setDragPos(null);
+      onMove([{ ref: drag.ref, pos }]);
+    } else {
+      setDragPos(null);
+    }
+  };
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <canvas
+        ref={canvasRef}
+        style={{
+          display: "block",
+          width: "100%",
+          height: "100%",
+          touchAction: "none",
+          cursor: dragging ? "grabbing" : hover ? "pointer" : "grab",
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onPointerLeave={() => setHover(null)}
+      />
+    </div>
+  );
+}

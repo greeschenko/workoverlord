@@ -1,0 +1,313 @@
+// Canvas 2D renderer. The whole graph is drawn imperatively — React never
+// reconciles individual nodes. Positions are node centres in world space;
+// the caller owns pan/zoom and hit-testing (using the rectangles returned by
+// drawGraph).
+
+import type { Attachment, Note } from "../api/types";
+import { nodeKey, type CanvasEdge, type NodeRef } from "../model/graph";
+import { screenToWorld, type Vec, type Viewport } from "./viewport";
+
+export interface RenderNode {
+  key: string;
+  ref: NodeRef;
+  /** Node centre, world space. */
+  pos: Vec;
+  note?: Note;
+  attachment?: Attachment;
+  thumbnail?: HTMLCanvasElement | null;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  key: string;
+}
+
+export interface DrawParams {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  dpr: number;
+  viewport: Viewport;
+  nodes: RenderNode[];
+  edges: CanvasEdge[];
+  selected?: string | null;
+  hovered?: string | null;
+}
+
+export const NOTE_W = 210;
+export const NOTE_H = 70;
+export const FILE_W = 132;
+export const FILE_H = 132;
+
+const REL_COLORS: Record<string, string> = {
+  part_of: "#5f7190",
+  depends_on: "#e0af68",
+  derived_from: "#bb9af7",
+  related_to: "#2ac3de",
+  blocked_by: "#e0af68",
+  attached_to: "#3c4a5e",
+};
+
+const DIRECTED = new Set(["part_of", "depends_on", "derived_from", "blocked_by"]);
+
+const NOTE_TYPES: Record<string, { color: string; label: string }> = {
+  info: { color: "#7aa2f7", label: "info" },
+  task: { color: "#9ece6a", label: "task" },
+  goal: { color: "#e0af68", label: "goal" },
+  plan: { color: "#bb9af7", label: "plan" },
+  intent: { color: "#2ac3de", label: "intent" },
+};
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: "#8b98ab",
+  in_progress: "#7aa2f7",
+  done: "#9ece6a",
+  cancelled: "#f7768e",
+  blocked: "#e0af68",
+};
+
+function sizeOf(node: RenderNode): { w: number; h: number } {
+  return node.ref.kind === "note"
+    ? { w: NOTE_W, h: NOTE_H }
+    : { w: FILE_W, h: FILE_H };
+}
+
+export function drawGraph(p: DrawParams): Rect[] {
+  const { ctx, width, height, dpr, viewport, nodes, edges, selected, hovered } = p;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#0f131a";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.translate(viewport.x, viewport.y);
+  ctx.scale(viewport.zoom, viewport.zoom);
+
+  const byKey = new Map<string, RenderNode>();
+  const rects: Rect[] = [];
+  for (const n of nodes) {
+    byKey.set(n.key, n);
+    const { w, h } = sizeOf(n);
+    rects.push({ x: n.pos.x - w / 2, y: n.pos.y - h / 2, w, h, key: n.key });
+  }
+  const box = new Map(rects.map((r) => [r.key, r] as const));
+
+  drawGrid(ctx, viewport, width, height);
+
+  // Constant screen-space stroke widths regardless of zoom.
+  const scale = 1 / Math.max(viewport.zoom, 0.35);
+  for (const e of edges) {
+    const fromKey = nodeKey(e.from);
+    const toKey = nodeKey(e.to);
+    const a = box.get(fromKey);
+    const b = box.get(toKey);
+    if (!a || !b) continue;
+    drawEdge(ctx, a, b, e.kind, scale);
+  }
+
+  // Selected node last, so its ring is never covered.
+  const selectedNode = selected ? byKey.get(selected) : undefined;
+  for (const n of nodes) {
+    if (selectedNode && n.key === selected) continue;
+    const r = box.get(n.key);
+    if (r) drawNode(ctx, n, r, false, hovered === n.key);
+  }
+  if (selectedNode) {
+    const r = box.get(selectedNode.key);
+    if (r) drawNode(ctx, selectedNode, r, true, false);
+  }
+
+  ctx.restore();
+  return rects;
+}
+
+function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  viewport: Viewport,
+  width: number,
+  height: number,
+): void {
+  const tl = screenToWorld(viewport, { x: 0, y: 0 });
+  const br = screenToWorld(viewport, { x: width, y: height });
+  const step = viewport.zoom < 0.45 ? 160 : 64;
+  const dot = 1.3 / Math.max(viewport.zoom, 0.4);
+  ctx.fillStyle = "rgba(130, 150, 180, 0.10)";
+  for (let x = Math.ceil(tl.x / step) * step; x <= br.x; x += step) {
+    for (let y = Math.ceil(tl.y / step) * step; y <= br.y; y += step) {
+      ctx.fillRect(x, y, dot, dot);
+    }
+  }
+}
+
+function drawEdge(
+  ctx: CanvasRenderingContext2D,
+  a: Rect,
+  b: Rect,
+  kind: string,
+  scale: number,
+): void {
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const dx = bc.x - ac.x;
+  const dy = bc.y - ac.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const start = { x: ac.x + ux * (Math.min(a.w, a.h) / 2), y: ac.y + uy * (Math.min(a.w, a.h) / 2) };
+  const end = { x: bc.x - ux * (Math.min(b.w, b.h) / 2), y: bc.y - uy * (Math.min(b.w, b.h) / 2) };
+  const bow = Math.min(len * 0.08, 26);
+  const mx = (start.x + end.x) / 2 - uy * bow;
+  const my = (start.y + end.y) / 2 + ux * bow;
+
+  const color = REL_COLORS[kind] ?? "#4a5668";
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.4 * scale;
+  if (kind === "attached_to") ctx.setLineDash([5 * scale, 4 * scale]);
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  ctx.quadraticCurveTo(mx, my, end.x, end.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (DIRECTED.has(kind)) drawArrow(ctx, { x: mx, y: my }, end, color, scale);
+  ctx.restore();
+}
+
+function drawArrow(
+  ctx: CanvasRenderingContext2D,
+  from: Vec,
+  to: Vec,
+  color: string,
+  scale: number,
+): void {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const size = 7 * scale;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(to.x, to.y);
+  ctx.lineTo(to.x - Math.cos(angle - 0.42) * size, to.y - Math.sin(angle - 0.42) * size);
+  ctx.lineTo(to.x - Math.cos(angle + 0.42) * size, to.y - Math.sin(angle + 0.42) * size);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawNode(
+  ctx: CanvasRenderingContext2D,
+  n: RenderNode,
+  r: Rect,
+  selected: boolean,
+  hovered: boolean,
+): void {
+  ctx.save();
+
+  ctx.beginPath();
+  ctx.roundRect(r.x, r.y, r.w, r.h, 10);
+
+  if (n.ref.kind === "note") {
+    ctx.fillStyle = selected ? "#1e2a3d" : "#1a2130";
+    ctx.fill();
+    if (n.note) drawNoteContent(ctx, n.note, r);
+  } else {
+    if (n.thumbnail) {
+      ctx.save();
+      ctx.clip();
+      drawCover(ctx, n.thumbnail, r);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#182031";
+      ctx.fill();
+      drawFileGlyph(ctx, n, r);
+    }
+    // Filename strip.
+    ctx.fillStyle = "rgba(9, 12, 17, 0.82)";
+    ctx.fillRect(r.x, r.y + r.h - 24, r.w, 24);
+    ctx.font = "11px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#c9d4e5";
+    ctx.fillText(clip(ctx, n.attachment?.filename ?? "file", r.w - 14), r.x + 7, r.y + r.h - 12);
+  }
+
+  // Border (recreated: the path may have been consumed by clip()).
+  ctx.beginPath();
+  ctx.roundRect(r.x, r.y, r.w, r.h, 10);
+  ctx.lineWidth = selected ? 2 : 1;
+  ctx.strokeStyle = selected ? "#7aa2f7" : hovered ? "#46586f" : "#283243";
+  if (selected) {
+    ctx.shadowColor = "rgba(122, 162, 247, 0.45)";
+    ctx.shadowBlur = 14;
+  }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawNoteContent(ctx: CanvasRenderingContext2D, note: Note, r: Rect): void {
+  const style = NOTE_TYPES[note.type] ?? { color: "#8b98ab", label: note.type };
+
+  ctx.font = "10px Inter, system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = style.color;
+  ctx.fillText(style.label.toUpperCase(), r.x + 12, r.y + 15);
+
+  if (note.privacy !== "public") {
+    ctx.fillStyle = "#6f7d91";
+    ctx.textAlign = "right";
+    ctx.fillText(note.privacy, r.x + r.w - 12, r.y + 15);
+    ctx.textAlign = "left";
+  }
+
+  ctx.font = "600 13px Inter, system-ui, sans-serif";
+  ctx.fillStyle = "#e6edf7";
+  ctx.fillText(clip(ctx, note.title, r.w - 24), r.x + 12, r.y + 35);
+
+  ctx.font = "10px Inter, system-ui, sans-serif";
+  let x = r.x + 12;
+  const footerY = r.y + r.h - 13;
+  if (note.task) {
+    ctx.fillStyle = STATUS_COLORS[note.task.status] ?? "#8b98ab";
+    ctx.beginPath();
+    ctx.arc(r.x + 15, footerY, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#7f8da2";
+    ctx.fillText(`${note.task.status} · imp ${note.task.importance}`, x + 10, footerY);
+  } else if (note.tags && note.tags.length > 0) {
+    ctx.fillStyle = "#7f8da2";
+    ctx.fillText(clip(ctx, note.tags.slice(0, 3).map((t) => `#${t}`).join(" "), r.w - 24), x, footerY);
+  }
+}
+
+function drawFileGlyph(ctx: CanvasRenderingContext2D, n: RenderNode, r: Rect): void {
+  const name = n.attachment?.filename ?? "file";
+  const dot = name.lastIndexOf(".");
+  const ext = dot >= 0 ? name.slice(dot + 1, dot + 5).toUpperCase() : "FILE";
+  ctx.font = "600 20px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#46586f";
+  ctx.fillText(ext, r.x + r.w / 2, r.y + r.h / 2 - 10);
+  ctx.textAlign = "left";
+}
+
+function drawCover(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, r: Rect): void {
+  const scale = Math.max(r.w / img.width, r.h / img.height);
+  const w = img.width * scale;
+  const h = img.height * scale;
+  ctx.drawImage(img, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h);
+}
+
+function clip(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${text.slice(0, lo)}…`;
+}

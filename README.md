@@ -43,6 +43,38 @@ MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
 ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mode
 ```
 
+## Client — mind-map canvas
+
+The monorepo carries a React 19 + MUI client under `client/`. It is a pure
+API consumer: Canvas 2D renders the graph, positions are user state persisted
+through `/api/v1/canvas/nodes`, and the go client never reads the database.
+
+```sh
+make client-install   # once
+make run              # the Go API on :8080
+make client-dev       # Vite on :5173, proxying /api → :8080
+```
+
+Controls in this stage: drag a node to move it (persisted as one bulk write),
+drag the background to pan, wheel to zoom at the cursor, click to select —
+the MUI drawer shows notes, file nodes, attachments and task metadata.
+Keyboard: `a` arrange (radial tidy tree over `part_of`, file nodes parked next
+to their anchor note), `f` fit, `Esc` close. The Vim mode machine is the next
+client stage, not this one.
+
+```sh
+make client-test      # Vitest: pure layout, viewport and graph-index specs
+make client-build     # tsc + vite production bundle
+make test-all         # Go + client
+```
+
+Client architecture: `src/model` (in-memory snapshot index), `src/layout`
+(pure deterministic layout, no React), `src/canvas` (imperative renderer +
+pointer interaction; React never reconciles nodes), `src/ui` (MUI overlays),
+`src/keyboard` (central router with modal > editor > canvas priority),
+`src/thumbnails` (decode/downscale + IndexedDB cache keyed by content
+address).
+
 ## Quick tour
 
 ```sh
@@ -290,4 +322,6 @@ the `/now` ranking rule. Stage 8 (done): blob GC + upload-time EXIF/GPS media
 scrub — privacy at rest for images, reference-counted blob collection via an
 explicit admin endpoint. Stage 9 (done): mind-map backend — whole-graph
 snapshot, manually owned canvas positions, reusable file nodes and image
-dimensions. Next is the client (see `PLAN.md` / `TODO.md`).
+dimensions. Stage 10 (done): mind-map client — React 19 + MUI shell, Canvas 2D
+graph with pan/zoom/drag, deterministic radial layout, client-side thumbnail
+cache, read-only node drawer. Next is the Vim engine (see `PLAN.md`).

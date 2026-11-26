@@ -227,6 +227,34 @@ green with its own TDD red phase before the next begins.
   `DELETE /api/v1/attachments/{id}/links/{noteID}` +
   `invalid_canvas_node` (400) in the locked error map.
 
+## Stage 10 — Mind-map client: React + Canvas 2D ✅ (done)
+
+- **Monorepo**: `client/` (Vite + React 19 + TypeScript + MUI), a pure API
+  consumer — the Go binary, ports and domain are untouched. Dev proxy
+  `/api` → `:8080`, so the browser sees one origin; the same SPA runs inside
+  Tauri's webview later.
+- **Imperative canvas**: Canvas 2D draws the graph; React never reconciles
+  individual nodes (the shell only renders overlays). Node positions are
+  centres in world space; pan/zoom is a pure viewport transform.
+- **Pure, deterministic layout**: `fallbackLayout` places only nodes without a
+  stored position (golden-angle spiral from the centre; manual positions
+  always win, reading never writes) and parks file nodes around their anchor
+  note. `arrangeLayout` is an explicit radial tidy tree over `part_of` — a
+  single root is centred, children sit on outer rings with parent sectors,
+  cycles can only defer to the spiral fallback. Both are unit-tested.
+- **Interaction**: dragging a node moves it optimistically and persists one
+  bulk `PUT /api/v1/canvas/nodes` on drop; background drag pans; wheel zooms
+  at the cursor; clicking selects and opens a read-only MUI drawer (note
+  metadata, task attributes, body preview, owned + linked attachments; a file
+  node lists the notes that reuse it). `a` = arrange, `f` = fit, `Esc` =
+  close — the keyboard router fixes the priority **modal/drawer > editable
+  field > canvas** that the Vim engine will keep.
+- **Client thumbnails**: images are decoded once, downscaled to 192 px and
+  cached in IndexedDB by content address; other media render an extension
+  glyph. Server-side thumbnails stay deferred until they prove necessary.
+- Gates: `make client-build` (tsc + Vite), `make client-test` (Vitest) and
+  `make test-all`; Go gates unchanged.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

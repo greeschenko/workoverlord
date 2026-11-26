@@ -424,6 +424,54 @@ domain model of notes.
 - Dimensions come from a bounded 1 MiB probe through stdlib decoders; WebP
   intentionally stays 0×0 (client thumbnails compute aspect ratio).
 
+## Stage 10 — Mind-map client (React + Canvas 2D) ✅ done
+
+Purpose: make the graph visible and navigable — a free canvas where every
+note and file node has a place, manual placement wins, and an explicit
+arrange command re-lays the map out.
+
+### Red phase (specs) → Green
+
+- [x] Monorepo scaffold: `client/` with Vite + React 19 + TypeScript + MUI,
+      dev proxy to the Go API, `.gitignore` and Makefile targets
+      (`client-install/dev/build/test`, `test-all`)
+- [x] Pure-logic red (Vitest): `fallbackLayout` (deterministic, stored
+      positions respected, every node placed without collisions, file nodes
+      near their anchor), `arrangeLayout` (deterministic, single root centred,
+      children farther out, attachments parked, cycle-safe), viewport
+      (roundtrip, pan, zoom-at-cursor anchoring, clamps), graph index
+      (deterministic node order, edge set = relations + owner + links deduped,
+      owned+linked attachments deduped, dangling refs skipped, key roundtrip)
+- [x] Pure-logic green: `src/layout/layout.ts`, `src/canvas/viewport.ts`,
+      `src/model/graph.ts`
+- [x] Canvas green: imperative renderer (nodes, typed edges with arrows,
+      dashed attachment links, selection/hover, dot grid), pointer
+      interaction (drag node, pan, wheel zoom), DPR-aware sizing
+- [x] UI green: MUI toolbar (arrange/fit/reload + etag), read-only node drawer
+      (note metadata/task/body/attachments; file node "used by"), error alert
+- [x] Thumbnails green: decode + downscale + IndexedDB cache keyed by the
+      content address, no server work
+- [x] Keyboard router scaffold: modal > editable > canvas priority; `a`
+      arrange, `f` fit, `Esc` close
+- [x] Gates: `tsc --noEmit`, `vite build`, Vitest green, Go gates green;
+      smoke test against the real API (note → canvas PUT 204 → snapshot)
+- [x] Docs: README / PLAN / TODO updated
+
+### Decisions (locked)
+
+- React + MUI chosen for ready-made overlays; the graph itself is drawn
+  imperatively — no per-node React reconciliation.
+- Layout is computed on the client; the server stores positions only.
+  `fallbackLayout` never writes; `arrange` is an explicit command whose result
+  is one bulk upsert (undoable later as one operation).
+- Positions are node centres in world space; `arrange` is a radial tidy tree
+  over `part_of` (a DAG — first parent wins deterministically) with file nodes
+  parked next to their anchor.
+- Thumbnails are a client cache (IndexedDB by content address). Server-side
+  derivatives stay deferred.
+- Keyboard routing priority is fixed now (modal > editable > canvas) so the
+  Vim engine can be dropped in without fighting MUI focus traps.
+
 ## Backlog / decisions
 
 ### Resolved

@@ -9,6 +9,11 @@ workoverlord.db
 /api
 out/
 
+# Client (Vite)
+/client/node_modules/
+/client/dist/
+/client/*.tsbuildinfo
+
 # Editor cruft
 .idea/
 .vscode/
