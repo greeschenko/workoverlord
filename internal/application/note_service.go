@@ -165,6 +165,15 @@ func (s *NoteService) SoftDeleteNote(ctx context.Context, id string) error {
 	return s.store.SoftDelete(ctx, id, s.now())
 }
 
+// RestoreNote clears a soft delete (undo). The id never changed, so every
+// relation that survived deletion is live again with the note.
+func (s *NoteService) RestoreNote(ctx context.Context, id string) (*domain.Note, error) {
+	if err := s.store.Restore(ctx, id, s.now()); err != nil {
+		return nil, err
+	}
+	return s.store.Get(ctx, id)
+}
+
 // resyncInstances aligns a task template's instances with its current
 // recurrence rule. The logic lives on InstanceService.Resync (shared with the
 // proposal apply path so AI-applied changes behave exactly like human PATCH).

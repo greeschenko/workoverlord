@@ -70,6 +70,12 @@ cycling, `a` arranges, `f` fits, `Esc` deselects. Counts work (`3j`). The
 status line shows the mode, pending keys and search match count; the detail
 panel is persistent, so navigation keeps working while it is open.
 
+Editing: `i` renames (Vim-style line above the status bar), `o` creates a
+sibling, `O` a root, `Tab` a child, `dd` soft-deletes, `m` moves the note under
+another parent, `e` opens the markdown body in a CodeMirror editor with vim
+keys. `u` undoes the last create/rename/body/delete/move (delete restores the
+note with its relations). Attachments remain untouched by undo.
+
 ```sh
 make client-test      # Vitest: pure layout, viewport and graph-index specs
 make client-build     # tsc + vite production bundle
@@ -121,6 +127,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}` | get one |
 | `PATCH` | `/api/v1/notes/{id}` | update title/body/tags/privacy/task (task = partial merge) |
 | `DELETE` | `/api/v1/notes/{id}` | soft delete (relations survive) |
+| `POST` | `/api/v1/notes/{id}/restore` | undo a soft delete (id + relations live again) |
 | `POST` | `/api/v1/notes/{id}/promote` | info → task |
 | `POST` | `/api/v1/notes/{id}/demote` | task → info (guarded) |
 | `PUT` | `/api/v1/relations` | add edge (validated) |
@@ -335,4 +342,6 @@ graph with pan/zoom/drag, deterministic radial layout, client-side thumbnail
 cache, read-only node drawer. Stage 11 (done): files on the map — drop onto a
 note, paste from the clipboard, reuse and unlink file nodes. Stage 12 (done):
 Vim engine — modal key machine, spatial hjkl navigation, gg/G roots, `/`
-search, counts and a Vim-style status line. Next is editing (see `PLAN.md`).
+search, counts and a Vim-style status line. Stage 13 (done): editing —
+create/rename/delete/move with undo, and a markdown body editor with vim keys.
+Next is the command palette / visual mode (see `PLAN.md`).

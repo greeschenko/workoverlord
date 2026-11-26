@@ -69,6 +69,36 @@ describe("vim engine — normal mode", () => {
   });
 });
 
+describe("vim engine — editing commands", () => {
+  test("i and e open title/body editing", () => {
+    expect(run(["i"]).commands).toEqual([{ type: "edit-title" }]);
+    expect(run(["e"]).commands).toEqual([{ type: "edit-body" }]);
+  });
+
+  test("o, O and Tab create notes", () => {
+    expect(run(["o"]).commands).toEqual([{ type: "create-sibling" }]);
+    expect(run(["O"]).commands).toEqual([{ type: "create-root" }]);
+    expect(run(["Tab"]).commands).toEqual([{ type: "create-child" }]);
+  });
+
+  test("m moves and u undoes", () => {
+    expect(run(["m"]).commands).toEqual([{ type: "move-note" }]);
+    expect(run(["u"]).commands).toEqual([{ type: "undo" }]);
+  });
+
+  test("dd deletes and clears the pending prefix", () => {
+    const { commands, state } = run(["d", "d"]);
+    expect(commands).toEqual([{ type: "delete" }]);
+    expect(state.pending).toBe("");
+  });
+
+  test("d followed by another key resets without a command", () => {
+    const { commands, state } = run(["d", "x"]);
+    expect(commands).toEqual([]);
+    expect(state.pending).toBe("");
+  });
+});
+
 describe("vim engine — search mode", () => {
   test("slash opens search and typing edits the query without navigating", () => {
     const { commands, state } = run(["/", "v", "i", "m"]);

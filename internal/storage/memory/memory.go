@@ -120,6 +120,23 @@ func (s *Store) SoftDelete(_ context.Context, id string, at time.Time) error {
 	return nil
 }
 
+// Restore clears a soft delete — the inverse of SoftDelete. Restoring a live
+// note is a no-op; relations were never removed, so they become live again.
+func (s *Store) Restore(_ context.Context, id string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.notes[id]
+	if !ok {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+	}
+	if !n.IsDeleted() {
+		return nil
+	}
+	n.Restore(at)
+	s.notes[id] = n
+	return nil
+}
+
 func (s *Store) List(_ context.Context, f repository.NoteFilter) ([]*domain.Note, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

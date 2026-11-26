@@ -25,6 +25,12 @@ export interface VimHandlers {
   onArrange: () => void;
   onFit: () => void;
   onClose: () => void;
+  onRename: (selected: string | null) => void;
+  onEditBody: (selected: string | null) => void;
+  onCreate: (mode: "sibling" | "child" | "root", selected: string | null) => void;
+  onDelete: (selected: string | null) => void;
+  onMove: (selected: string | null) => void;
+  onUndo: () => void;
 }
 
 export interface VimKeyboard {
@@ -148,6 +154,30 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
           setSearch({ open: false, query: "", matches, active: target });
           break;
         }
+        case "edit-title":
+          h.onRename(ctx.selected);
+          break;
+        case "edit-body":
+          h.onEditBody(ctx.selected);
+          break;
+        case "create-sibling":
+          h.onCreate("sibling", ctx.selected);
+          break;
+        case "create-child":
+          h.onCreate("child", ctx.selected);
+          break;
+        case "create-root":
+          h.onCreate("root", ctx.selected);
+          break;
+        case "delete":
+          h.onDelete(ctx.selected);
+          break;
+        case "move-note":
+          h.onMove(ctx.selected);
+          break;
+        case "undo":
+          h.onUndo();
+          break;
       }
     };
 

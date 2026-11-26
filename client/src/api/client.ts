@@ -1,4 +1,4 @@
-import type { Attachment, CanvasNodeInput, GraphSnapshot } from "./types";
+import type { Attachment, CanvasNodeInput, GraphSnapshot, Note } from "./types";
 
 const BASE = "/api/v1";
 
@@ -72,5 +72,42 @@ export const api = {
       `/attachments/${encodeURIComponent(attachmentID)}/links/${encodeURIComponent(noteID)}`,
       { method: "DELETE" },
     );
+  },
+
+  createNote(input: { type: string; title: string }): Promise<Note> {
+    return request("/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateNote(id: string, patch: { title?: string; body?: string }): Promise<Note> {
+    return request(`/notes/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteNote(id: string): Promise<void> {
+    return request(`/notes/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  restoreNote(id: string): Promise<Note> {
+    return request(`/notes/${encodeURIComponent(id)}/restore`, { method: "POST" });
+  },
+
+  addRelation(from: string, to: string, kind: string): Promise<void> {
+    return request("/relations", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to, kind }),
+    });
+  },
+
+  removeRelation(from: string, to: string, kind: string): Promise<void> {
+    const query = new URLSearchParams({ from, to, kind }).toString();
+    return request(`/relations?${query}`, { method: "DELETE" });
   },
 };

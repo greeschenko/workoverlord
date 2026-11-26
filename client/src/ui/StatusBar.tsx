@@ -6,11 +6,12 @@ interface Props {
   engine: EngineState;
   search: SearchState;
   selectedTitle: string | null;
+  undoDepth: number;
 }
 
 // Vim-style status line: mode, pending keys/count, live search, selection and
 // the discoverable subset of shortcuts. Purely presentational.
-export function StatusBar({ engine, search, selectedTitle }: Props) {
+export function StatusBar({ engine, search, selectedTitle, undoDepth }: Props) {
   const searching = engine.mode === "search";
   const pending = searching ? `/${engine.query}` : `${engine.count}${engine.pending}`;
   const matchIndex = search.active ? search.matches.indexOf(search.active) + 1 : 0;
@@ -51,6 +52,13 @@ export function StatusBar({ engine, search, selectedTitle }: Props) {
       )}
       <Box
         component="span"
+        sx={{ color: "text.secondary", whiteSpace: "nowrap" }}
+        title="undoable operations"
+      >
+        {undoDepth > 0 ? `u:${undoDepth}` : ""}
+      </Box>
+      <Box
+        component="span"
         sx={{
           flex: 1,
           minWidth: 0,
@@ -66,7 +74,7 @@ export function StatusBar({ engine, search, selectedTitle }: Props) {
         component="span"
         sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", md: "block" } }}
       >
-        hjkl move · / search · n/N next · gg/G root · a arrange · f fit · zz center · Esc close
+        hjkl move · i rename · o/O/Tab new · dd delete · m move · e body · u undo · / search · a arrange
       </Box>
     </Box>
   );

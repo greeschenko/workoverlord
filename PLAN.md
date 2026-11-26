@@ -313,6 +313,37 @@ green with its own TDD red phase before the next begins.
 - Tests: 60 client specs (engine grammar, navigation geometry, roots,
   viewport helpers, search) plus the existing layout/index suites.
 
+## Stage 13 — Editing: create, rename, delete, move, undo + body editor ✅ (done)
+
+- **Reversible soft delete (backend)**: `POST /api/v1/notes/{id}/restore`
+  clears the tombstone and re-adds the note to the FTS index in one
+  transaction. The stable id never changes, so every relation that survived
+  deletion is live again with it. Port + conformance suite extended
+  (`NoteRepository.Restore`, idempotent on live notes, `ErrNotFound` when
+  absent); search tests prove a restored note becomes searchable again.
+- **Vim editing commands** (pure engine additions, unit-tested): `i` rename,
+  `o` sibling, `O` root, `Tab` child, `dd` delete, `m` move, `e` body,
+  `u` undo. `d` is a real pending prefix (`dd`), and a stray key resets it.
+- **Rename** opens a Vim-style line above the status bar (input owns the
+  keyboard while focused); Enter saves, Esc cancels.
+- **Create** makes an `info` note titled *Untitled*, copies the selected
+  note's `part_of` parents for a sibling, links a child under the selection,
+  then selects the new node and opens rename immediately.
+- **Move** replaces all `part_of` parents with one chosen parent through a
+  picker that excludes the note itself and its whole subtree (cycle-safe
+  `descendantNoteIDs`); self/cycle checks remain server-side.
+- **Undo** is a client stack of inverse operations (`u`, depth shown in the
+  status line): create → delete, rename/body → patch back, delete → restore,
+  move → remove the new edge and re-add the old ones. A failed undo is kept on
+  the stack.
+- **Body editor**: CodeMirror 6 + `@replit/codemirror-vim` + markdown in a
+  dialog; Escape stays with vim (the dialog ignores the escape-close reason),
+  Save patches `body`. Body edits are undoable like everything else.
+- **Drawer actions** mirror the keys (Rename / Body / Move / Delete) so the
+  features are discoverable without a cheat sheet.
+- Tests: 72 client specs; live smoke: rename → relation → body → delete →
+  search excludes → restore → search matches → move.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

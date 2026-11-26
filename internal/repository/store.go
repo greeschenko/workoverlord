@@ -37,6 +37,10 @@ type NoteRepository interface {
 	// SoftDelete marks a note deleted at `at`. Returns domain.ErrNotFound
 	// when absent. Relations to the note are intentionally kept.
 	SoftDelete(ctx context.Context, id string, at time.Time) error
+	// Restore clears a soft delete at `at` — the inverse of SoftDelete, used
+	// by undo. Returns domain.ErrNotFound when absent; restoring a live note
+	// is a no-op. Relations were never removed, so they become live again.
+	Restore(ctx context.Context, id string, at time.Time) error
 }
 
 // RelationRepository persists edges between notes.

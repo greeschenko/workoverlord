@@ -223,6 +223,14 @@ func (n *Note) SoftDelete(t time.Time) {
 	n.Touch(t)
 }
 
+// Restore clears the tombstone — the inverse of SoftDelete, used by undo.
+// The stable id is untouched, so every relation that survived deletion becomes
+// live again with it.
+func (n *Note) Restore(t time.Time) {
+	n.DeletedAt = nil
+	n.Touch(t)
+}
+
 // Promote turns an info note into an actionable task note. Promoting sets the
 // default TaskAttributes; customize afterwards with UpdateTask.
 func (n *Note) Promote() error {

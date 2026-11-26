@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -7,14 +7,29 @@ import { api } from "./api/client";
 import type { GraphSnapshot } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { CanvasView } from "./canvas/CanvasView";
+import { descendantNoteIDs, movePlan, noteNodeKey, siblingParents } from "./editing/plans";
 import { isEditableTarget } from "./keyboard/editable";
 import { useVimKeyboard } from "./keyboard/useVimKeyboard";
 import { arrangeLayout, fallbackLayout } from "./layout/layout";
 import type { Vec } from "./canvas/viewport";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
 import { AppToolbar } from "./ui/AppToolbar";
+import { BodyEditorDialog } from "./ui/BodyEditorDialog";
+import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
+import { RenameBar } from "./ui/RenameBar";
 import { StatusBar } from "./ui/StatusBar";
+
+interface UndoEntry {
+  label: string;
+  undo: () => Promise<void>;
+}
+
+function noteIDFromKey(key: string | null): string | null {
+  if (!key) return null;
+  const ref = parseNodeKey(key);
+  return ref.kind === "note" ? ref.id : null;
+}
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
@@ -25,6 +40,11 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
   const [centerSignal, setCenterSignal] = useState(0);
+  const [rename, setRename] = useState<{ id: string; value: string } | null>(null);
+  const [move, setMove] = useState<{ id: string; parents: string[] } | null>(null);
+  const [bodyEdit, setBodyEdit] = useState<{ id: string } | null>(null);
+  const undoRef = useRef<UndoEntry[]>([]);
+  const [undoDepth, setUndoDepth] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -131,6 +151,196 @@ export default function App() {
     [uploadFiles],
   );
 
+  const pushUndo = useCallback((entry: UndoEntry) => {
+    undoRef.current.push(entry);
+    setUndoDepth(undoRef.current.length);
+  }, []);
+
+  const runUndo = useCallback(async () => {
+    const entry = undoRef.current.pop();
+    if (!entry) return;
+    setUndoDepth(undoRef.current.length);
+    setBusy(true);
+    try {
+      await entry.undo();
+      await load();
+      setError(null);
+    } catch (err) {
+      // Keep the failed operation on the stack so it can be retried/inspected.
+      undoRef.current.push(entry);
+      setUndoDepth(undoRef.current.length);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [load]);
+
+  const createNote = useCallback(
+    async (mode: "sibling" | "child" | "root", selectedKey: string | null) => {
+      if (!index) return;
+      const selectedID = noteIDFromKey(selectedKey);
+      setBusy(true);
+      try {
+        const created = await api.createNote({ type: "info", title: "Untitled" });
+        if (selectedID) {
+          if (mode === "child") {
+            await api.addRelation(created.id, selectedID, "part_of");
+          } else if (mode === "sibling") {
+            for (const parent of siblingParents(index, selectedID)) {
+              await api.addRelation(created.id, parent, "part_of");
+            }
+          }
+        }
+        pushUndo({
+          label: "create",
+          undo: async () => {
+            await api.deleteNote(created.id);
+          },
+        });
+        await load();
+        setSelected(noteNodeKey(created.id));
+        setRename({ id: created.id, value: created.title });
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [index, load, pushUndo],
+  );
+
+  const startRename = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (!id || !index) return;
+      const note = index.notes.get(id);
+      if (note) setRename({ id, value: note.title });
+    },
+    [index],
+  );
+
+  const submitRename = useCallback(async () => {
+    if (!rename || !index) return;
+    const previous = index.notes.get(rename.id)?.title ?? "";
+    const value = rename.value.trim();
+    setRename(null);
+    if (!value || value === previous) return;
+    setBusy(true);
+    try {
+      await api.updateNote(rename.id, { title: value });
+      pushUndo({
+        label: "rename",
+        undo: async () => {
+          await api.updateNote(rename.id, { title: previous });
+        },
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [rename, index, load, pushUndo]);
+
+  const startEditBody = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (id && index?.notes.has(id)) setBodyEdit({ id });
+    },
+    [index],
+  );
+
+  const saveBody = useCallback(
+    async (body: string) => {
+      if (!bodyEdit || !index) return;
+      const id = bodyEdit.id;
+      const previous = index.notes.get(id)?.body ?? "";
+      setBodyEdit(null);
+      if (body === previous) return;
+      setBusy(true);
+      try {
+        await api.updateNote(id, { body });
+        pushUndo({
+          label: "body",
+          undo: async () => {
+            await api.updateNote(id, { body: previous });
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [bodyEdit, index, load, pushUndo],
+  );
+
+  const deleteNode = useCallback(
+    async (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (!id) {
+        setError("Only notes can be deleted here — files are attachments.");
+        return;
+      }
+      if (!index?.notes.has(id)) return;
+      setBusy(true);
+      try {
+        await api.deleteNote(id);
+        pushUndo({
+          label: "delete",
+          undo: async () => {
+            await api.restoreNote(id);
+          },
+        });
+        setSelected(null);
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [index, load, pushUndo],
+  );
+
+  const startMove = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (!id || !index?.notes.has(id)) return;
+      setMove({ id, parents: siblingParents(index, id) });
+    },
+    [index],
+  );
+
+  const submitMove = useCallback(
+    async (targetID: string) => {
+      if (!move) return;
+      const plan = movePlan(move.id, move.parents, targetID);
+      setMove(null);
+      if (plan.remove.length === 0 && !plan.add) return;
+      setBusy(true);
+      try {
+        for (const r of plan.remove) await api.removeRelation(r.from, r.to, r.kind);
+        if (plan.add) await api.addRelation(plan.add.from, plan.add.to, plan.add.kind);
+        pushUndo({
+          label: "move",
+          undo: async () => {
+            if (plan.add) await api.removeRelation(plan.add.from, plan.add.to, plan.add.kind);
+            for (const r of plan.remove) await api.addRelation(r.from, r.to, r.kind);
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [move, load, pushUndo],
+  );
+
   const arrange = useCallback(async () => {
     if (!index) return;
     setBusy(true);
@@ -163,6 +373,18 @@ export default function App() {
       },
       onFit: fit,
       onClose: () => setSelected(null),
+      onRename: startRename,
+      onEditBody: startEditBody,
+      onCreate: (mode, selectedKey) => {
+        void createNote(mode, selectedKey);
+      },
+      onDelete: (selectedKey) => {
+        void deleteNode(selectedKey);
+      },
+      onMove: startMove,
+      onUndo: () => {
+        void runUndo();
+      },
     },
   );
 
@@ -173,6 +395,16 @@ export default function App() {
       ? index.notes.get(ref.id)?.title ?? null
       : index.attachments.get(ref.id)?.filename ?? null;
   }, [index, selected]);
+
+  const moveCandidates = useMemo(() => {
+    if (!index || !move) return [];
+    const blocked = descendantNoteIDs(index, move.id);
+    blocked.add(move.id);
+    return [...index.notes.values()]
+      .filter((n) => !blocked.has(n.id))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((n) => ({ id: n.id, title: n.title }));
+  }, [index, move]);
 
   // Paste uploads to the selected note. Clipboard files are the fastest
   // capture path on a mind map: select a node, paste, done.
@@ -244,6 +476,12 @@ export default function App() {
               onUnlink: (attachmentID, noteID) => {
                 void unlinkAttachment(attachmentID, noteID);
               },
+              onRename: (noteID) => setRename({ id: noteID, value: index.notes.get(noteID)?.title ?? "" }),
+              onEditBody: (noteID) => setBodyEdit({ id: noteID }),
+              onMove: (noteID) => setMove({ id: noteID, parents: siblingParents(index, noteID) }),
+              onDelete: (noteID) => {
+                void deleteNode(noteNodeKey(noteID));
+              },
             }}
           />
         )}
@@ -257,7 +495,40 @@ export default function App() {
           </Alert>
         )}
       </Box>
-      <StatusBar engine={engine} search={search} selectedTitle={selectedTitle} />
+      {rename && (
+        <RenameBar
+          value={rename.value}
+          onChange={(value) => setRename({ ...rename, value })}
+          onSubmit={() => {
+            void submitRename();
+          }}
+          onCancel={() => setRename(null)}
+        />
+      )}
+      <StatusBar
+        engine={engine}
+        search={search}
+        selectedTitle={selectedTitle}
+        undoDepth={undoDepth}
+      />
+      <MoveDialog
+        open={!!move}
+        candidates={moveCandidates}
+        onPick={(id) => {
+          void submitMove(id);
+        }}
+        onClose={() => setMove(null)}
+      />
+      <BodyEditorDialog
+        open={!!bodyEdit}
+        title={bodyEdit ? index?.notes.get(bodyEdit.id)?.title ?? "Note" : "Note"}
+        body={bodyEdit ? index?.notes.get(bodyEdit.id)?.body ?? "" : ""}
+        busy={busy}
+        onSave={(body) => {
+          void saveBody(body);
+        }}
+        onClose={() => setBodyEdit(null)}
+      />
     </Box>
   );
 }

@@ -156,4 +156,17 @@ func CheckSearch(t *testing.T, s repository.Store) {
 			t.Fatalf("updated title must be searchable")
 		}
 	})
+
+	// Runs last: it brings srch-d back, changing later recall sets.
+	t.Run("RestoreReindexesNote", func(t *testing.T) {
+		if contains(search([]string{"still"}, nil, ""), "srch-d") {
+			t.Fatalf("soft-deleted note must not be searchable")
+		}
+		if err := s.Restore(ctx, "srch-d", time.Date(2026, 9, 26, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatalf("restore: %v", err)
+		}
+		if !contains(search([]string{"still"}, nil, ""), "srch-d") {
+			t.Fatalf("restored note must be searchable again")
+		}
+	})
 }

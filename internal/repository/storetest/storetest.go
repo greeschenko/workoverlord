@@ -146,6 +146,40 @@ func Check(t *testing.T, s repository.Store) {
 		}
 	})
 
+	t.Run("RestoreBringsNoteBack", func(t *testing.T) {
+		n := mkNote("note-restore", domain.NoteTypeInfo, "Restorable")
+		if err := s.Create(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+		deletedAt := time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC)
+		if err := s.SoftDelete(ctx, "note-restore", deletedAt); err != nil {
+			t.Fatalf("soft delete: %v", err)
+		}
+		restoredAt := deletedAt.Add(time.Hour)
+		if err := s.Restore(ctx, "note-restore", restoredAt); err != nil {
+			t.Fatalf("restore: %v", err)
+		}
+		got, err := s.Get(ctx, "note-restore")
+		if err != nil || got.IsDeleted() {
+			t.Fatalf("restored note must be live: %v", err)
+		}
+		if !got.UpdatedAt.Equal(restoredAt) {
+			t.Fatalf("restore must stamp updated_at: got %v want %v", got.UpdatedAt, restoredAt)
+		}
+
+		// Restoring a live note is a no-op.
+		if err := s.Restore(ctx, "note-restore", restoredAt.Add(time.Hour)); err != nil {
+			t.Fatalf("restore of a live note must be idempotent: %v", err)
+		}
+		if got, err := s.Get(ctx, "note-restore"); err != nil || got.IsDeleted() {
+			t.Fatalf("idempotent restore damaged the note: %v", err)
+		}
+
+		if err := s.Restore(ctx, "note-missing-restore", restoredAt); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("missing restore: expected ErrNotFound, got %v", err)
+		}
+	})
+
 	t.Run("ListFilters", func(t *testing.T) {
 		// Fresh store per adapter test invocation is not guaranteed; use a
 		// dedicated namespace of ids so ordering assertions stay stable.

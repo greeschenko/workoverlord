@@ -411,6 +411,37 @@ func (s *Store) SoftDelete(ctx context.Context, id string, at time.Time) error {
 	})
 }
 
+// Restore clears a soft delete inside one transaction and re-adds the note to
+// the FTS index (its content is unchanged, but deletion had removed it).
+// Restoring a live note is a no-op apart from reindexing.
+func (s *Store) Restore(ctx context.Context, id string, at time.Time) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		var title, body, tags string
+		err := tx.QueryRowContext(ctx,
+			"SELECT title, body, tags FROM notes WHERE id = ?", id).Scan(&title, &body, &tags)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %s", domain.ErrNotFound, id)
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE notes SET deleted_at=NULL, updated_at=? WHERE id=? AND deleted_at IS NOT NULL",
+			timeRFC3339(at), id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notes_fts WHERE note_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO notes_fts (note_id, searchable) VALUES (?, ?)`,
+			id, searchableText(title, body, unmarshalTags(tags))); err != nil {
+			return err
+		}
+		return nil
+	})
+}
+
 // Search implements the full-text recall contract backed by the FTS5 index.
 // Query terms (already tokenized by the domain) become quoted prefix
 // matchers — `"ship"*` — combined with AND so every term must match. Live

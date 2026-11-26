@@ -560,6 +560,52 @@ a generic canvas.
 - Counts are parsed from day one even where they are trivial (`3g` is
   ignored); this keeps the grammar ready for editing commands.
 
+## Stage 13 — Editing: create, rename, delete, move, undo + body editor ✅ done
+
+Purpose: the map becomes writable from the keyboard — Vim's editing verbs
+applied to nodes — and every operation is reversible.
+
+### Red phase (specs) → Green
+
+- [x] Backend red: domain `Note.Restore`; storetest restore (live again,
+      `updated_at` stamped, idempotent on live, `ErrNotFound`); search test
+      proving restore re-indexes; application use case; HTTP
+      `POST /notes/{id}/restore`
+- [x] Backend green: `Note.Restore`, `NoteRepository.Restore` (memory +
+      SQLite with FTS re-add in the same transaction), `NoteService.RestoreNote`,
+      route + handler
+- [x] Client red: engine editing commands (`i`, `e`, `o`, `O`, `Tab`, `dd`,
+      `m`, `u`; `d` pending prefix resets on a stray key) + pure edit plans
+      (`siblingParents`, `movePlan` same/different/multi-parent,
+      `descendantNoteIDs` subtree + cycle safety)
+- [x] Client green: engine command union (`move-note` kept distinct from
+      navigation `move`), `editing/plans.ts`
+- [x] API client: create/update/delete/restore note, add/remove relation
+- [x] UI: rename line, create flows, delete, move picker, undo stack with
+      depth indicator, drawer action buttons
+- [x] Body editor: CodeMirror 6 + vim + markdown; Escape owned by vim
+- [x] Gates: `tsc`, `vite build`, Vitest (72), Go tests/vet/gofmt; live smoke
+      of the whole edit loop
+- [x] Docs: README / PLAN / TODO updated
+
+### Decisions (locked)
+
+- Deletion stays soft; `restore` is its explicit inverse (and the undo path).
+  The stable id means surviving relations come back automatically.
+- Created notes default to `info` / `Untitled`. `o` copies the selected note's
+  `part_of` parents (sibling), `Tab` links under the selection (child), `O`
+  creates a root. Creation immediately selects the node and opens rename.
+- `m` is a **move**, not a link: all `part_of` parents are replaced by one.
+  The picker hides the note and its subtree; the server still enforces DAG
+  validity (409 on cycles).
+- Undo is a client-side stack of inverse API operations (`u`), not event
+  sourcing on the server. No redo yet; a failed undo stays on the stack.
+  Attachment operations are outside undo in this stage.
+- The body editor is CodeMirror 6 with the vim keymap; Escape belongs to vim,
+  so the dialog closes via Cancel/backdrop, and Save patches `body`.
+- Navigation and editing share one engine; `move` (navigation) and `move-note`
+  (editing) are deliberately distinct command names.
+
 ## Backlog / decisions
 
 ### Resolved

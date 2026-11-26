@@ -33,7 +33,15 @@ export type Command =
   | { type: "search-commit" }
   | { type: "search-cancel" }
   | { type: "search-next"; count: number }
-  | { type: "search-prev"; count: number };
+  | { type: "search-prev"; count: number }
+  | { type: "edit-title" }
+  | { type: "edit-body" }
+  | { type: "create-sibling" }
+  | { type: "create-root" }
+  | { type: "create-child" }
+  | { type: "delete" }
+  | { type: "move-note" }
+  | { type: "undo" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -78,6 +86,10 @@ function reduceNormal(state: EngineState, key: string): ReduceResult {
     if (key === "z") return { state: reset(state), commands: [{ type: "center" }] };
     return { state: reset(state), commands: [] };
   }
+  if (state.pending === "d") {
+    if (key === "d") return { state: reset(state), commands: [{ type: "delete" }] };
+    return { state: reset(state), commands: [] };
+  }
 
   switch (key) {
     case "h":
@@ -90,7 +102,22 @@ function reduceNormal(state: EngineState, key: string): ReduceResult {
       };
     case "g":
     case "z":
+    case "d":
       return { state: { ...state, pending: key, count: "" }, commands: [] };
+    case "i":
+      return { state: reset(state), commands: [{ type: "edit-title" }] };
+    case "e":
+      return { state: reset(state), commands: [{ type: "edit-body" }] };
+    case "o":
+      return { state: reset(state), commands: [{ type: "create-sibling" }] };
+    case "O":
+      return { state: reset(state), commands: [{ type: "create-root" }] };
+    case "Tab":
+      return { state: reset(state), commands: [{ type: "create-child" }] };
+    case "m":
+      return { state: reset(state), commands: [{ type: "move-note" }] };
+    case "u":
+      return { state: reset(state), commands: [{ type: "undo" }] };
     case "G":
       return { state: reset(state), commands: [{ type: "last-root" }] };
     case "a":

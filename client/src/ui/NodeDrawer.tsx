@@ -16,8 +16,12 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import CloseIcon from "@mui/icons-material/Close";
+import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import EditIcon from "@mui/icons-material/Edit";
 import LinkIcon from "@mui/icons-material/Link";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
+import OpenWithIcon from "@mui/icons-material/OpenWith";
+import SubjectIcon from "@mui/icons-material/Subject";
 import { api } from "../api/client";
 import type { Attachment, Note } from "../api/types";
 import type { GraphIndex } from "../model/graph";
@@ -33,6 +37,10 @@ export interface NodeActions {
   onAttach: (noteID: string, files: File[]) => void;
   onLink: (attachmentID: string, noteID: string) => void;
   onUnlink: (attachmentID: string, noteID: string) => void;
+  onRename: (noteID: string) => void;
+  onEditBody: (noteID: string) => void;
+  onMove: (noteID: string) => void;
+  onDelete: (noteID: string) => void;
 }
 
 interface Props {
@@ -131,6 +139,42 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
           {note.body}
         </Box>
       )}
+
+      <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+        <Button
+          size="small"
+          startIcon={<EditIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onRename(note.id)}
+        >
+          Rename
+        </Button>
+        <Button
+          size="small"
+          startIcon={<SubjectIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onEditBody(note.id)}
+        >
+          Body
+        </Button>
+        <Button
+          size="small"
+          startIcon={<OpenWithIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onMove(note.id)}
+        >
+          Move
+        </Button>
+        <Button
+          size="small"
+          color="error"
+          startIcon={<DeleteOutlinedIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onDelete(note.id)}
+        >
+          Delete
+        </Button>
+      </Box>
 
       <Divider />
 
