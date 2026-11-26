@@ -16,6 +16,7 @@ type Services struct {
 	Notes       *NoteService
 	Graph       *GraphService
 	Attachments *AttachmentService
+	Canvas      *CanvasService
 	Instances   *InstanceService
 	Executions  *ExecutionService
 	Scheduler   *SchedulerService
@@ -52,6 +53,7 @@ func WithClock(now func() time.Time) Option {
 	return func(s *Services) {
 		s.Notes.now = now
 		s.Attachments.now = now
+		s.Canvas.now = now
 		s.Instances.now = now
 		s.Executions.now = now
 		s.Scheduler.now = now
@@ -78,6 +80,7 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Notes:       &NoteService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Graph:       &GraphService{store: store},
 		Attachments: newAttachmentService(store, blobs, 0),
+		Canvas:      &CanvasService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Instances:   &InstanceService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Executions:  &ExecutionService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Scheduler:   &SchedulerService{store: store, now: func() time.Time { return time.Now().UTC() }},

@@ -23,6 +23,8 @@ type Attachment struct {
 	StorageKey string       `json:"storage_key"` // content-addressed blob key (== Checksum)
 	Privacy    PrivacyScope `json:"privacy"`     // inherited from the note at upload time
 	Scrubbed   bool         `json:"scrubbed"`    // bytes passed through the media scrubber before storage (Stage 8); false = pass-through format or pre-Stage-8 upload
+	Width      int          `json:"width"`       // pixel width for images; 0 = unknown or not an image
+	Height     int          `json:"height"`      // pixel height for images; 0 = unknown or not an image
 	CreatedAt  time.Time    `json:"created_at"`
 	UpdatedAt  time.Time    `json:"updated_at"`
 	DeletedAt  *time.Time   `json:"deleted_at,omitempty"` // soft delete; blob survives for GC later
@@ -74,6 +76,9 @@ func (a *Attachment) Validate() error {
 	}
 	if a.Size < 0 {
 		return fmt.Errorf("%w: size cannot be negative, got %d", ErrInvalidAttachment, a.Size)
+	}
+	if a.Width < 0 || a.Height < 0 {
+		return fmt.Errorf("%w: dimensions cannot be negative, got %d×%d", ErrInvalidAttachment, a.Width, a.Height)
 	}
 	if !isSHA256Hex(a.Checksum) {
 		return fmt.Errorf("%w: checksum must be a SHA-256 hex digest", ErrInvalidAttachment)

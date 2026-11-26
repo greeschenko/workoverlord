@@ -2,8 +2,11 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
+	"time"
 
 	"workoverlord/internal/domain"
 	"workoverlord/internal/repository"
@@ -208,6 +211,95 @@ func (s *GraphService) Graph(ctx context.Context, rootID string, opts GraphOptio
 	})
 
 	return &Graph{Nodes: nodes, Edges: edges}, nil
+}
+
+// GraphSnapshot is the whole-world projection the mind-map client loads in
+// one read: every note, edge, attachment, reuse link and stored position.
+// Derived, never persisted — the store is only queried. Soft-deleted rows are
+// excluded unless includeDeleted is set (stable IDs keep graph clients intact
+// across deletion). ETag is a cheap content fingerprint so a client can skip
+// an unchanged reload; it is not a monotonic revision.
+type GraphSnapshot struct {
+	Notes           []*domain.Note          `json:"notes"`
+	Relations       []domain.Relation       `json:"relations"`
+	Attachments     []*domain.Attachment    `json:"attachments"`
+	AttachmentLinks []domain.AttachmentLink `json:"attachment_links"`
+	CanvasNodes     []domain.CanvasNode     `json:"canvas_nodes"`
+	ETag            string                  `json:"etag"`
+}
+
+// Snapshot projects the whole store for the canvas client. Arrays are always
+// non-nil (an empty graph serializes as [], never null).
+func (s *GraphService) Snapshot(ctx context.Context, includeDeleted bool) (*GraphSnapshot, error) {
+	notes, err := s.store.List(ctx, repository.NoteFilter{IncludeDeleted: includeDeleted})
+	if err != nil {
+		return nil, err
+	}
+	rels, err := s.store.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	atts, err := s.store.ListAllAttachments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	liveAtts := make([]*domain.Attachment, 0, len(atts))
+	for _, a := range atts {
+		if a.IsDeleted() && !includeDeleted {
+			continue
+		}
+		liveAtts = append(liveAtts, a)
+	}
+	links, err := s.store.ListAttachmentLinks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	canvas, err := s.store.ListCanvasNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap := &GraphSnapshot{
+		Notes:           notes,
+		Relations:       rels,
+		Attachments:     liveAtts,
+		AttachmentLinks: links,
+		CanvasNodes:     canvas,
+	}
+	snap.ETag = snapshotETag(snap)
+	return snap, nil
+}
+
+// snapshotETag fingerprints a snapshot by shape (counts) and recency (max
+// updated_at per mutable collection). Deterministic for equal content and
+// changes on any write; deliberately not a strict revision counter.
+func snapshotETag(s *GraphSnapshot) string {
+	var maxNote, maxAtt, maxCanvas, maxLink time.Time
+	for _, n := range s.Notes {
+		if n.UpdatedAt.After(maxNote) {
+			maxNote = n.UpdatedAt
+		}
+	}
+	for _, a := range s.Attachments {
+		if a.UpdatedAt.After(maxAtt) {
+			maxAtt = a.UpdatedAt
+		}
+	}
+	for _, c := range s.CanvasNodes {
+		if c.UpdatedAt.After(maxCanvas) {
+			maxCanvas = c.UpdatedAt
+		}
+	}
+	for _, l := range s.AttachmentLinks {
+		if l.CreatedAt.After(maxLink) {
+			maxLink = l.CreatedAt
+		}
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "n=%d|r=%d|a=%d|l=%d|c=%d|%d|%d|%d|%d",
+		len(s.Notes), len(s.Relations), len(s.Attachments), len(s.AttachmentLinks),
+		len(s.CanvasNodes), maxNote.UnixNano(), maxAtt.UnixNano(),
+		maxCanvas.UnixNano(), maxLink.UnixNano())
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // Roots returns notes that are not child nodes of any part_of edge: the

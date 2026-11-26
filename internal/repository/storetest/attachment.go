@@ -226,6 +226,155 @@ func CheckAttachments(t *testing.T, s repository.Store) {
 			}
 		}
 	})
+
+	t.Run("AttachmentDimensionsRoundtrip", func(t *testing.T) {
+		t0 := time.Date(2026, 9, 8, 2, 0, 0, 0, time.UTC)
+		withDims := mkAtt("att-d1", "note-d", "wide.png", 30, t0)
+		withDims.Width, withDims.Height = 640, 480
+		plain := mkAtt("att-d2", "note-d", "clip.mp4", 31, t0.Add(time.Minute))
+		for _, a := range []*domain.Attachment{withDims, plain} {
+			if err := s.CreateAttachment(ctx, a); err != nil {
+				t.Fatalf("create %s: %v", a.ID, err)
+			}
+		}
+		if got, err := s.GetAttachment(ctx, "att-d1"); err != nil || got.Width != 640 || got.Height != 480 {
+			t.Fatalf("dimensions must roundtrip: got=%+v err=%v", got, err)
+		}
+		if got, err := s.GetAttachment(ctx, "att-d2"); err != nil || got.Width != 0 || got.Height != 0 {
+			t.Fatalf("unknown dimensions must roundtrip as 0x0: got=%+v err=%v", got, err)
+		}
+	})
+
+	t.Run("AttachmentLinkReuse", func(t *testing.T) {
+		t0 := time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC)
+		for _, n := range []*domain.Note{
+			mkNote("att-link-a", domain.NoteTypeInfo, "Owner"),
+			mkNote("att-link-b", domain.NoteTypeInfo, "Reuser"),
+		} {
+			if err := s.Create(ctx, n); err != nil {
+				t.Fatal(err)
+			}
+		}
+		att := mkAtt("att-link-1", "att-link-a", "shared.png", 50, t0)
+		if err := s.CreateAttachment(ctx, att); err != nil {
+			t.Fatal(err)
+		}
+
+		link, err := domain.NewAttachmentLink("att-link-1", "att-link-b")
+		if err != nil {
+			t.Fatalf("new link: %v", err)
+		}
+		if err := s.LinkAttachment(ctx, link); err != nil {
+			t.Fatalf("link: %v", err)
+		}
+		// Idempotent repeat.
+		if err := s.LinkAttachment(ctx, link); err != nil {
+			t.Fatalf("repeat link must be idempotent: %v", err)
+		}
+
+		links, err := s.ListAttachmentLinks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mine []domain.AttachmentLink
+		for _, l := range links {
+			if l.AttachmentID == "att-link-1" {
+				mine = append(mine, l)
+			}
+		}
+		if len(mine) != 1 || mine[0].NoteID != "att-link-b" {
+			t.Fatalf("link listing: got %+v", mine)
+		}
+		if mine[0].CreatedAt.IsZero() {
+			t.Fatal("link created_at must persist")
+		}
+
+		// A linked note sees the attachment; the owner still sees it once.
+		reuse, _ := s.ListAttachments(ctx, "att-link-b", repository.AttachmentFilter{})
+		if len(reuse) != 1 || reuse[0].ID != "att-link-1" {
+			t.Fatalf("linked note must list the attachment: %v", idsOfAttachments(reuse))
+		}
+		owned, _ := s.ListAttachments(ctx, "att-link-a", repository.AttachmentFilter{})
+		if len(owned) != 1 || owned[0].ID != "att-link-1" {
+			t.Fatalf("owner must list it once: %v", idsOfAttachments(owned))
+		}
+
+		// A link to the owner note itself must not duplicate the row.
+		selfLink, _ := domain.NewAttachmentLink("att-link-1", "att-link-a")
+		if err := s.LinkAttachment(ctx, selfLink); err != nil {
+			t.Fatalf("self link: %v", err)
+		}
+		owned, _ = s.ListAttachments(ctx, "att-link-a", repository.AttachmentFilter{})
+		if len(owned) != 1 {
+			t.Fatalf("owner list must dedupe ownership + link: %v", idsOfAttachments(owned))
+		}
+
+		// Guards: missing endpoints, deleted note, deleted attachment.
+		if err := s.LinkAttachment(ctx, domain.AttachmentLink{
+			AttachmentID: "att-link-missing", NoteID: "att-link-b", CreatedAt: t0,
+		}); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("missing attachment: expected ErrNotFound, got %v", err)
+		}
+		if err := s.LinkAttachment(ctx, domain.AttachmentLink{
+			AttachmentID: "att-link-1", NoteID: "att-link-missing", CreatedAt: t0,
+		}); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("missing note: expected ErrNotFound, got %v", err)
+		}
+
+		gone := mkNote("att-link-gone", domain.NoteTypeInfo, "Deleted")
+		if err := s.Create(ctx, gone); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SoftDelete(ctx, "att-link-gone", t0); err != nil {
+			t.Fatal(err)
+		}
+		goneLink, _ := domain.NewAttachmentLink("att-link-1", "att-link-gone")
+		if err := s.LinkAttachment(ctx, goneLink); !errors.Is(err, domain.ErrNoteDeleted) {
+			t.Fatalf("deleted note: expected ErrNoteDeleted, got %v", err)
+		}
+
+		tomb := mkAtt("att-link-tomb", "att-link-a", "gone.png", 5, t0)
+		if err := s.CreateAttachment(ctx, tomb); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DeleteAttachment(ctx, "att-link-tomb", t0); err != nil {
+			t.Fatal(err)
+		}
+		tombLink, _ := domain.NewAttachmentLink("att-link-tomb", "att-link-b")
+		if err := s.LinkAttachment(ctx, tombLink); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("deleted attachment: expected ErrNotFound, got %v", err)
+		}
+
+		// Unlink is idempotent.
+		if err := s.UnlinkAttachment(ctx, "att-link-1", "att-link-b"); err != nil {
+			t.Fatalf("unlink: %v", err)
+		}
+		if err := s.UnlinkAttachment(ctx, "att-link-1", "att-link-b"); err != nil {
+			t.Fatalf("repeat unlink must be idempotent: %v", err)
+		}
+		reuse, _ = s.ListAttachments(ctx, "att-link-b", repository.AttachmentFilter{})
+		if len(reuse) != 0 {
+			t.Fatalf("unlinked note must not list the attachment: %v", idsOfAttachments(reuse))
+		}
+
+		// Purging the attachment removes its links with it.
+		if err := s.LinkAttachment(ctx, link); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.PurgeAttachments(ctx, []string{"att-link-1"}); err != nil {
+			t.Fatalf("purge: %v", err)
+		}
+		links, _ = s.ListAttachmentLinks(ctx)
+		for _, l := range links {
+			if l.AttachmentID == "att-link-1" {
+				t.Fatalf("links of a purged attachment must be removed: %+v", l)
+			}
+		}
+		reuse, _ = s.ListAttachments(ctx, "att-link-b", repository.AttachmentFilter{})
+		if len(reuse) != 0 {
+			t.Fatalf("purged attachment must disappear from linked notes: %v", idsOfAttachments(reuse))
+		}
+	})
 }
 
 // CheckBlobStore runs the BlobStore contract against b.

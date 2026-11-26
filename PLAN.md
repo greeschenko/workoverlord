@@ -192,6 +192,41 @@ green with its own TDD red phase before the next begins.
   `AttachmentRepository.ListAllAttachments` / `PurgeAttachments`,
   `BlobStore.List`.
 
+## Stage 9 — Mind-map backend: snapshot, canvas positions, reusable file nodes ✅ (done)
+
+- **Whole-graph snapshot**: `GET /api/v1/graph?include_deleted=` projects every
+  note, relation, attachment, reuse link and stored position in **one read**
+  (arrays always non-nil). Reading never writes. `etag` fingerprints the
+  snapshot (counts + max `updated_at` per mutable collection) so a client can
+  skip unchanged reloads; it is deliberately not a monotonic revision.
+- **Canvas positions are user state**: `domain.CanvasNode` is addressed by
+  `(kind, id)` — `note` or `attachment` — so notes and file nodes share an id
+  space without colliding. Coordinates must be finite (NaN/Inf rejected). The
+  client owns the free placement; nodes without a stored position get a
+  deterministic client-side fallback, and `PUT /api/v1/canvas/nodes` stores a
+  drag as one bulk write (application stamps `updated_at`).
+- **Reusable file nodes**: the attachment's own `note_id` stays its origin
+  (privacy inheritance); `AttachmentLink` adds explicit many-to-many reuse, so
+  one file node appears on several notes without duplicating rows or bytes.
+  `ListAttachments(note)` returns owned **and** linked attachments (deduped).
+  Links are not relation kinds — attachments are not notes. Linking is
+  idempotent, rejects missing endpoints (`ErrNotFound`) and deleted
+  notes/attachments (`ErrNoteDeleted`/`ErrNotFound`); purging an attachment
+  removes its links in the same transaction.
+- **Image dimensions** (`width`/`height`, 0 = unknown/non-image) are captured
+  at upload from a bounded 1 MiB head probe (stdlib JPEG/PNG/GIF decoders; WebP
+  stays 0×0 and the client derives aspect ratio from its thumbnail), so the
+  canvas reserves the right shape before thumbnails load.
+- Ports + conformance: `CanvasNodeRepository` (`UpsertCanvasNodes` bulk,
+  `ListCanvasNodes` ordered by `(kind, id)`) and three attachment-link methods;
+  memory + SQLite adapters share the suite. SQLite: `canvas_nodes` and
+  `attachment_links` tables, `width`/`height` columns with tolerant ALTER
+  migrations.
+- Delivery: `GET /api/v1/graph`, `GET|PUT /api/v1/canvas/nodes`,
+  `POST /api/v1/attachments/{id}/links`,
+  `DELETE /api/v1/attachments/{id}/links/{noteID}` +
+  `invalid_canvas_node` (400) in the locked error map.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

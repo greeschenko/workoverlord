@@ -40,8 +40,22 @@ type AttachmentRepository interface {
 	// PurgeAttachments hard-deletes the rows with the given ids, skipping
 	// ids that do not exist (idempotent). This is the raw purge mechanism;
 	// *which* rows may be purged is decided by domain.GarbageCollect — the
-	// port carries no grace policy of its own.
+	// port carries no grace policy of its own. Links belonging to a purged
+	// attachment are removed with it.
 	PurgeAttachments(ctx context.Context, ids []string) error
+	// LinkAttachment records explicit reuse of a stored attachment by a
+	// further note (many-to-many). The attachment's own NoteID stays its
+	// origin. Linking is idempotent. Returns domain.ErrNotFound when either
+	// endpoint is absent, and domain.ErrNoteDeleted when the target note is
+	// soft-deleted; a soft-deleted attachment cannot be linked.
+	LinkAttachment(ctx context.Context, l domain.AttachmentLink) error
+	// UnlinkAttachment removes an explicit link. Idempotent: removing a
+	// missing link succeeds silently.
+	UnlinkAttachment(ctx context.Context, attachmentID, noteID string) error
+	// ListAttachmentLinks returns every explicit link (including links to a
+	// note that also owns the attachment), ordered by (attachment_id,
+	// note_id). An empty store yields an empty, non-nil slice.
+	ListAttachmentLinks(ctx context.Context) ([]domain.AttachmentLink, error)
 }
 
 // BlobStore stores raw attachment bytes, content-addressed by their SHA-256
@@ -73,6 +87,7 @@ type Store interface {
 	NoteRepository
 	RelationRepository
 	AttachmentRepository
+	CanvasNodeRepository
 	InstanceRepository
 	ExecutionRepository
 	EffortStatsRepository

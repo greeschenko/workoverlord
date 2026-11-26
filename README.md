@@ -89,8 +89,13 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/graph?depth&kinds` | neighborhood query |
 | `GET` | `/api/v1/notes/{id}/children` `/parents` | tree navigation |
 | `GET` | `/api/v1/notes/{id}/backlinks` | what points here |
+| `GET` | `/api/v1/graph` | whole-graph snapshot for the mind-map client (`?include_deleted`) |
 | `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
-| `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments |
+| `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments (owned + linked) |
+| `POST` | `/api/v1/attachments/{id}/links` | reuse a stored attachment on another note |
+| `DELETE` | `/api/v1/attachments/{id}/links/{noteID}` | remove a reuse link (idempotent) |
+| `GET` | `/api/v1/canvas/nodes` | stored mind-map positions |
+| `PUT` | `/api/v1/canvas/nodes` | bulk upsert positions (one write per drag) |
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (bytes freed later by GC) |
 | `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
@@ -142,6 +147,16 @@ transformed media. Content that sniffs as one of those formats but cannot be
 walked safely (truncated, broken lengths) is **rejected** (`400
 invalid_attachment`) — never stored unscrubbed. HEIC/video/audio pass through
 untouched (`"scrubbed": false`); their metadata is not covered.
+
+**Mind-map canvas:** `GET /api/v1/graph` returns the whole world in one read —
+notes, relations, attachments, reuse links and stored positions — with an
+`etag` fingerprint so a client can skip an unchanged reload. Positions are
+**user state** (`PUT /api/v1/canvas/nodes`, addressed by `(kind, id)` so notes
+and file nodes share an id space); a node without a stored position gets a
+deterministic client-side fallback, and reading never writes. File nodes are
+attachments: an uploaded file can be reused on further notes via
+`POST /api/v1/attachments/{id}/links` — one attachment row, one content-
+addressed blob, many notes.
 
 **Attachment GC:** deleting an attachment is soft; `POST /api/v1/admin/gc`
 purges tombstone rows older than `ATTACHMENT_PURGE_GRACE_DAYS` (default 30,
@@ -273,5 +288,6 @@ search — FTS5 recall in the store, ranking as a pure domain rule.
 Stage 7 (done): next action per goal — a derived per-goal projection reusing
 the `/now` ranking rule. Stage 8 (done): blob GC + upload-time EXIF/GPS media
 scrub — privacy at rest for images, reference-counted blob collection via an
-explicit admin endpoint. Next is whichever backlog item the client needs
-first (see `PLAN.md` / `TODO.md`).
+explicit admin endpoint. Stage 9 (done): mind-map backend — whole-graph
+snapshot, manually owned canvas positions, reusable file nodes and image
+dimensions. Next is the client (see `PLAN.md` / `TODO.md`).

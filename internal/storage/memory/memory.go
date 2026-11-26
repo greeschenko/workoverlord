@@ -20,8 +20,23 @@ type Store struct {
 	notes       map[string]*domain.Note
 	rels        map[string]domain.Relation
 	attachments map[string]*domain.Attachment
+	canvasNodes map[canvasKey]domain.CanvasNode
+	links       map[linkKey]domain.AttachmentLink
 	instances   map[string]*domain.TaskInstance
 	executions  map[string]*domain.Execution
+}
+
+// canvasKey addresses a position by (kind, id): a note and an attachment may
+// share an id space.
+type canvasKey struct {
+	kind domain.CanvasNodeKind
+	id   string
+}
+
+// linkKey addresses an explicit attachment→note reuse edge.
+type linkKey struct {
+	attachmentID string
+	noteID       string
 }
 
 var _ repository.Store = (*Store)(nil)
@@ -32,6 +47,8 @@ func New() *Store {
 		notes:       make(map[string]*domain.Note),
 		rels:        make(map[string]domain.Relation),
 		attachments: make(map[string]*domain.Attachment),
+		canvasNodes: make(map[canvasKey]domain.CanvasNode),
+		links:       make(map[linkKey]domain.AttachmentLink),
 		instances:   make(map[string]*domain.TaskInstance),
 		executions:  make(map[string]*domain.Execution),
 	}
@@ -261,9 +278,18 @@ func (s *Store) GetAttachment(_ context.Context, id string) (*domain.Attachment,
 func (s *Store) ListAttachments(_ context.Context, noteID string, f repository.AttachmentFilter) ([]*domain.Attachment, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	// Owned rows plus explicitly linked ones (reuse). A note that both owns
+	// and links the same attachment still sees it once — the attachment is
+	// one row.
+	linked := make(map[string]bool)
+	for k := range s.links {
+		if k.noteID == noteID {
+			linked[k.attachmentID] = true
+		}
+	}
 	out := make([]*domain.Attachment, 0)
 	for _, a := range s.attachments {
-		if a.NoteID != noteID {
+		if a.NoteID != noteID && !linked[a.ID] {
 			continue
 		}
 		if !f.IncludeDeleted && a.IsDeleted() {
@@ -307,13 +333,110 @@ func (s *Store) ListAllAttachments(_ context.Context) ([]*domain.Attachment, err
 
 // PurgeAttachments hard-deletes rows by id. Unknown ids are skipped — the
 // policy that decides which ids are purgeable lives in domain.GarbageCollect.
+// A purged attachment's links disappear with it.
 func (s *Store) PurgeAttachments(_ context.Context, ids []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range ids {
 		delete(s.attachments, id)
+		for k := range s.links {
+			if k.attachmentID == id {
+				delete(s.links, k)
+			}
+		}
 	}
 	return nil
+}
+
+// LinkAttachment records explicit reuse of a stored attachment by a note.
+// Idempotent; the original link timestamp is kept on repeats.
+func (s *Store) LinkAttachment(_ context.Context, l domain.AttachmentLink) error {
+	if err := l.Validate(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.attachments[l.AttachmentID]
+	if !ok || a.IsDeleted() {
+		return fmt.Errorf("%w: attachment %s", domain.ErrNotFound, l.AttachmentID)
+	}
+	n, ok := s.notes[l.NoteID]
+	if !ok {
+		return fmt.Errorf("%w: note %s", domain.ErrNotFound, l.NoteID)
+	}
+	if n.IsDeleted() {
+		return fmt.Errorf("%w: %s", domain.ErrNoteDeleted, l.NoteID)
+	}
+	if _, exists := s.links[linkKey{l.AttachmentID, l.NoteID}]; exists {
+		return nil
+	}
+	if l.CreatedAt.IsZero() {
+		l.CreatedAt = time.Now().UTC()
+	}
+	s.links[linkKey{l.AttachmentID, l.NoteID}] = l
+	return nil
+}
+
+// UnlinkAttachment removes an explicit link. Idempotent.
+func (s *Store) UnlinkAttachment(_ context.Context, attachmentID, noteID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.links, linkKey{attachmentID, noteID})
+	return nil
+}
+
+// ListAttachmentLinks returns every explicit reuse edge, ordered by
+// (attachment_id, note_id).
+func (s *Store) ListAttachmentLinks(_ context.Context) ([]domain.AttachmentLink, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]domain.AttachmentLink, 0, len(s.links))
+	for _, l := range s.links {
+		out = append(out, l)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].AttachmentID != out[j].AttachmentID {
+			return out[i].AttachmentID < out[j].AttachmentID
+		}
+		return out[i].NoteID < out[j].NoteID
+	})
+	return out, nil
+}
+
+// UpsertCanvasNodes inserts or overwrites manual mind-map positions. The
+// whole batch is rejected if any node fails domain validation.
+func (s *Store) UpsertCanvasNodes(_ context.Context, nodes []domain.CanvasNode) error {
+	if len(nodes) == 0 {
+		return nil
+	}
+	for _, n := range nodes {
+		if err := n.Validate(); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, n := range nodes {
+		s.canvasNodes[canvasKey{n.Kind, n.NodeID}] = n
+	}
+	return nil
+}
+
+// ListCanvasNodes returns every stored position, ordered by (kind, id).
+func (s *Store) ListCanvasNodes(_ context.Context) ([]domain.CanvasNode, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]domain.CanvasNode, 0, len(s.canvasNodes))
+	for _, n := range s.canvasNodes {
+		out = append(out, n)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind < out[j].Kind
+		}
+		return out[i].NodeID < out[j].NodeID
+	})
+	return out, nil
 }
 
 func relKey(r domain.Relation) string {

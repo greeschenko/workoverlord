@@ -36,7 +36,8 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("PUT /api/v1/relations", s.addRelation)
 	mux.HandleFunc("DELETE /api/v1/relations", s.removeRelation)
 
-	// Graph navigation.
+	// Graph navigation + the whole-graph snapshot the mind-map client loads.
+	mux.HandleFunc("GET /api/v1/graph", s.snapshot)
 	mux.HandleFunc("GET /api/v1/notes/{id}/graph", s.graph)
 	mux.HandleFunc("GET /api/v1/notes/{id}/children", s.children)
 	mux.HandleFunc("GET /api/v1/notes/{id}/parents", s.parents)
@@ -47,6 +48,11 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/notes/{id}/attachments", s.listAttachments)
 	mux.HandleFunc("GET /api/v1/attachments/{id}/content", s.getAttachmentContent)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
+	mux.HandleFunc("POST /api/v1/attachments/{id}/links", s.linkAttachment)
+	mux.HandleFunc("DELETE /api/v1/attachments/{id}/links/{noteID}", s.unlinkAttachment)
+	// Manual mind-map positions (user state, not a derived projection).
+	mux.HandleFunc("GET /api/v1/canvas/nodes", s.listCanvasNodes)
+	mux.HandleFunc("PUT /api/v1/canvas/nodes", s.upsertCanvasNodes)
 	// Maintenance: explicit blob GC (purge tombstones past grace, delete
 	// unreferenced blobs). Manual trigger by design — no background ticker.
 	mux.HandleFunc("POST /api/v1/admin/gc", s.adminGC)

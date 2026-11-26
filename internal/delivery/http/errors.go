@@ -92,6 +92,8 @@ func mapError(err error) (int, string, string) {
 		return http.StatusBadRequest, "invalid_search_query", err.Error()
 	case errors.Is(err, domain.ErrNotGoal):
 		return http.StatusConflict, "not_goal", err.Error()
+	case errors.Is(err, domain.ErrInvalidCanvasNode):
+		return http.StatusBadRequest, "invalid_canvas_node", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

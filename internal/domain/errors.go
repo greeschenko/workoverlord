@@ -39,4 +39,5 @@ var (
 	ErrAIUnavailable      = errors.New("AI provider is not configured")
 	ErrInvalidSearchQuery = errors.New("invalid search query")
 	ErrNotGoal            = errors.New("note is not a goal")
+	ErrInvalidCanvasNode  = errors.New("invalid canvas node")
 )

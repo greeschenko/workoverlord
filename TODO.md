@@ -374,6 +374,56 @@ blob bytes forever (explicit GC with reference counting).
   upload-vs-GC race is documented, not engineered around.
 - `scrubbed` bool in attachment metadata; no domain invariant on it.
 
+## Stage 9 — Mind-map backend: snapshot, positions, reusable file nodes ✅ done
+
+Purpose: give the future canvas client everything it needs in one read —
+the whole graph, manual positions, reusable file nodes — without changing the
+domain model of notes.
+
+### Red phase (specs) → Green
+
+- [x] Domain red: `CanvasNode` value object (closed kind set, non-empty id,
+      finite coordinates, origin valid) + `AttachmentLink` (both endpoints
+      required) + attachment `Width`/`Height` (default 0×0, negative rejected)
+- [x] Domain green: `domain.CanvasNode`/`CanvasNodeKind`, `AttachmentLink`,
+      `ErrInvalidCanvasNode`; dimension fields on `Attachment`
+- [x] Storetest red: `CheckCanvasNodes` (empty → non-nil, upsert insert +
+      overwrite, bulk ordering by `(kind, id)`, note/attachment id spaces
+      distinct, invalid batch rejected and nothing written, empty no-op) +
+      attachment links (link/unlink idempotent, listing ordered, linked notes
+      appear in `ListAttachments`, owner dedupe, missing → `ErrNotFound`,
+      deleted note → `ErrNoteDeleted`, deleted attachment → `ErrNotFound`,
+      purge removes links) + dimensions roundtrip
+- [x] Storetest green: memory + SQLite (`canvas_nodes`, `attachment_links`,
+      `width`/`height` + tolerant ALTER migrations)
+- [x] Application red: `GraphService.Snapshot` (arrays non-nil, deleted
+      excluded/included, stable + write-sensitive etag), `CanvasService`
+      (validation, `UpdatedAt` stamping, overwrite), `AttachmentService.Link`
+      guards, upload dimension capture (PNG 5×3, video 0×0)
+- [x] Application green: `GraphSnapshot` + `Snapshot`, `CanvasService`,
+      `AttachmentService.Link/Unlink`, 1 MiB head probe for dimensions
+- [x] HTTP red: `GET /api/v1/graph` (shape + etag), canvas GET/PUT
+      (`invalid_canvas_node`), link/unlink endpoints + `invalid_canvas_node`
+      in the locked error map
+- [x] HTTP green: routes + handlers (`snapshot`, `canvas_handlers.go`)
+- [x] Docs: README / PLAN / TODO updated; `make test`, `go vet`, `gofmt` clean
+
+### Decisions (locked)
+
+- Canvas positions are **user state**, persisted; a deterministic fallback
+  covers nodes without one, and the read path never writes. `arrange` will be
+  a client-side command that writes positions (undoable), not a server mode.
+- Positions are addressed by `(kind, id)` — one id space for notes and file
+  nodes; a rejected batch writes nothing.
+- Attachments stay one aggregate with `note_id` as **origin** (privacy) plus
+  explicit many-to-many `AttachmentLink`s for reuse. Links are not relation
+  kinds; purging an attachment deletes its links in the same transaction.
+- `etag` is a content fingerprint (counts + max `updated_at`), not a
+  monotonic revision — a second concurrent client would need a real revision
+  or SSE, deferred until that exists.
+- Dimensions come from a bounded 1 MiB probe through stdlib decoders; WebP
+  intentionally stays 0×0 (client thumbnails compute aspect ratio).
+
 ## Backlog / decisions
 
 ### Resolved

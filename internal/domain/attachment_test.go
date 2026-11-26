@@ -132,6 +132,32 @@ func TestValidateFilename(t *testing.T) {
 	}
 }
 
+// TestAttachmentDimensions pins the render metadata: uploaded images record
+// their pixel size so the mind map can reserve the right aspect ratio before
+// the client decodes a thumbnail. Non-images stay 0×0, negative sizes are
+// invalid.
+func TestAttachmentDimensions(t *testing.T) {
+	a, err := NewAttachment("att-1", "note-1", "photo.jpg", "image/jpeg", 10, validSHA, validSHA, PrivacyPublic)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if a.Width != 0 || a.Height != 0 {
+		t.Fatalf("unknown dimensions must default to 0×0, got %d×%d", a.Width, a.Height)
+	}
+	a.Width, a.Height = 1920, 1080
+	if err := a.Validate(); err != nil {
+		t.Fatalf("known dimensions must validate: %v", err)
+	}
+	a.Width = -1
+	if err := a.Validate(); !errors.Is(err, ErrInvalidAttachment) {
+		t.Fatalf("negative width must be rejected, got %v", err)
+	}
+	a.Width, a.Height = 0, -5
+	if err := a.Validate(); !errors.Is(err, ErrInvalidAttachment) {
+		t.Fatalf("negative height must be rejected, got %v", err)
+	}
+}
+
 // TestAttachmentScrubbedFlag pins the metadata field: attachments default to
 // scrubbed=false (pass-through formats and pre-Stage-8 rows), the upload path
 // flips it to true for scrubbed image bytes, and it carries no validation

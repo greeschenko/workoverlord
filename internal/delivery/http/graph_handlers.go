@@ -53,6 +53,17 @@ func nodeList(w http.ResponseWriter, notes []*domain.Note) {
 	writeJSON(w, http.StatusOK, map[string]any{"nodes": notes})
 }
 
+// snapshot returns the whole graph in one read for the mind-map client:
+// GET /api/v1/graph. Derived projection — reading never writes.
+func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
+	snap, err := s.svc.Graph.Snapshot(r.Context(), r.URL.Query().Get("include_deleted") == "true")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 func (s *Server) roots(w http.ResponseWriter, r *http.Request) {
 	roots, err := s.svc.Graph.Roots(r.Context())
 	if err != nil {

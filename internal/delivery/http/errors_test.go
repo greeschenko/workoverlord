@@ -50,6 +50,7 @@ func TestMapError(t *testing.T) {
 		{"ai_unavailable", domain.ErrAIUnavailable, http.StatusServiceUnavailable, "ai_unavailable"},
 		{"invalid_search_query", domain.ErrInvalidSearchQuery, http.StatusBadRequest, "invalid_search_query"},
 		{"not_goal", domain.ErrNotGoal, http.StatusConflict, "not_goal"},
+		{"invalid_canvas_node", domain.ErrInvalidCanvasNode, http.StatusBadRequest, "invalid_canvas_node"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

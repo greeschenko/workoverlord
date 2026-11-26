@@ -69,6 +69,16 @@ func migrate(db *sql.DB) error {
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return err
 	}
+	// Stage 9: image dimensions for mind-map layout (0 = unknown/non-image).
+	for _, col := range []string{
+		`ALTER TABLE attachments ADD COLUMN width INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE attachments ADD COLUMN height INTEGER NOT NULL DEFAULT 0`,
+	} {
+		if _, err := db.Exec(col); err != nil &&
+			!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+			return err
+		}
+	}
 	// Stage 6 FTS index: populate it once for databases written before
 	// full-text search existed (later writes keep it in sync incrementally).
 	if err := backfillSearchIndex(db); err != nil {
@@ -168,11 +178,34 @@ CREATE TABLE IF NOT EXISTS attachments (
 	storage_key TEXT NOT NULL,
 	privacy     TEXT NOT NULL,
 	scrubbed    INTEGER NOT NULL DEFAULT 0,
+	width       INTEGER NOT NULL DEFAULT 0,
+	height      INTEGER NOT NULL DEFAULT 0,
 	created_at  TEXT NOT NULL,
 	updated_at  TEXT NOT NULL,
 	deleted_at  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_note ON attachments(note_id);
+
+-- Explicit many-to-many reuse: one stored attachment linked to further notes.
+-- The attachment's own note_id stays its origin (privacy inheritance).
+CREATE TABLE IF NOT EXISTS attachment_links (
+	attachment_id TEXT NOT NULL,
+	note_id       TEXT NOT NULL,
+	created_at    TEXT NOT NULL,
+	PRIMARY KEY (attachment_id, note_id)
+);
+CREATE INDEX IF NOT EXISTS idx_attachment_links_note ON attachment_links(note_id);
+
+-- Manual mind-map positions, addressed by (kind, id) so notes and attachments
+-- share an id space. Positions are user state, not a derived projection.
+CREATE TABLE IF NOT EXISTS canvas_nodes (
+	kind       TEXT NOT NULL,
+	node_id    TEXT NOT NULL,
+	x          REAL NOT NULL,
+	y          REAL NOT NULL,
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY (kind, node_id)
+);
 
 CREATE TABLE IF NOT EXISTS task_instances (
 	id         TEXT PRIMARY KEY,
@@ -489,11 +522,12 @@ func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) erro
 	return s.dbExec(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO attachments (id, note_id, filename, mime, size,
-				checksum, storage_key, privacy, scrubbed, created_at, updated_at, deleted_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+				checksum, storage_key, privacy, scrubbed, width, height,
+				created_at, updated_at, deleted_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ID, a.NoteID, a.Filename, a.MIME, a.Size, a.Checksum, a.StorageKey,
-			string(a.Privacy), boolInt(a.Scrubbed), timeRFC3339(a.CreatedAt),
-			timeRFC3339(a.UpdatedAt), timePtrRFC3339(a.DeletedAt))
+			string(a.Privacy), boolInt(a.Scrubbed), a.Width, a.Height,
+			timeRFC3339(a.CreatedAt), timeRFC3339(a.UpdatedAt), timePtrRFC3339(a.DeletedAt))
 		return err
 	})
 }
@@ -502,7 +536,7 @@ func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) erro
 func (s *Store) GetAttachment(ctx context.Context, id string) (*domain.Attachment, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, scrubbed, created_at, updated_at, deleted_at
+			privacy, scrubbed, width, height, created_at, updated_at, deleted_at
 		FROM attachments WHERE id = ?`, id)
 	a, err := scanAttachment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -515,14 +549,18 @@ func (s *Store) GetAttachment(ctx context.Context, id string) (*domain.Attachmen
 // excluding soft-deleted ones unless IncludeDeleted is set.
 func (s *Store) ListAttachments(ctx context.Context, noteID string, f repository.AttachmentFilter) ([]*domain.Attachment, error) {
 	query := `
-		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, scrubbed, created_at, updated_at, deleted_at
-		FROM attachments WHERE note_id = ?`
+		SELECT a.id, a.note_id, a.filename, a.mime, a.size, a.checksum,
+			a.storage_key, a.privacy, a.scrubbed, a.width, a.height,
+			a.created_at, a.updated_at, a.deleted_at
+		FROM attachments a
+		WHERE (a.note_id = ?
+			OR EXISTS (SELECT 1 FROM attachment_links l
+				WHERE l.attachment_id = a.id AND l.note_id = ?))`
 	if !f.IncludeDeleted {
-		query += " AND deleted_at IS NULL"
+		query += " AND a.deleted_at IS NULL"
 	}
-	query += " ORDER BY created_at ASC, id ASC"
-	rows, err := s.db.QueryContext(ctx, query, noteID)
+	query += " ORDER BY a.created_at ASC, a.id ASC"
+	rows, err := s.db.QueryContext(ctx, query, noteID, noteID)
 	if err != nil {
 		return nil, err
 	}
@@ -564,13 +602,12 @@ func (s *Store) DeleteAttachment(ctx context.Context, id string, at time.Time) e
 	})
 }
 
-// CreateInstance stores a new instance.
 // ListAllAttachments returns every attachment row — live and tombstoned —
 // ordered by id ascending. Garbage collection plans over this snapshot.
 func (s *Store) ListAllAttachments(ctx context.Context) ([]*domain.Attachment, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, scrubbed, created_at, updated_at, deleted_at
+			privacy, scrubbed, width, height, created_at, updated_at, deleted_at
 		FROM attachments ORDER BY id ASC`)
 	if err != nil {
 		return nil, err
@@ -601,11 +638,141 @@ func (s *Store) PurgeAttachments(ctx context.Context, ids []string) error {
 			placeholders[i] = "?"
 			args[i] = id
 		}
+		in := "(" + strings.Join(placeholders, ",") + ")"
+		if _, err := tx.ExecContext(ctx,
+			"DELETE FROM attachment_links WHERE attachment_id IN "+in, args...); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx,
-			"DELETE FROM attachments WHERE id IN ("+strings.Join(placeholders, ",")+")",
-			args...)
+			"DELETE FROM attachments WHERE id IN "+in, args...)
 		return err
 	})
+}
+
+// LinkAttachment records explicit reuse of a stored attachment by a note.
+// Idempotent: an existing link is left untouched (and keeps its timestamp).
+func (s *Store) LinkAttachment(ctx context.Context, l domain.AttachmentLink) error {
+	if err := l.Validate(); err != nil {
+		return err
+	}
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		var deletedAt sql.NullString
+		err := tx.QueryRowContext(ctx,
+			"SELECT deleted_at FROM attachments WHERE id = ?", l.AttachmentID).Scan(&deletedAt)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && deletedAt.Valid) {
+			return fmt.Errorf("%w: attachment %s", domain.ErrNotFound, l.AttachmentID)
+		}
+		if err != nil {
+			return err
+		}
+		var noteDeleted sql.NullString
+		err = tx.QueryRowContext(ctx,
+			"SELECT deleted_at FROM notes WHERE id = ?", l.NoteID).Scan(&noteDeleted)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: note %s", domain.ErrNotFound, l.NoteID)
+		}
+		if err != nil {
+			return err
+		}
+		if noteDeleted.Valid {
+			return fmt.Errorf("%w: %s", domain.ErrNoteDeleted, l.NoteID)
+		}
+		createdAt := l.CreatedAt
+		if createdAt.IsZero() {
+			createdAt = time.Now().UTC()
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO attachment_links (attachment_id, note_id, created_at)
+			VALUES (?,?,?)
+			ON CONFLICT(attachment_id, note_id) DO NOTHING`,
+			l.AttachmentID, l.NoteID, timeRFC3339(createdAt))
+		return err
+	})
+}
+
+// UnlinkAttachment removes an explicit link. Idempotent.
+func (s *Store) UnlinkAttachment(ctx context.Context, attachmentID, noteID string) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			"DELETE FROM attachment_links WHERE attachment_id = ? AND note_id = ?",
+			attachmentID, noteID)
+		return err
+	})
+}
+
+// ListAttachmentLinks returns every explicit reuse edge, ordered by
+// (attachment_id, note_id).
+func (s *Store) ListAttachmentLinks(ctx context.Context) ([]domain.AttachmentLink, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT attachment_id, note_id, created_at
+		FROM attachment_links ORDER BY attachment_id ASC, note_id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.AttachmentLink, 0)
+	for rows.Next() {
+		var attachmentID, noteID, createdAt string
+		if err := rows.Scan(&attachmentID, &noteID, &createdAt); err != nil {
+			return nil, err
+		}
+		ts := parseRFC3339(createdAt)
+		out = append(out, domain.AttachmentLink{
+			AttachmentID: attachmentID, NoteID: noteID, CreatedAt: ts,
+		})
+	}
+	return out, rows.Err()
+}
+
+// UpsertCanvasNodes inserts or overwrites manual mind-map positions in one
+// transaction. The whole batch is rejected if any node fails validation.
+func (s *Store) UpsertCanvasNodes(ctx context.Context, nodes []domain.CanvasNode) error {
+	if len(nodes) == 0 {
+		return nil
+	}
+	for _, n := range nodes {
+		if err := n.Validate(); err != nil {
+			return err
+		}
+	}
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		for _, n := range nodes {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO canvas_nodes (kind, node_id, x, y, updated_at)
+				VALUES (?,?,?,?,?)
+				ON CONFLICT(kind, node_id) DO UPDATE SET
+					x = excluded.x, y = excluded.y, updated_at = excluded.updated_at`,
+				string(n.Kind), n.NodeID, n.X, n.Y, timeRFC3339(n.UpdatedAt))
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ListCanvasNodes returns every stored position, ordered by (kind, id).
+func (s *Store) ListCanvasNodes(ctx context.Context) ([]domain.CanvasNode, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT kind, node_id, x, y, updated_at
+		FROM canvas_nodes ORDER BY kind ASC, node_id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.CanvasNode, 0)
+	for rows.Next() {
+		var kind, nodeID, updatedAt string
+		var x, y float64
+		if err := rows.Scan(&kind, &nodeID, &x, &y, &updatedAt); err != nil {
+			return nil, err
+		}
+		ts := parseRFC3339(updatedAt)
+		out = append(out, domain.CanvasNode{
+			Kind: domain.CanvasNodeKind(kind), NodeID: nodeID, X: x, Y: y, UpdatedAt: ts,
+		})
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) CreateInstance(ctx context.Context, in *domain.TaskInstance) error {
@@ -930,18 +1097,18 @@ func scanAttachment(s scanner) (*domain.Attachment, error) {
 	var (
 		id, noteID, filename, mime, checksum, storageKey, privacy string
 		size                                                      int64
-		scrubbed                                                  int
+		scrubbed, width, height                                   int
 		createdAt, updatedAt                                      string
 		deletedAt                                                 sql.NullString
 	)
 	if err := s.Scan(&id, &noteID, &filename, &mime, &size, &checksum,
-		&storageKey, &privacy, &scrubbed, &createdAt, &updatedAt, &deletedAt); err != nil {
+		&storageKey, &privacy, &scrubbed, &width, &height, &createdAt, &updatedAt, &deletedAt); err != nil {
 		return nil, err
 	}
 	a := &domain.Attachment{
 		ID: id, NoteID: noteID, Filename: filename, MIME: mime, Size: size,
 		Checksum: checksum, StorageKey: storageKey, Privacy: domain.PrivacyScope(privacy),
-		Scrubbed: scrubbed != 0,
+		Scrubbed: scrubbed != 0, Width: width, Height: height,
 	}
 	a.CreatedAt = parseRFC3339(createdAt)
 	a.UpdatedAt = parseRFC3339(updatedAt)

@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -77,7 +78,14 @@ func (s *AttachmentService) Upload(ctx context.Context, in UploadInput) (*domain
 	if n.IsDeleted() {
 		return nil, fmt.Errorf("%w: note %s", domain.ErrNoteDeleted, in.NoteID)
 	}
-	r, scrubbed := media.Scrub(in.Content)
+	// Buffer the head once: pixel dimensions are read from the same bytes the
+	// scrubber then streams, so nothing is consumed twice and memory stays
+	// bounded at dimensionProbeBytes.
+	probe := bufio.NewReaderSize(in.Content, dimensionProbeBytes)
+	head, _ := probe.Peek(dimensionProbeBytes) // short reads (EOF) are fine
+	width, height := imageDimensions(head)
+
+	r, scrubbed := media.Scrub(probe) // scrub first: only scrubbed bytes are stored
 	key, size, err := s.blobs.Put(ctx, r)
 	if err != nil {
 		if errors.Is(err, media.ErrMalformed) {
@@ -96,6 +104,7 @@ func (s *AttachmentService) Upload(ctx context.Context, in UploadInput) (*domain
 		return nil, err
 	}
 	a.Scrubbed = scrubbed
+	a.Width, a.Height = width, height
 	if err := s.store.CreateAttachment(ctx, a); err != nil {
 		return nil, err
 	}
@@ -143,6 +152,23 @@ func (s *AttachmentService) Delete(ctx context.Context, id string) error {
 		return nil // idempotent repeat delete
 	}
 	return s.store.DeleteAttachment(ctx, id, s.now())
+}
+
+// Link records explicit reuse: a stored attachment appears on a further note
+// without duplicating rows or bytes. The attachment's own note stays its
+// origin (privacy inheritance); the store rejects missing endpoints and
+// deleted notes/attachments.
+func (s *AttachmentService) Link(ctx context.Context, attachmentID, noteID string) error {
+	l, err := domain.NewAttachmentLink(attachmentID, noteID)
+	if err != nil {
+		return err
+	}
+	return s.store.LinkAttachment(ctx, l)
+}
+
+// Unlink removes an explicit reuse edge. Idempotent.
+func (s *AttachmentService) Unlink(ctx context.Context, attachmentID, noteID string) error {
+	return s.store.UnlinkAttachment(ctx, attachmentID, noteID)
 }
 
 // GCReport summarizes one garbage-collection pass.
