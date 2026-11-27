@@ -9,9 +9,15 @@ workoverlord.db
 /api
 out/
 
+# Embedded client build (the committed .keep keeps the module compilable)
+/internal/web/dist/*
+!/internal/web/dist/.keep
+
 # Client (Vite)
 /client/node_modules/
 /client/dist/
+/client/test-results/
+/client/playwright-report/
 /client/*.tsbuildinfo
 
 # Editor cruft

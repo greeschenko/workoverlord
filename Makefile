@@ -1,10 +1,11 @@
-.PHONY: run build test vet client-install client-dev client-build client-test test-all docker docker-run clean
+.PHONY: run build test vet client-install client-dev client-build client-test acceptance test-all docker docker-run clean
 
-run:
-	go run ./cmd/api
+# The binary embeds the compiled SPA, so the client is built first.
+run: build
+	./bin/workoverlord
 
-build:
-	go build -o bin/api ./cmd/api
+build: client-build
+	go build -o bin/workoverlord ./cmd/api
 
 test:
 	go test ./... -count=1
@@ -20,11 +21,19 @@ client-dev:
 
 client-build:
 	cd client && npm run build
+	rm -rf internal/web/dist
+	mkdir -p internal/web/dist
+	cp -r client/dist/. internal/web/dist/
+	touch internal/web/dist/.keep
 
 client-test:
 	cd client && npm test
 
-# Full gate: Go backend + client (npm install once first).
+# End-to-end acceptance against the compiled binary (Playwright + Chromium).
+acceptance: build
+	cd client && npx playwright test
+
+# Full gate: Go backend + client units (npm install once first).
 test-all: test client-test
 
 docker:
@@ -34,4 +43,7 @@ docker-run:
 	docker run --rm -p 8080:8080 -v workoverlord-data:/app/data workoverlord:latest
 
 clean:
-	rm -rf bin client/dist
+	rm -rf bin client/dist client/test-results client/playwright-report
+	rm -rf internal/web/dist
+	mkdir -p internal/web/dist
+	touch internal/web/dist/.keep

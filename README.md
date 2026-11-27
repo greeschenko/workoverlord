@@ -20,12 +20,17 @@
 
 ## Run it
 
-Local:
+One binary — the compiled client is embedded:
 
 ```sh
-go run ./cmd/api            # or: make run
-curl localhost:8080/healthz
+make build                  # builds the SPA, embeds it, compiles ./bin/workoverlord
+./bin/workoverlord          # serves the app and opens your browser
+./bin/workoverlord --no-open  # headless / server use
 ```
+
+Or during development: `make run` (builds + starts, opens the browser).
+`http://127.0.0.1:8080` serves both the API and the UI. Launching a second
+copy detects the running instance and simply opens the browser again.
 
 Docker:
 
@@ -36,12 +41,19 @@ make docker && make docker-run
 VPS / systemd — the same binary, configured by env vars:
 
 ```
-ADDR=:8080
+ADDR=127.0.0.1:8080                   # use 0.0.0.0:8080 on a VPS/container
 DB_PATH=/path/to/workoverlord.db      # or :memory: for a transient DB
 BLOB_DIR=/path/to/blobs               # attachment bytes (content-addressed)
 MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
 ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mode
 ```
+
+## Acceptance tests
+
+`make acceptance` builds the binary and runs Playwright + Chromium against it
+(embedded SPA, throwaway database, port 8791): shell/help/search, properties,
+markdown preview, editing/tags/body, create + delete + undo, position mode,
+subtree selection, camera focus and attachment preview.
 
 ## Client — mind-map canvas
 
@@ -323,6 +335,7 @@ lets clients and audits preview the pruning before anything reaches a model.
 
 ```
 delivery/http      ← handlers, routing, error envelope (presentation)
+web                ← embedded SPA serving (single-binary packaging)
 application        ← use cases, validation orchestration
 domain             ← entities, value objects, invariants (no deps)
 repository         ← ports (interfaces)
@@ -397,6 +410,7 @@ subtree arrange, keyboard camera, redesigned tags, camera-only focus and a
 help dialog. Stage 19 (done): full type conversion + privacy editing via a
 Properties dialog, and an app-matched dark CodeMirror theme. Stage 20 (done):
 markdown bodies rendered on the map with a full preview, panel-aware camera,
-and collision-safe subtree arrange on `Ctrl+a`. Next: the single binary with
-the embedded client and browser launch, plus Playwright acceptance
+and collision-safe subtree arrange on `Ctrl+a`. Stage 21 (done): one binary
+with the embedded client, automatic browser launch with single-instance
+detection, and a Playwright acceptance suite. Next: GitHub release automation
 (see `PLAN.md`).

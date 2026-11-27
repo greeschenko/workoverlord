@@ -874,6 +874,47 @@ colliding with the rest of the graph.
   resort; structure (parent→child directions, ordering) is preserved.
 - `Ctrl+a` is the only arrange key; `a` is reserved for future editing verbs.
 
+## Stage 21 — Single binary, browser launch, acceptance tests ✅ done
+
+Purpose: ship the app as one executable that a user downloads, runs, and sees
+in a browser — and guard the whole flow with real-browser tests.
+
+### Red phase (specs) → Green
+
+- [x] `internal/web` red/green: index, SPA fallback, hashed-asset caching,
+      unknown `/api/` → 404, missing build → 503, non-GET → 405 (in-memory FS
+      tests)
+- [x] Embed: `//go:embed all:dist` + committed `.keep`; `.gitignore` keeps the
+      placeholder trackable
+- [x] Makefile: `client-build` compiles and copies the SPA into the embed
+      directory; `build` → `bin/workoverlord`; `run` builds + starts; `clean`
+      restores the placeholder; `acceptance` runs Playwright
+- [x] Launch: explicit listener, `--no-open`, browser open per OS, health
+      probe + single-instance exit, `ADDR` default `127.0.0.1:8080`
+- [x] Docker: Node SPA stage + static Go build + non-root runtime with
+      `--no-open`, data volume, `ADDR=0.0.0.0:8080`
+- [x] Playwright: config with `webServer` on the compiled binary (temp DB,
+      port 8791), API-context seeding, 13 acceptance tests (shell/help/search,
+      properties, preview, editing/tags/body, create+delete+undo, move mode,
+      subtree selection, focus, attachment lightbox)
+- [x] Verified: `make acceptance` 13/13; single-instance exit 0; SPA/API/asset
+      serving smoke test
+- [x] Docs + gates: README run/acceptance sections; `tsc`, `vite build`,
+      Vitest, Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- One binary is the product: the SPA is embedded at compile time, not served
+  from a directory at runtime.
+- Fresh clones must compile before any client build: a tracked `.keep` and a
+  503-with-instructions fallback make the failure mode explicit.
+- The browser is always opened on start (unless `--no-open`); a second launch
+  against a healthy instance opens the browser and exits 0.
+- Localhost is the default bind; exposing the API is an explicit `ADDR`
+  decision for VPS/container deployments.
+- Acceptance tests run against the real embedded binary (not Vite) and seed
+  through the public API, so they exercise the same paths users do.
+
 ## Backlog / decisions
 
 ### Resolved

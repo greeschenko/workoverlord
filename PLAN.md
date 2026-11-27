@@ -526,6 +526,30 @@ green with its own TDD red phase before the next begins.
 - Camera math, subtree layout, markdown parsing/HTML and canvas layout are all
   pure and covered by Vitest (118 specs total).
 
+## Stage 21 — Single binary, browser launch, acceptance tests ✅ (done)
+
+- **Embedded client**: a new `internal/web` package embeds the compiled SPA
+  (`//go:embed all:dist`) and serves it with SPA fallback for client routes.
+  API paths are never swallowed (`/api/…` unknown → 404); hashed assets get
+  `immutable` caching, the shell is `no-cache`; a missing build answers 503
+  with “run make build”. Handler rules are unit-tested with an in-memory FS,
+  and a committed `.keep` keeps fresh clones compiling before the first build.
+- **One binary**: `make build` compiles the client, copies it into
+  `internal/web/dist`, then builds `bin/workoverlord`. The client is no longer
+  a separate deployment; `make run` builds, starts and opens the browser.
+- **Launch behaviour**: `--no-open` for headless/containers; by default the
+  binary opens the default browser (xdg-open/open/rundll32). If the address is
+  already in use **and `/healthz` answers**, the new process just opens the
+  browser and exits successfully (single-instance). `ADDR` now defaults to
+  `127.0.0.1:8080` (safer for a personal app; use `0.0.0.0:8080` on a VPS).
+- **Packaging**: multi-stage Dockerfile builds the SPA in Node, embeds it in a
+  static Go binary, and runs it non-root with `--no-open` and a data volume.
+- **Playwright acceptance** (`make acceptance`): 13 tests against the compiled
+  binary on a throwaway DB — SPA/health, help, overlay bars not resizing the
+  canvas, search + panel + markdown preview, properties (type/privacy),
+  `Ctrl+a` vs plain `a`, rename/tags/body, create + delete + undo, position
+  mode 24 px, subtree selection, camera-only focus, attachment lightbox.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

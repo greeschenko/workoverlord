@@ -1,14 +1,19 @@
-// Command api runs the WorkOverlord HTTP API as a single binary process,
-// deployable as a local service, inside Docker, or on a VPS.
+// Command api runs the WorkOverlord HTTP API and serves the embedded web
+// client as one binary, deployable locally, in Docker, or on a VPS.
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,7 +25,25 @@ import (
 )
 
 func main() {
+	noOpen := flag.Bool("no-open", false, "do not open the browser on start")
+	flag.Parse()
+
 	cfg := config.Load()
+	url := browserURL(cfg.Addr)
+
+	// Bind explicitly so a second launch can detect the already-running
+	// instance: in that case just open the browser and exit successfully.
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		if isAddressInUse(err) && healthy(url) {
+			log.Printf("workoverlord is already running at %s", url)
+			if !*noOpen {
+				openBrowser(url)
+			}
+			return
+		}
+		log.Fatalf("listen %s: %v", cfg.Addr, err)
+	}
 
 	store, err := sqlite.Open(cfg.DBPath)
 	if err != nil {
@@ -37,17 +60,19 @@ func main() {
 		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
 		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour))
 	srv := &http.Server{
-		Addr:              cfg.Addr,
 		Handler:           httpapi.NewHandler(svc),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
 	go func() {
-		log.Printf("api listening on %s", cfg.Addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("serve: %v", err)
 		}
 	}()
+	log.Printf("workoverlord listening on %s (%s)", cfg.Addr, url)
+	if !*noOpen {
+		openBrowser(url)
+	}
 
 	// Graceful shutdown on SIGINT/SIGTERM (Docker stop, Ctrl+C, systemd).
 	stop := make(chan os.Signal, 1)
@@ -59,4 +84,53 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("shutdown: %v", err)
 	}
+}
+
+// browserURL turns a listen address into a URL a local browser can open.
+func browserURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "http://" + addr
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+func isAddressInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "address already in use")
+}
+
+// healthy reports whether the address already serves our health endpoint.
+func healthy(url string) bool {
+	client := &http.Client{Timeout: 700 * time.Millisecond}
+	resp, err := client.Get(url + "/healthz")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+// openBrowser launches the default browser; on failure it logs the URL so the
+// user can open it manually (headless servers, minimal containers).
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	if err := cmd.Start(); err != nil {
+		log.Printf("open %s in your browser (could not launch one: %v)", url, err)
+		return
+	}
+	go func() { _ = cmd.Wait() }()
 }

@@ -30,7 +30,7 @@ type Config struct {
 // Load reads configuration from the environment, applying defaults.
 func Load() Config {
 	return Config{
-		Addr:                     getenv("ADDR", ":8080"),
+		Addr:                     getenv("ADDR", "127.0.0.1:8080"),
 		DBPath:                   getenv("DB_PATH", "workoverlord.db"),
 		BlobDir:                  getenv("BLOB_DIR", "blobs"),
 		MaxUploadBytes:           getenvInt64("MAX_UPLOAD_BYTES", 512<<20),

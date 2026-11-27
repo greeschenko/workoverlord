@@ -43,6 +43,7 @@ export function RenameBar({ value, onChange, onSubmit, onCancel, label = "rename
         inputRef={inputRef}
         size="small"
         fullWidth
+        placeholder={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

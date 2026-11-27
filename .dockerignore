@@ -1,0 +1,11 @@
+.git
+bin
+blobs
+*.db
+*.db-wal
+*.db-shm
+client/node_modules
+client/dist
+client/test-results
+client/playwright-report
+internal/web/dist

@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"workoverlord/internal/application"
+	"workoverlord/internal/web"
 )
 
 // Server wires application services into HTTP routes.
@@ -86,6 +87,10 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/ai/context", s.aiContext)
 	mux.HandleFunc("POST /api/v1/ai/proposals", s.generateProposals)
 	mux.HandleFunc("POST /api/v1/ai/proposals/apply", s.applyProposal)
+
+	// The single-page client is embedded in the binary; API routes above win,
+	// everything else falls back to the SPA shell.
+	mux.Handle("/", web.Handler())
 
 	return mux
 }
