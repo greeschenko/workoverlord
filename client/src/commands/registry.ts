@@ -24,6 +24,7 @@ export interface CommandContext {
   editTags: () => void;
   relate: () => void;
   togglePanel: () => void;
+  help: () => void;
 }
 
 export interface AppCommand {
@@ -172,6 +173,13 @@ export const COMMANDS: AppCommand[] = [
     keys: "u",
     keywords: ["revert", "back"],
     run: (ctx) => ctx.undo(),
+  },
+  {
+    id: "help",
+    label: "Keyboard shortcuts",
+    keys: "?",
+    keywords: ["help", "keys", "bindings", "cheatsheet"],
+    run: (ctx) => ctx.help(),
   },
 ];
 

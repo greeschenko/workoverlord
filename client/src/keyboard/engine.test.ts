@@ -27,8 +27,8 @@ describe("vim engine — normal mode", () => {
     expect(state.count).toBe("");
   });
 
-  test("a leading zero is ignored, later zeros are appended", () => {
-    expect(run(["0", "j"]).commands).toEqual([{ type: "move", direction: "j", count: 1 }]);
+  test("a leading zero resets the zoom, later zeros are part of the count", () => {
+    expect(run(["0"]).commands).toEqual([{ type: "zoom-reset" }]);
     expect(run(["1", "0", "j"]).commands).toEqual([{ type: "move", direction: "j", count: 10 }]);
   });
 
@@ -67,7 +67,7 @@ describe("vim engine — normal mode", () => {
   });
 
   test("unknown keys produce nothing", () => {
-    expect(run(["x", "q", "?"]).commands).toEqual([]);
+    expect(run(["x", "q", "~"]).commands).toEqual([]);
   });
 
   test("/ opens search, n/N step matches", () => {
@@ -82,6 +82,21 @@ describe("vim engine — normal mode", () => {
 
   test("V selects the current subtree", () => {
     expect(run(["V"]).commands).toEqual([{ type: "select-subtree" }]);
+  });
+
+  test("zoom and pan binds", () => {
+    expect(run(["+"]).commands).toEqual([{ type: "zoom-in" }]);
+    expect(run(["="]).commands).toEqual([{ type: "zoom-in" }]);
+    expect(run(["-"]).commands).toEqual([{ type: "zoom-out" }]);
+    expect(run(["0"]).commands).toEqual([{ type: "zoom-reset" }]);
+    expect(run(["ArrowLeft"]).commands).toEqual([{ type: "pan", dx: 80, dy: 0 }]);
+    expect(run(["ArrowRight"]).commands).toEqual([{ type: "pan", dx: -80, dy: 0 }]);
+    expect(run(["ArrowUp"]).commands).toEqual([{ type: "pan", dx: 0, dy: 80 }]);
+    expect(run(["ArrowDown"]).commands).toEqual([{ type: "pan", dx: 0, dy: -80 }]);
+  });
+
+  test("? opens help", () => {
+    expect(run(["?"]).commands).toEqual([{ type: "help" }]);
   });
 });
 

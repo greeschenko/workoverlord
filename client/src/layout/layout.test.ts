@@ -51,14 +51,30 @@ describe("fallbackLayout", () => {
     expect(cells(layout).size).toBe(nodes.length);
   });
 
-  test("parks an attachment near its anchor note", () => {
+  test("parks an attachment near its anchor note without overlapping it", () => {
     const edges: LayoutEdge[] = [
       { from: att("f1"), to: note("a"), kind: "attached_to" },
     ];
     const layout = fallbackLayout(input([note("a"), att("f1")], edges));
     const anchor = layout.get(key(note("a")))!;
     const file = layout.get(key(att("f1")))!;
-    expect(distance(anchor, file)).toBeLessThanOrEqual(220);
+    expect(distance(anchor, file)).toBeGreaterThanOrEqual(200);
+    expect(distance(anchor, file)).toBeLessThanOrEqual(360);
+  });
+
+  test("keeps multiple attachments apart", () => {
+    const edges: LayoutEdge[] = [
+      { from: att("f1"), to: note("a"), kind: "attached_to" },
+      { from: att("f2"), to: note("a"), kind: "attached_to" },
+      { from: att("f3"), to: note("a"), kind: "attached_to" },
+    ];
+    const layout = fallbackLayout(input([note("a"), att("f1"), att("f2"), att("f3")], edges));
+    const f1 = layout.get(key(att("f1")))!;
+    const f2 = layout.get(key(att("f2")))!;
+    const f3 = layout.get(key(att("f3")))!;
+    expect(distance(f1, f2)).toBeGreaterThanOrEqual(150);
+    expect(distance(f1, f3)).toBeGreaterThanOrEqual(150);
+    expect(distance(f2, f3)).toBeGreaterThanOrEqual(150);
   });
 });
 
@@ -93,11 +109,13 @@ describe("arrangeLayout", () => {
     expect(distance(grand, root)).toBeGreaterThan(distance(child, root));
   });
 
-  test("parks an attachment next to its anchor", () => {
+  test("parks an attachment next to its anchor without overlap", () => {
     const nodes = [note("root"), att("f1")];
     const edges: LayoutEdge[] = [{ from: att("f1"), to: note("root"), kind: "attached_to" }];
     const layout = arrangeLayout(input(nodes, edges));
-    expect(distance(layout.get(key(note("root")))!, layout.get(key(att("f1")))!)).toBeLessThan(200);
+    const d = distance(layout.get(key(note("root")))!, layout.get(key(att("f1")))!);
+    expect(d).toBeGreaterThanOrEqual(200);
+    expect(d).toBeLessThanOrEqual(360);
   });
 
   test("survives a cycle without losing nodes", () => {

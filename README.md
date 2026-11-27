@@ -65,10 +65,13 @@ node (both unlinkable).
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
-centres the selection, `R` reloads the snapshot, `a` arranges and `f` fits.
-Counts work (`3j`). `Space` (or a double-click) toggles the detail panel, which
-is an overlay and never resizes the canvas; clicking the background pans
-without clearing the selection — `Esc` closes the panel, then clears.
+centres the selection, `R` reloads the snapshot, `a` arranges **the selected
+subtree** (or the whole map when nothing is selected) and `f` fits. Counts work
+(`3j`). Zoom/pan: `+`/`=` zoom in, `-` zoom out, `0` resets zoom, arrow keys pan.
+`Space` (or a double-click) toggles the detail panel, which is an overlay and
+never resizes the canvas; clicking the background pans without clearing the
+selection — `Esc` closes the panel, then clears. `?` opens the full keyboard
+cheatsheet.
 `/` opens the search overlay: an autocomplete list (title · type · #tags) where
 `Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the panel and centres
 the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
@@ -81,14 +84,17 @@ undo that restores them, `m` re-parents only the selection roots (descendants
 follow automatically), and `Esc` clears the selection. The status line shows
 the selection size.
 
-Editing: `i` renames (Vim-style line above the status bar), `o` creates a
-sibling, `O` a root, `Tab` a child, `dd` soft-deletes, `m` moves the note under
-another parent, `t` edits tags (comma-separated), `e` opens the markdown body
-in a CodeMirror editor with vim keys, `L` creates a relation (kind first, then
-the target note). `u` undoes the last create/rename/body/tags/relation/
-delete/move (delete restores the note with its relations). The detail panel
-lists relations with an unlink button and attachment rows with **Preview**
-(lightbox with wheel zoom and pan) and **Focus on map**.
+Editing: `i` renames (Vim-style line above the status bar), `t` edits **tags**
+(existing tags as chips with ×, typing shows suggestions from tags already used
+in the graph, `Ctrl+o` saves), `o` creates a sibling, `O` a root, `Tab` a child,
+`dd` soft-deletes, `m` moves the note under another parent, `e` opens the
+markdown body in a CodeMirror editor with vim keys (starts in insert mode; `:w`
+saves, `:q` closes, `:wq` both), `L` creates a relation (kind first, then the
+target note). `u` undoes the last create/rename/body/tags/relation/delete/move
+(delete restores the note with its relations). The detail panel lists relations
+with a **focus** button (camera only — selection and panel stay put) and an
+unlink button, and attachment rows with **Preview** (lightbox with wheel zoom
+and pan) and **Focus on map**.
 
 `M` toggles **position mode**: `hjkl` nudges the selection by 24 px (`HJKL` by
 120 px, counts multiply the step), so nodes and groups move without a mouse;
@@ -377,5 +383,7 @@ Stage 14 (done): command palette, ex commands in the body editor, lazy-loaded
 editor chunk. Stage 15 (done): visual subtree selection with group drag,
 group delete (one undo) and group re-parent. Stage 16 (done): panel overlay,
 shared list pickers, search autocomplete. Stage 17 (done): tags, relations UI,
-attachment lightbox/focus, keyboard position mode. Next is desktop packaging
-(see `PLAN.md`).
+attachment lightbox/focus, keyboard position mode. Stage 18 (done):
+manual-testing fixes — working body editor, overlay bars without jitter,
+subtree arrange, keyboard camera, redesigned tags, camera-only focus and a
+help dialog. Next: single binary + acceptance tests (see `PLAN.md`).

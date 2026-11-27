@@ -4,20 +4,15 @@ import { api } from "../api/client";
 import type { GraphIndex, NodeRef } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
 import { cachedThumbnail, loadThumbnail } from "../thumbnails/cache";
-import { centerOn, ensureVisible } from "../keyboard/navigate";
-import { drawGraph, FILE_H, FILE_W, NOTE_H, NOTE_W, type Rect } from "./renderer";
-import {
-  fitViewport,
-  panBy,
-  screenToWorld,
-  zoomAt,
-  type Vec,
-  type Viewport,
-} from "./viewport";
+import { ensureVisible } from "../keyboard/navigate";import { drawGraph, FILE_H, FILE_W, NOTE_H, NOTE_W, type Rect } from "./renderer";
+import { panBy, screenToWorld, zoomAt, type Vec, type Viewport } from "./viewport";
 
 interface Props {
   index: GraphIndex;
   positions: Map<string, Vec>;
+  viewport: Viewport;
+  onViewportChange: (viewport: Viewport) => void;
+  onResize: (size: { w: number; h: number }) => void;
   selected: string | null;
   /** Visual-mode selection (includes the primary when selected). */
   selectedKeys: Set<string>;
@@ -27,10 +22,6 @@ interface Props {
   onTogglePanel: (key: string) => void;
   /** Files dropped on the canvas; ref is the node under the cursor, if any. */
   onDropFiles: (ref: NodeRef | null, files: File[]) => void;
-  /** Increment to fit the current graph in view. */
-  fitSignal: number;
-  /** Increment to centre the selected node. */
-  centerSignal: number;
 }
 
 type Drag =
@@ -50,14 +41,15 @@ type Drag =
 export function CanvasView({
   index,
   positions,
+  viewport,
+  onViewportChange,
+  onResize,
   selected,
   selectedKeys,
   onSelect,
   onMove,
   onTogglePanel,
   onDropFiles,
-  fitSignal,
-  centerSignal,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -66,7 +58,6 @@ export function CanvasView({
   const centeredRef = useRef(false);
 
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [hover, setHover] = useState<string | null>(null);
   const [dragPos, setDragPos] = useState<Map<string, Vec> | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -80,6 +71,10 @@ export function CanvasView({
   viewportRef.current = viewport;
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  const onViewportRef = useRef(onViewportChange);
+  onViewportRef.current = onViewportChange;
+  const onResizeRef = useRef(onResize);
+  onResizeRef.current = onResize;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -87,7 +82,9 @@ export function CanvasView({
     const observer = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect;
       if (box) {
-        setSize({ w: Math.max(1, Math.round(box.width)), h: Math.max(1, Math.round(box.height)) });
+        const next = { w: Math.max(1, Math.round(box.width)), h: Math.max(1, Math.round(box.height)) };
+        setSize(next);
+        onResizeRef.current(next);
       }
     });
     observer.observe(el);
@@ -98,7 +95,7 @@ export function CanvasView({
   useEffect(() => {
     if (!centeredRef.current && size.w > 0) {
       centeredRef.current = true;
-      setViewport({ x: size.w / 2, y: size.h / 2, zoom: 1 });
+      onViewportRef.current({ x: size.w / 2, y: size.h / 2, zoom: viewportRef.current.zoom });
     }
   }, [size]);
 
@@ -162,25 +159,8 @@ export function CanvasView({
     });
   }, [index, effective, viewport, size, selected, selectedKeys, hover, thumbVersion]);
 
-  // Fit is an explicit command (toolbar / later a Vim command), not a
-  // reaction to every positions change — dragging must not move the camera.
-  useEffect(() => {
-    if (fitSignal <= 0 || size.w === 0 || positions.size === 0) return;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const p of positions.values()) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
-    setViewport(fitViewport({ minX, minY, maxX, maxY }, size.w, size.h));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- explicit command
-  }, [fitSignal]);
-
-  // Keep the keyboard selection on screen; zz (centerSignal) centres it hard.
+  // Keep the keyboard selection on screen; the camera is owned by the parent
+  // and only nudged here when the selection would leave the viewport.
   useEffect(() => {
     if (!selected) return;
     const pos = positionsRef.current.get(selected);
@@ -193,15 +173,8 @@ export function CanvasView({
       viewportRef.current,
       sizeRef.current,
     );
-    if (next) setViewport(next);
+    if (next) onViewportRef.current(next);
   }, [selected]);
-
-  useEffect(() => {
-    if (centerSignal <= 0 || !selected) return;
-    const pos = positionsRef.current.get(selected);
-    if (!pos) return;
-    setViewport(centerOn(pos, viewportRef.current.zoom, sizeRef.current));
-  }, [centerSignal]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -213,7 +186,7 @@ export function CanvasView({
       const rect = canvas.getBoundingClientRect();
       const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       const factor = Math.exp(-e.deltaY * 0.0015);
-      setViewport((v) => zoomAt(v, point, v.zoom * factor));
+      onViewportRef.current(zoomAt(viewportRef.current, point, viewportRef.current.zoom * factor));
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
@@ -284,7 +257,9 @@ export function CanvasView({
       return;
     }
     if (drag.mode === "pan") {
-      setViewport(panBy(drag.viewport, screen.x - drag.start.x, screen.y - drag.start.y));
+      onViewportRef.current(
+        panBy(drag.viewport, screen.x - drag.start.x, screen.y - drag.start.y),
+      );
       return;
     }
     const dx = world.x - drag.startWorld.x;

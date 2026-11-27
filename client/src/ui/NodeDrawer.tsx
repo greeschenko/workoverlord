@@ -26,7 +26,7 @@ import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
 import { api } from "../api/client";
 import type { Attachment, Note } from "../api/types";
 import type { GraphIndex } from "../model/graph";
-import { parseNodeKey } from "../model/graph";
+import { attachmentRef, nodeKey, parseNodeKey } from "../model/graph";
 import {
   attachmentsLinkableTo,
   linkableNotesForAttachment,
@@ -48,7 +48,7 @@ export interface NodeActions {
   onRelate: (noteID: string) => void;
   onRemoveRelation: (fromID: string, toID: string, kind: string) => void;
   onPreview: (attachmentID: string) => void;
-  onFocus: (attachmentID: string) => void;
+  onFocus: (key: string) => void;
 }
 
 interface Props {
@@ -117,8 +117,19 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-        <Chip size="small" label={note.type} color="primary" variant="outlined" />
-        <Chip size="small" label={note.privacy} variant="outlined" />
+        <Chip size="small" label={`type: ${note.type}`} color="primary" variant="outlined" />
+        <Chip size="small" label={`privacy: ${note.privacy}`} variant="outlined" />
+      </Box>
+
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
+        <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+          TAGS
+        </Typography>
+        {(note.tags ?? []).length === 0 && (
+          <Typography variant="caption" color="text.disabled">
+            none
+          </Typography>
+        )}
         {(note.tags ?? []).map((tag) => (
           <Chip
             key={tag}
@@ -127,6 +138,9 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
             onDelete={actions.busy ? undefined : () => actions.onRemoveTag(note.id, tag)}
           />
         ))}
+        <IconButton size="small" onClick={() => actions.onEditTags(note.id)} disabled={actions.busy}>
+          <SellIcon fontSize="small" />
+        </IconButton>
       </Box>
 
       {note.task && (
@@ -245,10 +259,20 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
                       : `${r.kind} → (outgoing)`
                 }
               />
+              <Tooltip title="Focus on map">
+                <IconButton
+                  size="small"
+                  aria-label="focus relation"
+                  onClick={() => actions.onFocus(nodeKey({ kind: "note", id: r.otherID }))}
+                >
+                  <CenterFocusStrongIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
               <Tooltip title="Remove relation">
                 <span>
                   <IconButton
                     size="small"
+                    aria-label="remove relation"
                     disabled={actions.busy}
                     onClick={() => actions.onRemoveRelation(r.from, r.to, r.kind)}
                   >
@@ -313,12 +337,16 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
                 }`}
               />
               <Tooltip title="Preview">
-                <IconButton size="small" onClick={() => actions.onPreview(a.id)}>
+                <IconButton size="small" aria-label="preview" onClick={() => actions.onPreview(a.id)}>
                   <VisibilityIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
               <Tooltip title="Focus on map">
-                <IconButton size="small" onClick={() => actions.onFocus(a.id)}>
+                <IconButton
+                  size="small"
+                  aria-label="focus"
+                  onClick={() => actions.onFocus(nodeKey(attachmentRef(a.id)))}
+                >
                   <CenterFocusStrongIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
@@ -539,6 +567,7 @@ interface NoteRelationRow {
   kind: string;
   direction: "in" | "out";
   title: string;
+  otherID: string;
 }
 
 // relationsForNote lists stored note↔note edges touching the note. Undirected
@@ -555,6 +584,7 @@ function relationsForNote(index: GraphIndex, noteID: string): NoteRelationRow[] 
         kind: edge.kind,
         direction: "out",
         title: index.notes.get(edge.to.id)?.title ?? edge.to.id,
+        otherID: edge.to.id,
       });
     } else if (edge.to.id === noteID) {
       rows.push({
@@ -563,6 +593,7 @@ function relationsForNote(index: GraphIndex, noteID: string): NoteRelationRow[] 
         kind: edge.kind,
         direction: "in",
         title: index.notes.get(edge.from.id)?.title ?? edge.from.id,
+        otherID: edge.from.id,
       });
     }
   }

@@ -66,10 +66,9 @@ export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: 
       </Box>
       <Box
         component="span"
-        sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", lg: "block" } }}
+        sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", md: "block" } }}
       >
-        hjkl move · Space panel · i rename · t tags · e body · o/O/Tab new · dd delete · m
-        move · L relate · M position · V select · u undo · / search · : commands
+        hjkl move · / search · : commands · ? help
       </Box>
     </Box>
   );

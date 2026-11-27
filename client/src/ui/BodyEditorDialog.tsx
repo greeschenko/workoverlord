@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -8,7 +8,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
 import { EditorView, basicSetup } from "codemirror";
 import { markdown } from "@codemirror/lang-markdown";
-import { vim, Vim } from "@replit/codemirror-vim";
+import { getCM, vim, Vim } from "@replit/codemirror-vim";
 
 interface Props {
   open: boolean;
@@ -23,18 +23,57 @@ interface Props {
 // vim (leaving insert mode), so the dialog deliberately ignores Esc and closes
 // through Cancel / the backdrop. Ex commands: :w saves, :q closes, :wq does
 // both.
+//
+// The editor is created from a callback ref, not from an effect: MUI Dialog
+// mounts its children through the transition after the parent's effects run,
+// so a ref read inside useEffect is still nil and the editor never appeared.
 export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: Props) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
   const saveRef = useRef(onSave);
   const closeRef = useRef(onClose);
-  const bodyRef = useRef(body);
   saveRef.current = onSave;
   closeRef.current = onClose;
-  bodyRef.current = body;
 
-  // Register the ex commands once; refs keep them pointing at the live
-  // dialog's callbacks.
+  const destroy = useCallback(() => {
+    viewRef.current?.destroy();
+    viewRef.current = null;
+  }, []);
+
+  const attachHost = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) {
+        destroy();
+        return;
+      }
+      destroy();
+      const view = new EditorView({
+        doc: bodyRef.current,
+        extensions: [
+          basicSetup,
+          markdown(),
+          // Show the vim mode line (-- INSERT -- / -- NORMAL --).
+          vim({ status: true }),
+          EditorView.theme({
+            "&": { fontSize: "13px", height: "100%" },
+            ".cm-scroller": { overflow: "auto" },
+          }),
+        ],
+        parent: el,
+      });
+      viewRef.current = view;
+      view.focus();
+      // A body editor exists to type: start in insert mode. Vim users press
+      // Esc to reach normal mode for motions.
+      const cm = getCM(view);
+      if (cm) Vim.handleKey(cm, "i", "user");
+      view.focus();
+    },
+    [destroy],
+  );
+
+  // Register ex commands once; refs keep them pointing at the live dialog.
   useEffect(() => {
     const save = () => {
       saveRef.current(viewRef.current?.state.doc.toString() ?? bodyRef.current);
@@ -53,29 +92,6 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
     };
   }, []);
 
-  useEffect(() => {
-    if (!open || !hostRef.current) return;
-    const view = new EditorView({
-      doc: body,
-      extensions: [
-        basicSetup,
-        markdown(),
-        vim(),
-        EditorView.theme({
-          "&": { fontSize: "13px", height: "100%" },
-          ".cm-scroller": { overflow: "auto" },
-        }),
-      ],
-      parent: hostRef.current,
-    });
-    viewRef.current = view;
-    view.focus();
-    return () => {
-      view.destroy();
-      viewRef.current = null;
-    };
-  }, [open, body]);
-
   return (
     <Dialog
       open={open}
@@ -91,11 +107,14 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
           {title}
         </Box>
         <Typography variant="caption" color="text.secondary">
-          markdown · vim mode
+          markdown · vim (i insert · Esc normal)
         </Typography>
       </DialogTitle>
       <DialogContent dividers sx={{ p: 0 }}>
-        <Box ref={hostRef} sx={{ height: "55vh", "& .cm-editor": { height: "100%" } }} />
+        <Box
+          ref={attachHost}
+          sx={{ height: "55vh", "& .cm-editor": { height: "100%" }, "& .cm-content": { minHeight: "100%" } }}
+        />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>

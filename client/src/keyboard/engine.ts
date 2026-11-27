@@ -42,7 +42,12 @@ export type Command =
   | { type: "edit-tags" }
   | { type: "relate" }
   | { type: "nudge"; direction: Direction; step: number }
-  | { type: "move-mode"; enabled: boolean };
+  | { type: "move-mode"; enabled: boolean }
+  | { type: "zoom-in" }
+  | { type: "zoom-out" }
+  | { type: "zoom-reset" }
+  | { type: "pan"; dx: number; dy: number }
+  | { type: "help" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -66,6 +71,11 @@ function reset(state: EngineState): EngineState {
 
 export function reduce(state: EngineState, key: string): ReduceResult {
   if (state.moveMode) return reduceMove(state, key);
+
+  // A leading 0 resets the zoom; after another digit it is part of the count.
+  if (key === "0" && state.count === "") {
+    return { state: reset(state), commands: [{ type: "zoom-reset" }] };
+  }
 
   // Digits build a count. A leading zero is not a count on its own.
   if (key.length === 1 && key >= "0" && key <= "9") {
@@ -150,6 +160,21 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "command-open" }] };
     case "V":
       return { state: reset(state), commands: [{ type: "select-subtree" }] };
+    case "+":
+    case "=":
+      return { state: reset(state), commands: [{ type: "zoom-in" }] };
+    case "-":
+      return { state: reset(state), commands: [{ type: "zoom-out" }] };
+    case "ArrowLeft":
+      return { state: reset(state), commands: [{ type: "pan", dx: 80, dy: 0 }] };
+    case "ArrowRight":
+      return { state: reset(state), commands: [{ type: "pan", dx: -80, dy: 0 }] };
+    case "ArrowUp":
+      return { state: reset(state), commands: [{ type: "pan", dx: 0, dy: 80 }] };
+    case "ArrowDown":
+      return { state: reset(state), commands: [{ type: "pan", dx: 0, dy: -80 }] };
+    case "?":
+      return { state: reset(state), commands: [{ type: "help" }] };
     default:
       return { state: reset(state), commands: [] };
   }

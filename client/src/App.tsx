@@ -12,11 +12,20 @@ import { descendantNoteIDs, movePlan, noteNodeKey, siblingParents } from "./edit
 import { isEditableTarget } from "./keyboard/editable";
 import { useVimKeyboard } from "./keyboard/useVimKeyboard";
 import { arrangeLayout, fallbackLayout } from "./layout/layout";
-import type { Vec } from "./canvas/viewport";
+import {
+  fitViewport,
+  identityViewport,
+  panBy,
+  zoomAt,
+  type Vec,
+  type Viewport,
+} from "./canvas/viewport";
+import { centerOn } from "./keyboard/navigate";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
-import { selectionRoots, subtreeKeys } from "./model/selection";
+import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
 import { CommandBar } from "./ui/CommandBar";
+import { HelpDialog } from "./ui/HelpDialog";
 import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
 import { MoveDialog } from "./ui/MoveDialog";
@@ -25,6 +34,8 @@ import { RelateDialog, type RelatableKind } from "./ui/RelateDialog";
 import { RenameBar } from "./ui/RenameBar";
 import { SearchBar } from "./ui/SearchBar";
 import { StatusBar } from "./ui/StatusBar";
+import { TagsBar } from "./ui/TagsBar";
+import { allTags as collectTags } from "./model/tags";
 
 // CodeMirror only loads when the body editor opens, keeping the initial
 // bundle small.
@@ -51,8 +62,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fitSignal, setFitSignal] = useState(0);
-  const [centerSignal, setCenterSignal] = useState(0);
   const [rename, setRename] = useState<{ id: string; value: string } | null>(null);
   const [move, setMove] = useState<{ ids: string[]; parents: Record<string, string[]> } | null>(null);
   const [bodyEdit, setBodyEdit] = useState<{ id: string } | null>(null);
@@ -63,9 +72,12 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOriginRef = useRef<string | null>(null);
   const lastSearchRef = useRef<{ keys: string[]; index: number }>({ keys: [], index: -1 });
-  const [tagsEdit, setTagsEdit] = useState<{ id: string; value: string } | null>(null);
+  const [tagsEdit, setTagsEdit] = useState<{ id: string; tags: string[] } | null>(null);
   const [previewID, setPreviewID] = useState<string | null>(null);
   const [relate, setRelate] = useState<{ sourceID: string; kind: RelatableKind | null } | null>(null);
+  const [viewport, setViewport] = useState<Viewport>(identityViewport);
+  const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -100,6 +112,55 @@ export default function App() {
     setSelected(key);
     setSelectedKeys(new Set(key ? [key] : []));
     if (!key) setPanelOpen(false);
+  }, []);
+
+  // Camera helpers: the canvas is controlled from here so keyboard zoom, pan
+  // and "focus" (centre without selecting) share one source of truth.
+  const focusOn = useCallback(
+    (key: string | null) => {
+      if (!key || canvasSize.w === 0) return;
+      const pos = positions.get(key);
+      if (!pos) return;
+      setViewport(centerOn(pos, viewport.zoom, canvasSize));
+    },
+    [positions, canvasSize, viewport.zoom],
+  );
+
+  const fitPositions = useCallback(
+    (map: Map<string, Vec>) => {
+      if (map.size === 0 || canvasSize.w === 0) return;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const pos of map.values()) {
+        minX = Math.min(minX, pos.x);
+        minY = Math.min(minY, pos.y);
+        maxX = Math.max(maxX, pos.x);
+        maxY = Math.max(maxY, pos.y);
+      }
+      setViewport(fitViewport({ minX, minY, maxX, maxY }, canvasSize.w, canvasSize.h));
+    },
+    [canvasSize],
+  );
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      if (canvasSize.w === 0) return;
+      const center = { x: canvasSize.w / 2, y: canvasSize.h / 2 };
+      setViewport((v) => zoomAt(v, center, v.zoom * factor));
+    },
+    [canvasSize],
+  );
+
+  const resetZoom = useCallback(() => {
+    if (canvasSize.w === 0) return;
+    const center = { x: canvasSize.w / 2, y: canvasSize.h / 2 };
+    setViewport((v) => zoomAt(v, center, 1));
+  }, [canvasSize]);
+
+  const panByScreen = useCallback((dx: number, dy: number) => {
+    setViewport((v) => panBy(v, dx, dy));
   }, []);
 
   const moveNodes = useCallback(async (moves: { ref: NodeRef; pos: Vec }[]) => {
@@ -406,23 +467,38 @@ export default function App() {
     if (!index) return;
     setBusy(true);
     try {
-      const arranged = arrangeLayout({ nodes: index.nodes, edges: index.edges, stored: index.stored });
-      setPositions(arranged);
+      // With a selection, arrange only its subtree around the root's current
+      // spot; without one, arrange the whole map around the origin.
+      const keys = selected
+        ? subtreeWithAttachments(index, subtreeKeys(index, selected))
+        : null;
+      const nodes = keys ? index.nodes.filter((n) => keys.has(nodeKey(n))) : index.nodes;
+      const edges = keys
+        ? index.edges.filter(
+            (e) => keys.has(nodeKey(e.from)) && keys.has(nodeKey(e.to)),
+          )
+        : index.edges;
+      const center = selected ? positions.get(selected) ?? { x: 0, y: 0 } : { x: 0, y: 0 };
+      const arranged = arrangeLayout({ nodes, edges, stored: new Map(), center });
+      const merged = new Map(positions);
+      for (const [key, pos] of arranged) merged.set(key, pos);
+      setPositions(merged);
       await api.putCanvasNodes(
         [...arranged].map(([key, pos]) => {
           const ref = parseNodeKey(key);
           return { kind: ref.kind, id: ref.id, x: pos.x, y: pos.y };
         }),
       );
-      setFitSignal((n) => n + 1);
+      if (selected) focusOn(selected);
+      else fitPositions(merged);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
-  }, [index]);
+  }, [index, selected, positions, focusOn, fitPositions]);
 
-  const fit = useCallback(() => setFitSignal((n) => n + 1), []);
+  const fit = useCallback(() => fitPositions(positions), [fitPositions, positions]);
 
   const togglePanelForSelection = useCallback(() => {
     if (selected) setPanelOpen((open) => !open);
@@ -456,9 +532,9 @@ export default function App() {
       setSearchOpen(false);
       selectOnly(key);
       setPanelOpen(true);
-      setCenterSignal((n) => n + 1);
+      focusOn(key);
     },
-    [selectOnly],
+    [selectOnly, focusOn],
   );
 
   const noteSearchMatches = useCallback((keys: string[], active: string | null) => {
@@ -473,9 +549,9 @@ export default function App() {
       const next = (((current + delta) % keys.length) + keys.length) % keys.length;
       lastSearchRef.current = { keys, index: next };
       selectOnly(keys[next]);
-      setCenterSignal((n) => n + 1);
+      focusOn(keys[next]);
     },
-    [selected, selectOnly],
+    [selected, selectOnly, focusOn],
   );
 
   const searchItems = useMemo<PickerItem[]>(() => {
@@ -500,6 +576,8 @@ export default function App() {
     }
     return items;
   }, [index]);
+
+  const tagPool = useMemo(() => (index ? collectTags(index) : []), [index]);
 
   const applyTags = useCallback(
     async (noteID: string, tags: string[]) => {
@@ -533,21 +611,20 @@ export default function App() {
       const id = noteIDFromKey(selectedKey);
       if (!id || !index) return;
       const note = index.notes.get(id);
-      if (note) setTagsEdit({ id, value: (note.tags ?? []).join(", ") });
+      if (note) setTagsEdit({ id, tags: note.tags ?? [] });
     },
     [index],
   );
 
-  const submitTags = useCallback(async () => {
-    if (!tagsEdit) return;
-    const tags = tagsEdit.value
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean);
-    const id = tagsEdit.id;
-    setTagsEdit(null);
-    await applyTags(id, tags);
-  }, [tagsEdit, applyTags]);
+  const saveTags = useCallback(
+    async (tags: string[]) => {
+      if (!tagsEdit) return;
+      const id = tagsEdit.id;
+      setTagsEdit(null);
+      await applyTags(id, tags);
+    },
+    [tagsEdit, applyTags],
+  );
 
   const removeTag = useCallback(
     (noteID: string, tag: string) => {
@@ -558,15 +635,6 @@ export default function App() {
       );
     },
     [index, applyTags],
-  );
-
-  const focusAttachment = useCallback(
-    (attachmentID: string) => {
-      selectOnly(nodeKey(attachmentRef(attachmentID)));
-      setPanelOpen(true);
-      setCenterSignal((n) => n + 1);
-    },
-    [selectOnly],
   );
 
   const startRelate = useCallback(
@@ -653,7 +721,7 @@ export default function App() {
     { index, positions, selected },
     {
       onSelect: selectOnly,
-      onCenter: () => setCenterSignal((n) => n + 1),
+      onCenter: (key) => focusOn(key),
       onArrange: () => {
         void arrange();
       },
@@ -689,6 +757,10 @@ export default function App() {
       onRelate: startRelate,
       onNudge: nudge,
       onMoveMode: () => {},
+      onZoom: zoomBy,
+      onZoomReset: resetZoom,
+      onPan: panByScreen,
+      onHelp: () => setHelpOpen(true),
     },
   );
 
@@ -721,7 +793,7 @@ export default function App() {
       void arrange();
     },
     fit,
-    center: () => setCenterSignal((n) => n + 1),
+    center: () => focusOn(selected),
     reload: () => {
       void load();
     },
@@ -743,6 +815,7 @@ export default function App() {
     togglePanel: togglePanelForSelection,
     editTags: () => startEditTags(selected),
     relate: () => startRelate(selected),
+    help: () => setHelpOpen(true),
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -785,6 +858,9 @@ export default function App() {
           <CanvasView
             index={index}
             positions={positions}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            onResize={setCanvasSize}
             selected={selected}
             selectedKeys={selectedKeys}
             onSelect={selectOnly}
@@ -793,8 +869,6 @@ export default function App() {
             }}
             onTogglePanel={togglePanelFor}
             onDropFiles={handleDrop}
-            fitSignal={fitSignal}
-            centerSignal={centerSignal}
           />
         ) : (
           <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}>
@@ -819,7 +893,8 @@ export default function App() {
               },
               onRename: (noteID) => setRename({ id: noteID, value: index.notes.get(noteID)?.title ?? "" }),
               onEditBody: (noteID) => setBodyEdit({ id: noteID }),
-              onEditTags: (noteID) => setTagsEdit({ id: noteID, value: (index.notes.get(noteID)?.tags ?? []).join(", ") }),
+              onEditTags: (noteID) =>
+                setTagsEdit({ id: noteID, tags: index.notes.get(noteID)?.tags ?? [] }),
               onRemoveTag: (noteID, tag) => {
                 void removeTag(noteID, tag);
               },
@@ -828,7 +903,7 @@ export default function App() {
                 void removeRelation(fromID, toID, kind);
               },
               onPreview: (attachmentID) => setPreviewID(attachmentID),
-              onFocus: (attachmentID) => focusAttachment(attachmentID),
+              onFocus: (key) => focusOn(key),
               onMove: (noteID) =>
                 setMove({
                   ids: [noteID],
@@ -849,39 +924,56 @@ export default function App() {
             {error}
           </Alert>
         )}
+        {/* Bottom bars overlay the canvas: opening search/palette/rename/tags
+            must never resize the map (same rule as the detail panel). */}
+        <Box
+          sx={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 9,
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <SearchBar
+            open={searchOpen}
+            items={searchItems}
+            onPreview={(key) => {
+              if (key) selectOnly(key);
+            }}
+            onConfirm={confirmSearch}
+            onClose={closeSearch}
+            onMatches={noteSearchMatches}
+          />
+          <CommandBar
+            open={commandOpen}
+            context={commandContext}
+            onClose={() => setCommandOpen(false)}
+          />
+          {rename && (
+            <RenameBar
+              value={rename.value}
+              onChange={(value) => setRename({ ...rename, value })}
+              onSubmit={() => {
+                void submitRename();
+              }}
+              onCancel={() => setRename(null)}
+            />
+          )}
+          {tagsEdit && (
+            <TagsBar
+              tags={tagsEdit.tags}
+              allTags={tagPool}
+              onSave={(tags) => {
+                void saveTags(tags);
+              }}
+              onCancel={() => setTagsEdit(null)}
+            />
+          )}
+        </Box>
       </Box>
-      <SearchBar
-        open={searchOpen}
-        items={searchItems}
-        onPreview={(key) => {
-          if (key) selectOnly(key);
-        }}
-        onConfirm={confirmSearch}
-        onClose={closeSearch}
-        onMatches={noteSearchMatches}
-      />
-      <CommandBar open={commandOpen} context={commandContext} onClose={() => setCommandOpen(false)} />
-      {rename && (
-        <RenameBar
-          value={rename.value}
-          onChange={(value) => setRename({ ...rename, value })}
-          onSubmit={() => {
-            void submitRename();
-          }}
-          onCancel={() => setRename(null)}
-        />
-      )}
-      {tagsEdit && (
-        <RenameBar
-          label="tags"
-          value={tagsEdit.value}
-          onChange={(value) => setTagsEdit({ ...tagsEdit, value })}
-          onSubmit={() => {
-            void submitTags();
-          }}
-          onCancel={() => setTagsEdit(null)}
-        />
-      )}
       <StatusBar
         engine={engine}
         selectedTitle={selectedTitle}
@@ -911,6 +1003,7 @@ export default function App() {
         attachment={previewID ? index?.attachments.get(previewID) ?? null : null}
         onClose={() => setPreviewID(null)}
       />
+      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <Suspense fallback={null}>
         <BodyEditorDialog
           open={!!bodyEdit}

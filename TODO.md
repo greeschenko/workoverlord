@@ -750,6 +750,52 @@ edges, media viewing and mouse-free positioning.
   stray `dd` cannot delete while arranging. Group movement persists per
   keypress; batching/debouncing is not needed at personal scale.
 
+## Stage 18 — Manual-testing fixes ✅ done
+
+Purpose: close the nine issues found in the first real manual session before
+packaging.
+
+### Red phase (specs) → Green
+
+- [x] Engine red/green: zoom (`+`/`=`/`-`), zoom reset (leading `0`), pan
+      (arrow keys), help (`?`); move-mode tests kept green
+- [x] Tags red/green: `allTags` (unique, case-insensitive order with a
+      deterministic tie-break) and `suggestTags` (empty query, exclude selected,
+      cap) — pure Vitest specs
+- [x] Selection red/green: `subtreeWithAttachments` includes file nodes hanging
+      off subtree notes
+- [x] Layout red/green: attachment ring 260 px; tests assert distance from the
+      anchor and between sibling files (fallback + arrange)
+- [x] Body editor: root cause found (MUI Dialog mounts children after the
+      parent effect, host ref nil); reworked as a callback-ref editor, starts
+      in insert mode, vim status line; verified typing + saving via Chromium
+- [x] Overlays: search/palette/rename/tags moved into an absolute bottom
+      container; canvas dimensions verified unchanged while open
+- [x] Arrange subtree around the selected root; outside positions untouched
+      (verified via `/canvas/nodes` before/after)
+- [x] Tags editor with chips + suggestions + Ctrl+o save; metadata chips
+      relabelled `type:` / `privacy:`
+- [x] Focus semantics: camera-only for attachments and relations; selection
+      kept (verified in Chromium)
+- [x] Help dialog grouped by topic; status bar keeps a short hint
+- [x] Playwright + Chromium installed (harness for Stage 19)
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (101), Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- The engine never owns text; every bar/picker is an input. `?`, `0`, arrows
+  are engine keys only outside inputs.
+- The viewport is owned by the app (controlled canvas). Pointer, keyboard,
+  fit, focus and arrange all mutate the same camera state.
+- Arrange is context-sensitive: selection → its subtree; no selection → whole
+  map. Positions outside the arranged subtree are never touched.
+- Focus = centre the camera, nothing else. Selecting, opening the panel and
+  centring remain the explicit search-confirm gesture.
+- Tags are edited as a draft set; saving is one PATCH and one undo entry.
+  Type/privacy are metadata, not tags.
+- Attachment layout radius is a visual contract (≥200 px from the anchor,
+  ≥150 px apart) and is unit-tested.
+
 ## Backlog / decisions
 
 ### Resolved

@@ -441,6 +441,43 @@ green with its own TDD red phase before the next begins.
 - Tests: engine grammar for tags/relate/move mode (24 engine specs), registry
   entries for the new commands; 93 client specs total.
 
+## Stage 18 — Manual-testing fixes: editor, overlays, tags, help ✅ (done)
+
+- **Body editor actually renders**: the CodeMirror view is now created from a
+  **callback ref**, because MUI Dialog mounts its children through the
+  transition *after* the parent's effects, so the old `useEffect` always saw a
+  nil host ref. The editor focuses itself and starts in **insert mode**
+  (`Vim.handleKey(cm, "i")`), with the vim mode line enabled; `:w`/`:q`/`:wq`
+  work, and Save was verified against the API in a real Chromium.
+- **No more map jitter from bottom bars**: search, palette, rename and tags are
+  absolute overlays inside the canvas area, like the detail panel. Opening any
+  of them no longer changes the canvas size (verified by comparing the canvas
+  box before/after in Playwright).
+- **Arrange respects the selection**: `a` lays out only the selected subtree,
+  centred on the root's current position; all other nodes keep their
+  positions. With no selection it still arranges the whole map. Attachments
+  hanging off subtree notes are included.
+- **Keyboard camera**: `+`/`=` zoom in, `-` zoom out, leading `0` resets zoom,
+  arrow keys pan. The viewport is lifted into the app so keyboard, pointer,
+  fit, focus and arrange share one source of truth.
+- **Tags editor redesign**: chips for the current tags with `×`, a suggestion
+  list of tags already used in the graph while typing, `Ctrl+j/k` and
+  `Enter` to add, Backspace on an empty field to remove the last chip,
+  `Ctrl+o`/Save to apply (one PATCH + undo), `Esc` to cancel.
+- **Metadata vs tags clarified**: the panel labels `type: …` and
+  `privacy: …` separately; the TAGS section shows only real tags and its own
+  edit affordance.
+- **Focus is camera-only**: attachment and relation "focus" buttons centre the
+  node without changing the selection or opening the panel (verified in
+  Chromium). Search confirm remains select + panel + centre.
+- **Help**: `?` opens a grouped shortcut cheatsheet (navigation, camera,
+  panel/search, editing, selection/position, lists); the status bar keeps a
+  short always-visible hint (`hjkl · / · : · ?`).
+- **Attachment layout**: ring radius raised to 260 px with the existing angular
+  fan; tests now assert ≥200 px from the anchor and ≥150 px between files (the
+  old 130 px overlapped the 210 px note and 132 px file nodes).
+- Playwright + Chromium installed as the acceptance harness for the next stage.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

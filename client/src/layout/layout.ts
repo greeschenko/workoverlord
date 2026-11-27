@@ -32,7 +32,10 @@ export interface LayoutInput {
 }
 
 const RING = 240;
-const ATTACH_RADIUS = 130;
+// Attachment ring: notes are 210px wide and file nodes 132px, so a small
+// radius would overlap the anchor. 260 clears both and gives neighbouring
+// files ~400px of separation at the default angle step.
+const ATTACH_RADIUS = 260;
 // Golden angle: successive points stay far apart without a grid.
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 

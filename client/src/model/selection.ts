@@ -16,6 +16,19 @@ export function subtreeKeys(index: GraphIndex, key: string): Set<string> {
   return keys;
 }
 
+// subtreeWithAttachments widens a subtree selection with every file node that
+// hangs off a note inside it (owner edge or explicit reuse link). Arrange uses
+// this so a subtree lands together with its files.
+export function subtreeWithAttachments(index: GraphIndex, keys: Set<string>): Set<string> {
+  const out = new Set(keys);
+  for (const edge of index.edges) {
+    if (edge.kind !== "attached_to") continue;
+    if (edge.from.kind !== "attachment" || edge.to.kind !== "note") continue;
+    if (out.has(nodeKey(edge.to))) out.add(nodeKey(edge.from));
+  }
+  return out;
+}
+
 // selectionRoots returns the selected notes that have no other selected note
 // above them in the part_of tree, sorted for deterministic API calls.
 export function selectionRoots(index: GraphIndex, keys: Set<string>): string[] {

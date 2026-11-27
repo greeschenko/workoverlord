@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { selectionRoots, subtreeKeys } from "./selection";
+import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./selection";
 import { buildIndex } from "./graph";
 import type { GraphSnapshot } from "../api/types";
 
@@ -54,6 +54,35 @@ describe("subtreeKeys", () => {
 
   test("an attachment selects only itself", () => {
     expect([...subtreeKeys(index, "attachment:f1")]).toEqual(["attachment:f1"]);
+  });
+
+  test("subtreeWithAttachments includes files hanging off subtree notes", () => {
+    const withFiles = buildIndex(snapshot({
+      notes: [note("a"), note("b"), note("c")],
+      relations: [{ from: "b", to: "a", kind: "part_of" }],
+      attachments: [
+        {
+          id: "f1",
+          note_id: "b",
+          filename: "photo.png",
+          mime: "image/png",
+          size: 10,
+          checksum: "f1".padEnd(64, "0"),
+          storage_key: "f1".padEnd(64, "0"),
+          privacy: "public",
+          scrubbed: true,
+          width: 10,
+          height: 10,
+          created_at: "2026-10-01T00:00:00Z",
+          updated_at: "2026-10-01T00:00:00Z",
+        },
+      ],
+    }));
+    expect([...subtreeWithAttachments(withFiles, subtreeKeys(withFiles, "note:a"))].sort()).toEqual([
+      "attachment:f1",
+      "note:a",
+      "note:b",
+    ]);
   });
 
   test("a key that is not in the index still selects itself", () => {

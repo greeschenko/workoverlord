@@ -22,6 +22,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     togglePanel: noop,
     editTags: noop,
     relate: noop,
+    help: noop,
     ...overrides,
   };
 }

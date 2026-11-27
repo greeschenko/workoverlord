@@ -33,6 +33,10 @@ export interface VimHandlers {
   onRelate: (selected: string | null) => void;
   onNudge: (direction: "h" | "j" | "k" | "l", step: number) => void;
   onMoveMode: (enabled: boolean) => void;
+  onZoom: (factor: number) => void;
+  onZoomReset: () => void;
+  onPan: (dx: number, dy: number) => void;
+  onHelp: () => void;
 }
 
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
@@ -153,6 +157,21 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "move-mode":
           h.onMoveMode(command.enabled);
+          break;
+        case "zoom-in":
+          h.onZoom(1.25);
+          break;
+        case "zoom-out":
+          h.onZoom(0.8);
+          break;
+        case "zoom-reset":
+          h.onZoomReset();
+          break;
+        case "pan":
+          h.onPan(command.dx, command.dy);
+          break;
+        case "help":
+          h.onHelp();
           break;
       }
     };
