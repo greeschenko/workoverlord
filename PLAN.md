@@ -418,6 +418,29 @@ green with its own TDD red phase before the next begins.
 - Tests: pure list filtering/wraparound (`listNav`), engine grammar updated
   (`R`, Space, `/`, palette, subtree), 87 client specs total.
 
+## Stage 17 — Tags, relations UI, attachment preview, position mode ✅ (done)
+
+- **Tags**: `t` opens a Vim-style comma-separated line; the panel shows chips
+  with `×` for single-tag removal. Both paths PATCH `tags` and push an undo
+  entry; the tags line is the same `RenameBar` component with a label.
+- **Relations UI**: `L` opens a two-step picker — relation kind
+  (`part_of`, `depends_on`, `derived_from`, `related_to`) then target note
+  (self and, for `part_of`, the whole subtree are excluded client-side; cycles
+  remain server-enforced). The panel lists incoming/outgoing edges with kind
+  and an unlink button (undo re-adds the edge). Palette entries mirror both.
+- **Attachment preview**: a full-screen lightbox for images (wheel zoom at the
+  cursor, drag to pan, double-click reset, +/−/reset buttons) and videos
+  (native controls); other files offer a direct link. Attachment rows now have
+  **Preview** and **Focus on map** actions — focus selects the file node and
+  centres it.
+- **Position mode (`M`)**: the engine gains a real mode: `hjkl` nudges the
+  selection by 24 px, `HJKL` by 120 px, counts multiply the step
+  (`3j` = 72 px). Edits/deletes are inert in this mode, `Esc`/`M` exits, and
+  the status line shows `MOVE`. The whole selection moves together and
+  persists through the usual bulk upsert.
+- Tests: engine grammar for tags/relate/move mode (24 engine specs), registry
+  entries for the new commands; 93 client specs total.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

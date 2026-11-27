@@ -9,6 +9,8 @@ export interface EngineState {
   count: string;
   /** Multi-key prefix typed so far ("g", "z", "d"). */
   pending: string;
+  /** Position mode: hjkl nudges selected nodes instead of navigating. */
+  moveMode: boolean;
 }
 
 export type Direction = "h" | "j" | "k" | "l";
@@ -36,7 +38,11 @@ export type Command =
   | { type: "move-note" }
   | { type: "undo" }
   | { type: "command-open" }
-  | { type: "select-subtree" };
+  | { type: "select-subtree" }
+  | { type: "edit-tags" }
+  | { type: "relate" }
+  | { type: "nudge"; direction: Direction; step: number }
+  | { type: "move-mode"; enabled: boolean };
 
 export interface ReduceResult {
   state: EngineState;
@@ -44,7 +50,7 @@ export interface ReduceResult {
 }
 
 export function initialEngineState(): EngineState {
-  return { count: "", pending: "" };
+  return { count: "", pending: "", moveMode: false };
 }
 
 function parseCount(count: string): number {
@@ -59,6 +65,8 @@ function reset(state: EngineState): EngineState {
 }
 
 export function reduce(state: EngineState, key: string): ReduceResult {
+  if (state.moveMode) return reduceMove(state, key);
+
   // Digits build a count. A leading zero is not a count on its own.
   if (key.length === 1 && key >= "0" && key <= "9") {
     if (key === "0" && state.count === "") return { state, commands: [] };
@@ -127,6 +135,15 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "create-child" }] };
     case "m":
       return { state: reset(state), commands: [{ type: "move-note" }] };
+    case "t":
+      return { state: reset(state), commands: [{ type: "edit-tags" }] };
+    case "L":
+      return { state: reset(state), commands: [{ type: "relate" }] };
+    case "M":
+      return {
+        state: { ...reset(state), moveMode: true },
+        commands: [{ type: "move-mode", enabled: true }],
+      };
     case "u":
       return { state: reset(state), commands: [{ type: "undo" }] };
     case ":":
@@ -136,4 +153,43 @@ export function reduce(state: EngineState, key: string): ReduceResult {
     default:
       return { state: reset(state), commands: [] };
   }
+}
+
+// Position mode: hjkl nudges the selection by 24px (HJKL by 120px), counts
+// multiply the step. Only M, Esc, digits and the eight nudge keys are active;
+// everything else is ignored so a misplaced key never deletes or renames.
+const NUDGE_STEP = 24;
+const NUDGE_BIG_STEP = 120;
+
+function reduceMove(state: EngineState, key: string): ReduceResult {
+  if (key.length === 1 && key >= "0" && key <= "9") {
+    if (key === "0" && state.count === "") return { state, commands: [] };
+    if (state.count.length >= 4) return { state, commands: [] };
+    return { state: { ...state, count: state.count + key, pending: "" }, commands: [] };
+  }
+
+  if (key === "M" || key === "Escape") {
+    return {
+      state: { count: "", pending: "", moveMode: false },
+      commands: [{ type: "move-mode", enabled: false }],
+    };
+  }
+
+  const count = parseCount(state.count);
+  const lower = key.toLowerCase();
+  if (lower === "h" || lower === "j" || lower === "k" || lower === "l") {
+    const big = key === key.toUpperCase();
+    return {
+      state: { ...state, count: "", pending: "" },
+      commands: [
+        {
+          type: "nudge",
+          direction: lower as Direction,
+          step: (big ? NUDGE_BIG_STEP : NUDGE_STEP) * count,
+        },
+      ],
+    };
+  }
+
+  return { state: { ...state, count: "", pending: "" }, commands: [] };
 }

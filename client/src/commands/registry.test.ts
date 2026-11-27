@@ -20,6 +20,8 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     selectSubtree: noop,
     clearSelection: noop,
     togglePanel: noop,
+    editTags: noop,
+    relate: noop,
     ...overrides,
   };
 }

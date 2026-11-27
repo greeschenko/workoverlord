@@ -82,7 +82,10 @@ export const api = {
     });
   },
 
-  updateNote(id: string, patch: { title?: string; body?: string }): Promise<Note> {
+  updateNote(
+    id: string,
+    patch: { title?: string; body?: string; tags?: string[] },
+  ): Promise<Note> {
     return request(`/notes/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

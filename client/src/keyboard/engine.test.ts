@@ -113,4 +113,54 @@ describe("vim engine — editing commands", () => {
     expect(commands).toEqual([]);
     expect(state.pending).toBe("");
   });
+
+  test("t opens tags and L opens relate", () => {
+    expect(run(["t"]).commands).toEqual([{ type: "edit-tags" }]);
+    expect(run(["L"]).commands).toEqual([{ type: "relate" }]);
+  });
+});
+
+describe("vim engine — move mode", () => {
+  test("M enters the mode and hjkl nudges by 24px", () => {
+    const { commands, state } = run(["M", "j"]);
+    expect(commands).toEqual([
+      { type: "move-mode", enabled: true },
+      { type: "nudge", direction: "j", step: 24 },
+    ]);
+    expect(state.moveMode).toBe(true);
+  });
+
+  test("HJKL nudges by 120px", () => {
+    const { commands } = run(["M", "H"]);
+    expect(commands.at(-1)).toEqual({ type: "nudge", direction: "h", step: 120 });
+  });
+
+  test("counts multiply the nudge step", () => {
+    expect(run(["M", "3", "j"]).commands.at(-1)).toEqual({
+      type: "nudge",
+      direction: "j",
+      step: 72,
+    });
+    expect(run(["M", "2", "K"]).commands.at(-1)).toEqual({
+      type: "nudge",
+      direction: "k",
+      step: 240,
+    });
+  });
+
+  test("editing keys are ignored while moving", () => {
+    const { commands } = run(["M", "d", "d", "x"]);
+    expect(commands).toEqual([{ type: "move-mode", enabled: true }]);
+  });
+
+  test("Escape and M both exit without clearing the selection", () => {
+    for (const exit of ["Escape", "M"]) {
+      const { commands, state } = run(["M", exit]);
+      expect(commands).toEqual([
+        { type: "move-mode", enabled: true },
+        { type: "move-mode", enabled: false },
+      ]);
+      expect(state.moveMode).toBe(false);
+    }
+  });
 });

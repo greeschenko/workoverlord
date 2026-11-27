@@ -30,8 +30,8 @@ export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: 
         userSelect: "none",
       }}
     >
-      <Box component="span" sx={{ fontWeight: 700, minWidth: 58, color: "primary.main" }}>
-        NORMAL
+      <Box component="span" sx={{ fontWeight: 700, minWidth: 58, color: engine.moveMode ? "warning.main" : "primary.main" }}>
+        {engine.moveMode ? "MOVE" : "NORMAL"}
       </Box>
       <Box
         component="span"
@@ -68,8 +68,8 @@ export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: 
         component="span"
         sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", lg: "block" } }}
       >
-        hjkl move · Space panel · i rename · o/O/Tab new · dd delete · m move · V select · u
-        undo · / search · : commands · R reload
+        hjkl move · Space panel · i rename · t tags · e body · o/O/Tab new · dd delete · m
+        move · L relate · M position · V select · u undo · / search · : commands
       </Box>
     </Box>
   );

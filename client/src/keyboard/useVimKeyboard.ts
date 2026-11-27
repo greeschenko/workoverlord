@@ -29,6 +29,10 @@ export interface VimHandlers {
   onUndo: () => void;
   onCommand: () => void;
   onSelectSubtree: () => void;
+  onEditTags: (selected: string | null) => void;
+  onRelate: (selected: string | null) => void;
+  onNudge: (direction: "h" | "j" | "k" | "l", step: number) => void;
+  onMoveMode: (enabled: boolean) => void;
 }
 
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
@@ -137,6 +141,18 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "select-subtree":
           h.onSelectSubtree();
+          break;
+        case "edit-tags":
+          h.onEditTags(ctx.selected);
+          break;
+        case "relate":
+          h.onRelate(ctx.selected);
+          break;
+        case "nudge":
+          h.onNudge(command.direction, command.step);
+          break;
+        case "move-mode":
+          h.onMoveMode(command.enabled);
           break;
       }
     };

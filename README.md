@@ -83,9 +83,16 @@ the selection size.
 
 Editing: `i` renames (Vim-style line above the status bar), `o` creates a
 sibling, `O` a root, `Tab` a child, `dd` soft-deletes, `m` moves the note under
-another parent, `e` opens the markdown body in a CodeMirror editor with vim
-keys. `u` undoes the last create/rename/body/delete/move (delete restores the
-note with its relations). Attachments remain untouched by undo.
+another parent, `t` edits tags (comma-separated), `e` opens the markdown body
+in a CodeMirror editor with vim keys, `L` creates a relation (kind first, then
+the target note). `u` undoes the last create/rename/body/tags/relation/
+delete/move (delete restores the note with its relations). The detail panel
+lists relations with an unlink button and attachment rows with **Preview**
+(lightbox with wheel zoom and pan) and **Focus on map**.
+
+`M` toggles **position mode**: `hjkl` nudges the selection by 24 px (`HJKL` by
+120 px, counts multiply the step), so nodes and groups move without a mouse;
+`Esc` or `M` leaves the mode. Attachments remain untouched by undo.
 
 `V` selects the current note **and its whole part_of subtree**: dragging any
 selected node moves the group, `dd` deletes all selected notes with a single
@@ -368,5 +375,7 @@ search, counts and a Vim-style status line. Stage 13 (done): editing —
 create/rename/delete/move with undo, and a markdown body editor with vim keys.
 Stage 14 (done): command palette, ex commands in the body editor, lazy-loaded
 editor chunk. Stage 15 (done): visual subtree selection with group drag,
-group delete (one undo) and group re-parent. Next is desktop packaging
+group delete (one undo) and group re-parent. Stage 16 (done): panel overlay,
+shared list pickers, search autocomplete. Stage 17 (done): tags, relations UI,
+attachment lightbox/focus, keyboard position mode. Next is desktop packaging
 (see `PLAN.md`).

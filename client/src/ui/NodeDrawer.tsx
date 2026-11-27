@@ -20,6 +20,9 @@ import LinkIcon from "@mui/icons-material/Link";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import OpenWithIcon from "@mui/icons-material/OpenWith";
 import SubjectIcon from "@mui/icons-material/Subject";
+import SellIcon from "@mui/icons-material/Sell";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
 import { api } from "../api/client";
 import type { Attachment, Note } from "../api/types";
 import type { GraphIndex } from "../model/graph";
@@ -38,8 +41,14 @@ export interface NodeActions {
   onUnlink: (attachmentID: string, noteID: string) => void;
   onRename: (noteID: string) => void;
   onEditBody: (noteID: string) => void;
+  onEditTags: (noteID: string) => void;
+  onRemoveTag: (noteID: string, tag: string) => void;
   onMove: (noteID: string) => void;
   onDelete: (noteID: string) => void;
+  onRelate: (noteID: string) => void;
+  onRemoveRelation: (fromID: string, toID: string, kind: string) => void;
+  onPreview: (attachmentID: string) => void;
+  onFocus: (attachmentID: string) => void;
 }
 
 interface Props {
@@ -103,6 +112,7 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
   const [picking, setPicking] = useState(false);
   const attachments = index.attachmentsByNote.get(note.id) ?? [];
   const candidates = attachmentsLinkableTo(index, note.id);
+  const relations = relationsForNote(index, note.id);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
@@ -110,7 +120,12 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
         <Chip size="small" label={note.type} color="primary" variant="outlined" />
         <Chip size="small" label={note.privacy} variant="outlined" />
         {(note.tags ?? []).map((tag) => (
-          <Chip key={tag} size="small" label={`#${tag}`} />
+          <Chip
+            key={tag}
+            size="small"
+            label={`#${tag}`}
+            onDelete={actions.busy ? undefined : () => actions.onRemoveTag(note.id, tag)}
+          />
         ))}
       </Box>
 
@@ -164,11 +179,27 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
         </Button>
         <Button
           size="small"
+          startIcon={<SellIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onEditTags(note.id)}
+        >
+          Tags
+        </Button>
+        <Button
+          size="small"
           startIcon={<OpenWithIcon />}
           disabled={actions.busy}
           onClick={() => actions.onMove(note.id)}
         >
           Move
+        </Button>
+        <Button
+          size="small"
+          startIcon={<LinkIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onRelate(note.id)}
+        >
+          Relate
         </Button>
         <Button
           size="small"
@@ -180,6 +211,55 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
           Delete
         </Button>
       </Box>
+
+      <Divider />
+
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+          RELATIONS ({relations.length})
+        </Typography>
+        <Button
+          size="small"
+          startIcon={<LinkIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onRelate(note.id)}
+        >
+          Relate
+        </Button>
+      </Box>
+      {relations.length === 0 ? (
+        <Typography variant="body2" color="text.secondary">
+          none
+        </Typography>
+      ) : (
+        <List dense disablePadding>
+          {relations.map((r) => (
+            <ListItem key={`${r.from}|${r.kind}|${r.to}`} disableGutters sx={{ gap: 1 }}>
+              <ListItemText
+                primary={r.title}
+                secondary={
+                  r.kind === "related_to"
+                    ? "related_to"
+                    : r.direction === "in"
+                      ? `← ${r.kind} (incoming)`
+                      : `${r.kind} → (outgoing)`
+                }
+              />
+              <Tooltip title="Remove relation">
+                <span>
+                  <IconButton
+                    size="small"
+                    disabled={actions.busy}
+                    onClick={() => actions.onRemoveRelation(r.from, r.to, r.kind)}
+                  >
+                    <LinkOffIcon fontSize="small" />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            </ListItem>
+          ))}
+        </List>
+      )}
 
       <Divider />
 
@@ -232,6 +312,16 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
                   a.note_id !== note.id ? " · linked" : ""
                 }`}
               />
+              <Tooltip title="Preview">
+                <IconButton size="small" onClick={() => actions.onPreview(a.id)}>
+                  <VisibilityIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="Focus on map">
+                <IconButton size="small" onClick={() => actions.onFocus(a.id)}>
+                  <CenterFocusStrongIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
               {a.note_id !== note.id && (
                 <Tooltip title="Unlink from this note">
                   <span>
@@ -441,4 +531,40 @@ function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+interface NoteRelationRow {
+  from: string;
+  to: string;
+  kind: string;
+  direction: "in" | "out";
+  title: string;
+}
+
+// relationsForNote lists stored note↔note edges touching the note. Undirected
+// related_to is stored canonically, so either side is labelled as outgoing
+// from the note's perspective only when the note is the stored `from`.
+function relationsForNote(index: GraphIndex, noteID: string): NoteRelationRow[] {
+  const rows: NoteRelationRow[] = [];
+  for (const edge of index.edges) {
+    if (edge.from.kind !== "note" || edge.to.kind !== "note") continue;
+    if (edge.from.id === noteID) {
+      rows.push({
+        from: edge.from.id,
+        to: edge.to.id,
+        kind: edge.kind,
+        direction: "out",
+        title: index.notes.get(edge.to.id)?.title ?? edge.to.id,
+      });
+    } else if (edge.to.id === noteID) {
+      rows.push({
+        from: edge.from.id,
+        to: edge.to.id,
+        kind: edge.kind,
+        direction: "in",
+        title: index.notes.get(edge.from.id)?.title ?? edge.from.id,
+      });
+    }
+  }
+  return rows;
 }

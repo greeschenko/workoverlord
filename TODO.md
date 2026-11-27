@@ -715,6 +715,41 @@ share a keyboard contract.
 - `R` reloads from the server; local fallback positions are preserved (server
   positions overlay local ones).
 
+## Stage 17 — Tags, relations UI, attachment preview, position mode ✅ done
+
+Purpose: finish the interaction gaps from manual testing — labels, explicit
+edges, media viewing and mouse-free positioning.
+
+### Red phase (specs) → Green
+
+- [x] Engine red/green: `t` (tags), `L` (relate), `M` (position mode) with
+      `hjkl` 24 px / `HJKL` 120 px, counts, inert editing keys, `Esc`/`M` exit
+- [x] Tags: comma line (shared `RenameBar` with a label), PATCH + undo; panel
+      chips with `×`; palette "Edit tags"
+- [x] Relations: `L` two-step picker (kind → target), part_of excludes the
+      subtree client-side; panel relations list with unlink + undo; palette
+      "Relate to…"
+- [x] Lightbox: images (wheel zoom, drag pan, reset), videos (controls),
+      other files (direct link); attachment rows gain Preview and Focus
+- [x] Position mode: nudge applies to the whole selection, one bulk upsert per
+      keypress; status shows `MOVE`
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (93), Go tests/vet/gofmt; live
+      smoke of tags PATCH and relation add/remove
+
+### Decisions (locked)
+
+- Tags are a flat comma list; ordering is preserved, duplicates are removed
+  client-side before PATCH.
+- Relation creation is explicit (`L`), never inferred from dragging. `m`
+  remains the one-step re-parent; `L` → `part_of` adds an additional parent.
+- The client hides invalid targets for `part_of` (self/subtree) but relies on
+  the domain for cycle/duplicate validation and shows its errors verbatim.
+- Preview is a modal lightbox; Focus is "select + centre" (panel opens), so
+  the map and the media viewer stay separate concerns.
+- Position mode is a true engine mode: only movement keys are active, so a
+  stray `dd` cannot delete while arranging. Group movement persists per
+  keypress; batching/debouncing is not needed at personal scale.
+
 ## Backlog / decisions
 
 ### Resolved

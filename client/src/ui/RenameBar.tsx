@@ -8,11 +8,13 @@ interface Props {
   onChange: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
+  label?: string;
 }
 
-// Vim-style rename line above the status bar. While it is focused the input
-// is the keyboard owner, so the engine never sees the typing.
-export function RenameBar({ value, onChange, onSubmit, onCancel }: Props) {
+// Vim-style single-line editor above the status bar (rename, tags). While it
+// is focused the input is the keyboard owner, so the engine never sees the
+// typing.
+export function RenameBar({ value, onChange, onSubmit, onCancel, label = "rename" }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export function RenameBar({ value, onChange, onSubmit, onCancel }: Props) {
       }}
     >
       <Typography variant="caption" sx={{ fontFamily: "monospace", color: "warning.main" }}>
-        rename
+        {label}
       </Typography>
       <TextField
         inputRef={inputRef}

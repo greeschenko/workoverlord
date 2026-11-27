@@ -17,9 +17,11 @@ import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "
 import { selectionRoots, subtreeKeys } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
 import { CommandBar } from "./ui/CommandBar";
+import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
 import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
+import { RelateDialog, type RelatableKind } from "./ui/RelateDialog";
 import { RenameBar } from "./ui/RenameBar";
 import { SearchBar } from "./ui/SearchBar";
 import { StatusBar } from "./ui/StatusBar";
@@ -61,6 +63,9 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOriginRef = useRef<string | null>(null);
   const lastSearchRef = useRef<{ keys: string[]; index: number }>({ keys: [], index: -1 });
+  const [tagsEdit, setTagsEdit] = useState<{ id: string; value: string } | null>(null);
+  const [previewID, setPreviewID] = useState<string | null>(null);
+  const [relate, setRelate] = useState<{ sourceID: string; kind: RelatableKind | null } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -496,6 +501,154 @@ export default function App() {
     return items;
   }, [index]);
 
+  const applyTags = useCallback(
+    async (noteID: string, tags: string[]) => {
+      if (!index) return;
+      const previous = index.notes.get(noteID)?.tags ?? [];
+      const next = [...new Set(tags)];
+      const unchanged =
+        next.length === previous.length && next.every((tag, i) => tag === previous[i]);
+      if (unchanged) return;
+      setBusy(true);
+      try {
+        await api.updateNote(noteID, { tags: next });
+        pushUndo({
+          label: "tags",
+          undo: async () => {
+            await api.updateNote(noteID, { tags: previous });
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [index, load, pushUndo],
+  );
+
+  const startEditTags = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (!id || !index) return;
+      const note = index.notes.get(id);
+      if (note) setTagsEdit({ id, value: (note.tags ?? []).join(", ") });
+    },
+    [index],
+  );
+
+  const submitTags = useCallback(async () => {
+    if (!tagsEdit) return;
+    const tags = tagsEdit.value
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean);
+    const id = tagsEdit.id;
+    setTagsEdit(null);
+    await applyTags(id, tags);
+  }, [tagsEdit, applyTags]);
+
+  const removeTag = useCallback(
+    (noteID: string, tag: string) => {
+      const current = index?.notes.get(noteID)?.tags ?? [];
+      void applyTags(
+        noteID,
+        current.filter((t) => t !== tag),
+      );
+    },
+    [index, applyTags],
+  );
+
+  const focusAttachment = useCallback(
+    (attachmentID: string) => {
+      selectOnly(nodeKey(attachmentRef(attachmentID)));
+      setPanelOpen(true);
+      setCenterSignal((n) => n + 1);
+    },
+    [selectOnly],
+  );
+
+  const startRelate = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (id && index?.notes.has(id)) setRelate({ sourceID: id, kind: null });
+    },
+    [index],
+  );
+
+  const relateTargets = useMemo(() => {
+    if (!index || !relate || !relate.kind) return [];
+    const blocked = new Set<string>([relate.sourceID]);
+    if (relate.kind === "part_of") {
+      for (const descendant of descendantNoteIDs(index, relate.sourceID)) blocked.add(descendant);
+    }
+    return [...index.notes.values()]
+      .filter((n) => !blocked.has(n.id))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((n) => ({ id: n.id, title: n.title }));
+  }, [index, relate]);
+
+  const submitRelate = useCallback(
+    async (targetID: string) => {
+      if (!relate || !relate.kind) return;
+      const { sourceID, kind } = relate;
+      setRelate(null);
+      setBusy(true);
+      try {
+        await api.addRelation(sourceID, targetID, kind);
+        pushUndo({
+          label: "relate",
+          undo: async () => {
+            await api.removeRelation(sourceID, targetID, kind);
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [relate, load, pushUndo],
+  );
+
+  const removeRelation = useCallback(
+    async (fromID: string, toID: string, kind: string) => {
+      setBusy(true);
+      try {
+        await api.removeRelation(fromID, toID, kind);
+        pushUndo({
+          label: "unlink",
+          undo: async () => {
+            await api.addRelation(fromID, toID, kind);
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load, pushUndo],
+  );
+
+  const nudge = useCallback(
+    (direction: "h" | "j" | "k" | "l", step: number) => {
+      const keys = selectedKeys.size > 0 ? [...selectedKeys] : selected ? [selected] : [];
+      if (keys.length === 0) return;
+      const dx = direction === "h" ? -step : direction === "l" ? step : 0;
+      const dy = direction === "k" ? -step : direction === "j" ? step : 0;
+      const moves = keys.map((key) => {
+        const pos = positions.get(key) ?? { x: 0, y: 0 };
+        return { ref: parseNodeKey(key), pos: { x: pos.x + dx, y: pos.y + dy } };
+      });
+      void moveNodes(moves);
+    },
+    [selectedKeys, selected, positions, moveNodes],
+  );
+
   const { engine } = useVimKeyboard(
     { index, positions, selected },
     {
@@ -532,6 +685,10 @@ export default function App() {
       },
       onCommand: () => setCommandOpen(true),
       onSelectSubtree: selectSubtree,
+      onEditTags: startEditTags,
+      onRelate: startRelate,
+      onNudge: nudge,
+      onMoveMode: () => {},
     },
   );
 
@@ -584,6 +741,8 @@ export default function App() {
     selectSubtree,
     clearSelection: () => selectOnly(null),
     togglePanel: togglePanelForSelection,
+    editTags: () => startEditTags(selected),
+    relate: () => startRelate(selected),
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -660,6 +819,16 @@ export default function App() {
               },
               onRename: (noteID) => setRename({ id: noteID, value: index.notes.get(noteID)?.title ?? "" }),
               onEditBody: (noteID) => setBodyEdit({ id: noteID }),
+              onEditTags: (noteID) => setTagsEdit({ id: noteID, value: (index.notes.get(noteID)?.tags ?? []).join(", ") }),
+              onRemoveTag: (noteID, tag) => {
+                void removeTag(noteID, tag);
+              },
+              onRelate: (noteID) => setRelate({ sourceID: noteID, kind: null }),
+              onRemoveRelation: (fromID, toID, kind) => {
+                void removeRelation(fromID, toID, kind);
+              },
+              onPreview: (attachmentID) => setPreviewID(attachmentID),
+              onFocus: (attachmentID) => focusAttachment(attachmentID),
               onMove: (noteID) =>
                 setMove({
                   ids: [noteID],
@@ -702,6 +871,17 @@ export default function App() {
           onCancel={() => setRename(null)}
         />
       )}
+      {tagsEdit && (
+        <RenameBar
+          label="tags"
+          value={tagsEdit.value}
+          onChange={(value) => setTagsEdit({ ...tagsEdit, value })}
+          onSubmit={() => {
+            void submitTags();
+          }}
+          onCancel={() => setTagsEdit(null)}
+        />
+      )}
       <StatusBar
         engine={engine}
         selectedTitle={selectedTitle}
@@ -715,6 +895,21 @@ export default function App() {
           void submitMove(id);
         }}
         onClose={() => setMove(null)}
+      />
+      <RelateDialog
+        open={!!relate}
+        sourceTitle={relate ? index?.notes.get(relate.sourceID)?.title ?? "" : ""}
+        kind={relate?.kind ?? null}
+        targets={relateTargets}
+        onPickKind={(kind) => setRelate((r) => (r ? { ...r, kind } : r))}
+        onPickTarget={(id) => {
+          void submitRelate(id);
+        }}
+        onClose={() => setRelate(null)}
+      />
+      <Lightbox
+        attachment={previewID ? index?.attachments.get(previewID) ?? null : null}
+        onClose={() => setPreviewID(null)}
       />
       <Suspense fallback={null}>
         <BodyEditorDialog

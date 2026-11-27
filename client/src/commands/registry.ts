@@ -21,6 +21,8 @@ export interface CommandContext {
   search: () => void;
   selectSubtree: () => void;
   clearSelection: () => void;
+  editTags: () => void;
+  relate: () => void;
   togglePanel: () => void;
 }
 
@@ -139,6 +141,22 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["reparent", "parent", "relink"],
     needs: "note",
     run: (ctx) => ctx.move(),
+  },
+  {
+    id: "tags",
+    label: "Edit tags",
+    keys: "t",
+    keywords: ["labels", "tag", "keywords"],
+    needs: "note",
+    run: (ctx) => ctx.editTags(),
+  },
+  {
+    id: "relate",
+    label: "Relate to…",
+    keys: "L",
+    keywords: ["link", "relation", "connect", "edge"],
+    needs: "note",
+    run: (ctx) => ctx.relate(),
   },
   {
     id: "delete",
