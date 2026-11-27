@@ -37,6 +37,7 @@ export interface VimHandlers {
   onZoomReset: () => void;
   onPan: (dx: number, dy: number) => void;
   onHelp: () => void;
+  onProperties: (selected: string | null) => void;
 }
 
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
@@ -172,6 +173,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "help":
           h.onHelp();
+          break;
+        case "properties":
+          h.onProperties(ctx.selected);
           break;
       }
     };

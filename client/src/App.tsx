@@ -30,6 +30,7 @@ import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
 import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
+import { PropertiesDialog } from "./ui/PropertiesDialog";
 import { RelateDialog, type RelatableKind } from "./ui/RelateDialog";
 import { RenameBar } from "./ui/RenameBar";
 import { SearchBar } from "./ui/SearchBar";
@@ -78,6 +79,7 @@ export default function App() {
   const [viewport, setViewport] = useState<Viewport>(identityViewport);
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
   const [helpOpen, setHelpOpen] = useState(false);
+  const [propertiesFor, setPropertiesFor] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -645,6 +647,62 @@ export default function App() {
     [index],
   );
 
+  const startProperties = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (id && index?.notes.has(id)) setPropertiesFor(id);
+    },
+    [index],
+  );
+
+  const changeType = useCallback(
+    async (noteID: string, noteType: string) => {
+      setPropertiesFor(null);
+      const previous = index?.notes.get(noteID)?.type;
+      if (!previous || previous === noteType) return;
+      setBusy(true);
+      try {
+        await api.convertType(noteID, noteType);
+        pushUndo({
+          label: "type",
+          undo: async () => {
+            await api.convertType(noteID, previous);
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [index, load, pushUndo],
+  );
+
+  const changePrivacy = useCallback(
+    async (noteID: string, privacy: string) => {
+      setPropertiesFor(null);
+      const previous = index?.notes.get(noteID)?.privacy;
+      if (!previous || previous === privacy) return;
+      setBusy(true);
+      try {
+        await api.updateNote(noteID, { privacy });
+        pushUndo({
+          label: "privacy",
+          undo: async () => {
+            await api.updateNote(noteID, { privacy: previous });
+          },
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [index, load, pushUndo],
+  );
+
   const relateTargets = useMemo(() => {
     if (!index || !relate || !relate.kind) return [];
     const blocked = new Set<string>([relate.sourceID]);
@@ -761,6 +819,7 @@ export default function App() {
       onZoomReset: resetZoom,
       onPan: panByScreen,
       onHelp: () => setHelpOpen(true),
+      onProperties: startProperties,
     },
   );
 
@@ -816,6 +875,7 @@ export default function App() {
     editTags: () => startEditTags(selected),
     relate: () => startRelate(selected),
     help: () => setHelpOpen(true),
+    properties: () => startProperties(selected),
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -904,6 +964,7 @@ export default function App() {
               },
               onPreview: (attachmentID) => setPreviewID(attachmentID),
               onFocus: (key) => focusOn(key),
+              onProperties: (noteID) => setPropertiesFor(noteID),
               onMove: (noteID) =>
                 setMove({
                   ids: [noteID],
@@ -1004,6 +1065,17 @@ export default function App() {
         onClose={() => setPreviewID(null)}
       />
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <PropertiesDialog
+        open={!!propertiesFor}
+        note={propertiesFor ? index?.notes.get(propertiesFor) ?? null : null}
+        onPickType={(noteType) => {
+          if (propertiesFor) void changeType(propertiesFor, noteType);
+        }}
+        onPickPrivacy={(privacy) => {
+          if (propertiesFor) void changePrivacy(propertiesFor, privacy);
+        }}
+        onClose={() => setPropertiesFor(null)}
+      />
       <Suspense fallback={null}>
         <BodyEditorDialog
           open={!!bodyEdit}

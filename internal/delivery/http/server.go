@@ -30,6 +30,7 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("PATCH /api/v1/notes/{id}", s.updateNote)
 	mux.HandleFunc("DELETE /api/v1/notes/{id}", s.deleteNote)
 	mux.HandleFunc("POST /api/v1/notes/{id}/restore", s.restoreNote)
+	mux.HandleFunc("PUT /api/v1/notes/{id}/type", s.convertNoteType)
 	mux.HandleFunc("POST /api/v1/notes/{id}/promote", s.promoteNote)
 	mux.HandleFunc("POST /api/v1/notes/{id}/demote", s.demoteNote)
 

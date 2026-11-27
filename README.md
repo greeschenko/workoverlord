@@ -86,15 +86,18 @@ the selection size.
 
 Editing: `i` renames (Vim-style line above the status bar), `t` edits **tags**
 (existing tags as chips with ×, typing shows suggestions from tags already used
-in the graph, `Ctrl+o` saves), `o` creates a sibling, `O` a root, `Tab` a child,
+in the graph, `Ctrl+o` saves), `P` opens **properties** — convert the note type
+(any type to any other; leaving `task` is guarded by children/dependents) and
+change the privacy scope — `o` creates a sibling, `O` a root, `Tab` a child,
 `dd` soft-deletes, `m` moves the note under another parent, `e` opens the
-markdown body in a CodeMirror editor with vim keys (starts in insert mode; `:w`
-saves, `:q` closes, `:wq` both), `L` creates a relation (kind first, then the
-target note). `u` undoes the last create/rename/body/tags/relation/delete/move
-(delete restores the note with its relations). The detail panel lists relations
-with a **focus** button (camera only — selection and panel stay put) and an
-unlink button, and attachment rows with **Preview** (lightbox with wheel zoom
-and pan) and **Focus on map**.
+markdown body in a CodeMirror editor with vim keys and an app-matched dark
+theme (starts in insert mode; `:w` saves, `:q` closes, `:wq` both), `L` creates
+a relation (kind first, then the target note). `u` undoes the last
+create/rename/body/tags/type/privacy/relation/delete/move (delete restores the
+note with its relations). The detail panel lists relations with a **focus**
+button (camera only — selection and panel stay put) and an unlink button, and
+attachment rows with **Preview** (lightbox with wheel zoom and pan) and
+**Focus on map**.
 
 `M` toggles **position mode**: `hjkl` nudges the selection by 24 px (`HJKL` by
 120 px, counts multiply the step), so nodes and groups move without a mouse;
@@ -163,6 +166,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `PATCH` | `/api/v1/notes/{id}` | update title/body/tags/privacy/task (task = partial merge) |
 | `DELETE` | `/api/v1/notes/{id}` | soft delete (relations survive) |
 | `POST` | `/api/v1/notes/{id}/restore` | undo a soft delete (id + relations live again) |
+| `PUT` | `/api/v1/notes/{id}/type` | convert the note type (task transitions guarded) |
 | `POST` | `/api/v1/notes/{id}/promote` | info → task |
 | `POST` | `/api/v1/notes/{id}/demote` | task → info (guarded) |
 | `PUT` | `/api/v1/relations` | add edge (validated) |
@@ -386,4 +390,7 @@ shared list pickers, search autocomplete. Stage 17 (done): tags, relations UI,
 attachment lightbox/focus, keyboard position mode. Stage 18 (done):
 manual-testing fixes — working body editor, overlay bars without jitter,
 subtree arrange, keyboard camera, redesigned tags, camera-only focus and a
-help dialog. Next: single binary + acceptance tests (see `PLAN.md`).
+help dialog. Stage 19 (done): full type conversion + privacy editing via a
+Properties dialog, and an app-matched dark CodeMirror theme. Next: markdown
+bodies in nodes, collision-safe subtree arrange, panel-aware focus and
+`Ctrl+a`, then the single binary + acceptance tests (see `PLAN.md`).

@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import { EditorView, basicSetup } from "codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { getCM, vim, Vim } from "@replit/codemirror-vim";
+import { workoverlordTheme } from "./codemirrorTheme";
 
 interface Props {
   open: boolean;
@@ -55,10 +56,7 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
           markdown(),
           // Show the vim mode line (-- INSERT -- / -- NORMAL --).
           vim({ status: true }),
-          EditorView.theme({
-            "&": { fontSize: "13px", height: "100%" },
-            ".cm-scroller": { overflow: "auto" },
-          }),
+          workoverlordTheme,
         ],
         parent: el,
       });

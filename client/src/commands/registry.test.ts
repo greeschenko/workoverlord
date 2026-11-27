@@ -23,6 +23,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     editTags: noop,
     relate: noop,
     help: noop,
+    properties: noop,
     ...overrides,
   };
 }

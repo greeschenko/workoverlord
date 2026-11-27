@@ -20,6 +20,7 @@ import LinkIcon from "@mui/icons-material/Link";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import OpenWithIcon from "@mui/icons-material/OpenWith";
 import SubjectIcon from "@mui/icons-material/Subject";
+import TuneIcon from "@mui/icons-material/Tune";
 import SellIcon from "@mui/icons-material/Sell";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
@@ -49,6 +50,7 @@ export interface NodeActions {
   onRemoveRelation: (fromID: string, toID: string, kind: string) => void;
   onPreview: (attachmentID: string) => void;
   onFocus: (key: string) => void;
+  onProperties: (noteID: string) => void;
 }
 
 interface Props {
@@ -117,8 +119,21 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-        <Chip size="small" label={`type: ${note.type}`} color="primary" variant="outlined" />
-        <Chip size="small" label={`privacy: ${note.privacy}`} variant="outlined" />
+        <Chip
+          size="small"
+          label={`type: ${note.type}`}
+          color="primary"
+          variant="outlined"
+          onClick={() => actions.onProperties(note.id)}
+          sx={{ cursor: "pointer" }}
+        />
+        <Chip
+          size="small"
+          label={`privacy: ${note.privacy}`}
+          variant="outlined"
+          onClick={() => actions.onProperties(note.id)}
+          sx={{ cursor: "pointer" }}
+        />
       </Box>
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
@@ -214,6 +229,14 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
           onClick={() => actions.onRelate(note.id)}
         >
           Relate
+        </Button>
+        <Button
+          size="small"
+          startIcon={<TuneIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onProperties(note.id)}
+        >
+          Properties
         </Button>
         <Button
           size="small"

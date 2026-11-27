@@ -52,6 +52,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["dd", "delete (undo with u)"],
       ["m", "move under…"],
       ["L", "relate…"],
+      ["P", "note properties (type & privacy)"],
       ["u", "undo the last edit"],
     ],
   },

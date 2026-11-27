@@ -25,6 +25,7 @@ export interface CommandContext {
   relate: () => void;
   togglePanel: () => void;
   help: () => void;
+  properties: () => void;
 }
 
 export interface AppCommand {
@@ -158,6 +159,14 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["link", "relation", "connect", "edge"],
     needs: "note",
     run: (ctx) => ctx.relate(),
+  },
+  {
+    id: "properties",
+    label: "Note properties",
+    keys: "P",
+    keywords: ["type", "privacy", "convert", "scope"],
+    needs: "note",
+    run: (ctx) => ctx.properties(),
   },
   {
     id: "delete",

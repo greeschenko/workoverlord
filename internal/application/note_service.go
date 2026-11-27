@@ -229,6 +229,38 @@ func (s *NoteService) PromoteNote(ctx context.Context, id string, ta domain.Task
 	return n, nil
 }
 
+// ConvertType changes a note's type across the full closed set. Leaving the
+// task type is guarded exactly like demote (no children, no dependents), since
+// the note stops being actionable while its graph edges stay.
+func (s *NoteService) ConvertType(ctx context.Context, id string, target domain.NoteType) (*domain.Note, error) {
+	n, err := s.store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if n.IsDeleted() {
+		return nil, fmt.Errorf("%w", domain.ErrNoteDeleted)
+	}
+	if n.Type == target {
+		return n, nil
+	}
+	if n.Type == domain.NoteTypeTask && target != domain.NoteTypeTask {
+		rels, err := s.store.ListAll(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := domain.CheckDemote(rels, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := n.ConvertType(target); err != nil {
+		return nil, err
+	}
+	if err := s.store.Update(ctx, n); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
 // DemoteNote reverts a task note to an info note. The graph guard (no
 // children, no dependents) is enforced with the full relation snapshot before
 // the domain mutation runs.

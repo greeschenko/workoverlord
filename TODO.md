@@ -796,6 +796,44 @@ packaging.
 - Attachment layout radius is a visual contract (≥200 px from the anchor,
   ≥150 px apart) and is unit-tested.
 
+## Stage 19 — Note properties (type & privacy) + editor theme ✅ done
+
+Purpose: complete the note-property surface (type and privacy were read-only)
+and make the body editor native to the dark UI.
+
+### Red phase (specs) → Green
+
+- [x] Domain red/green: `Note.ConvertType` across the full closed set —
+      non-task→non-task, any→task (defaults installed), task→non-task (task
+      attributes dropped), same type no-op, invalid target, deleted note
+- [x] Application red/green: `NoteService.ConvertType` persists + enforces the
+      demote guard (children/dependents) for task→non-task; missing/invalid/
+      deleted cases
+- [x] HTTP red/green: `PUT /api/v1/notes/{id}/type`; invalid → 400, missing →
+      404, guarded conversion → 409 `demote_blocked`
+- [x] Client: `api.convertType`; engine `P`; Properties dialog listing all
+      types + privacy scopes with the current value marked; palette command;
+      panel button and clickable chips; undo for both
+- [x] Privacy editing via the existing PATCH (no backend change)
+- [x] Custom CodeMirror theme matching the app palette + markdown highlight
+      style + styled vim mode line
+- [x] Verified in Chromium: info→goal, privacy→local-ai, guarded task→info,
+      editor background
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (102), Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- The type set stays closed (`info/task/goal/plan/intent`); the picker lists
+  every allowed conversion rather than offering arbitrary strings.
+- Leaving `task` is a demote-class operation and shares `CheckDemote`: a task
+  with children or dependents cannot silently stop being actionable. The UI
+  shows the 409 message verbatim.
+- Conversion is one undo entry; privacy changes are another.
+- Editor theming is ours (palette consistency, no third-party theme); the vim
+  mode line follows the same colors.
+- "Editing the list" is interpreted as choosing from the full type/privacy
+  lists; custom note types remain out of scope (domain invariant).
+
 ## Backlog / decisions
 
 ### Resolved

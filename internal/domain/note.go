@@ -265,6 +265,34 @@ func (n *Note) Demote() error {
 	return nil
 }
 
+// ConvertType changes a note's type across the full closed set. A task target
+// installs default task attributes when the note has none; leaving the task
+// type drops them. Relation-based guards for task → non-task (children or
+// dependents) live in the application via CheckDemote, like Demote.
+func (n *Note) ConvertType(target NoteType) error {
+	if n.IsDeleted() {
+		return fmt.Errorf("%w", ErrNoteDeleted)
+	}
+	if !target.Valid() {
+		return fmt.Errorf("%w: %q", ErrInvalidNoteType, target)
+	}
+	if target == n.Type {
+		return nil
+	}
+	if target == NoteTypeTask {
+		n.Type = NoteTypeTask
+		if n.Task == nil {
+			n.Task = &TaskAttributes{Status: TaskStatusPending, Importance: 3}
+		}
+		n.Touch(time.Now().UTC())
+		return nil
+	}
+	n.Type = target
+	n.Task = nil
+	n.Touch(time.Now().UTC())
+	return nil
+}
+
 // UpdateTask validates and applies new task attributes to an actionable note.
 func (n *Note) UpdateTask(ta TaskAttributes) error {
 	if n.IsDeleted() {

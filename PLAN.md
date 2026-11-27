@@ -478,6 +478,30 @@ green with its own TDD red phase before the next begins.
   old 130 px overlapped the 210 px note and 132 px file nodes).
 - Playwright + Chromium installed as the acceptance harness for the next stage.
 
+## Stage 19 — Note properties (type & privacy) + editor theme ✅ (done)
+
+- **Full type conversion (backend)**: `Note.ConvertType` moves between any two
+  types in the closed set. A `task` target installs default task attributes;
+  leaving `task` drops them. `NoteService.ConvertType` enforces the graph guard
+  (no children, no dependents) exactly like demote, and
+  `PUT /api/v1/notes/{id}/type` exposes it. Domain, application and HTTP tests
+  cover the whole matrix, invalid targets, deleted/missing notes and the
+  guarded task→non-task path (`409 demote_blocked`).
+- **Properties dialog (`P`)**: a searchable list of all types and privacy
+  scopes with the current value marked; selecting applies immediately, with
+  undo entries for both type and privacy (`PATCH` reuses the existing privacy
+  field). Also reachable from the panel (Properties button, clickable
+  type/privacy chips) and the command palette.
+- **Privacy editing** needed no backend change — the PATCH path already
+  supported `privacy`; the client now exposes it with undo.
+- **Custom CodeMirror theme**: app palette (dark background `#0f131a`, text
+  `#d5deeb`, accent `#7aa2f7`, zebra gutters) plus a markdown-aware highlight
+  style (headings, bold/italic, links, code, lists, quotes) and styled vim
+  mode line. No third-party theme dependency.
+- Tests: 102 client specs; Go suite extended with conversion tests at every
+  layer. Verified in Chromium: info→goal, privacy→local-ai, guarded
+  task→info with children, and the dark editor background.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

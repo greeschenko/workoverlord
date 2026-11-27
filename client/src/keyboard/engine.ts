@@ -47,7 +47,8 @@ export type Command =
   | { type: "zoom-out" }
   | { type: "zoom-reset" }
   | { type: "pan"; dx: number; dy: number }
-  | { type: "help" };
+  | { type: "help" }
+  | { type: "properties" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -175,6 +176,8 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "pan", dx: 0, dy: -80 }] };
     case "?":
       return { state: reset(state), commands: [{ type: "help" }] };
+    case "P":
+      return { state: reset(state), commands: [{ type: "properties" }] };
     default:
       return { state: reset(state), commands: [] };
   }

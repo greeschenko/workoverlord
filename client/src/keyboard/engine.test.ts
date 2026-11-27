@@ -98,6 +98,10 @@ describe("vim engine — normal mode", () => {
   test("? opens help", () => {
     expect(run(["?"]).commands).toEqual([{ type: "help" }]);
   });
+
+  test("P opens note properties", () => {
+    expect(run(["P"]).commands).toEqual([{ type: "properties" }]);
+  });
 });
 
 describe("vim engine — editing commands", () => {

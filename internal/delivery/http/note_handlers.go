@@ -86,6 +86,23 @@ func (s *Server) deleteNote(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// convertNoteType changes the note type across the full set:
+// PUT /api/v1/notes/{id}/type. Leaving the task type is guarded like demote.
+func (s *Server) convertNoteType(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Type domain.NoteType `json:"type"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	n, err := s.svc.Notes.ConvertType(r.Context(), r.PathValue("id"), in.Type)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
 // restoreNote clears a soft delete (undo): POST /api/v1/notes/{id}/restore.
 // Returns the live note; every surviving relation is live again with it.
 func (s *Server) restoreNote(w http.ResponseWriter, r *http.Request) {

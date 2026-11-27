@@ -84,7 +84,7 @@ export const api = {
 
   updateNote(
     id: string,
-    patch: { title?: string; body?: string; tags?: string[] },
+    patch: { title?: string; body?: string; tags?: string[]; privacy?: string },
   ): Promise<Note> {
     return request(`/notes/${encodeURIComponent(id)}`, {
       method: "PATCH",
@@ -99,6 +99,14 @@ export const api = {
 
   restoreNote(id: string): Promise<Note> {
     return request(`/notes/${encodeURIComponent(id)}/restore`, { method: "POST" });
+  },
+
+  convertType(id: string, type: string): Promise<Note> {
+    return request(`/notes/${encodeURIComponent(id)}/type`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type }),
+    });
   },
 
   addRelation(from: string, to: string, kind: string): Promise<void> {
