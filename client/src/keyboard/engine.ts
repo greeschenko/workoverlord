@@ -48,7 +48,8 @@ export type Command =
   | { type: "zoom-reset" }
   | { type: "pan"; dx: number; dy: number }
   | { type: "help" }
-  | { type: "properties" };
+  | { type: "properties" }
+  | { type: "preview-body" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -116,7 +117,7 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: { ...state, pending: key, count: "" }, commands: [] };
     case "G":
       return { state: reset(state), commands: [{ type: "last-root" }] };
-    case "a":
+    case "ctrl-a":
       return { state: reset(state), commands: [{ type: "arrange" }] };
     case "f":
       return { state: reset(state), commands: [{ type: "fit" }] };
@@ -178,6 +179,8 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "help" }] };
     case "P":
       return { state: reset(state), commands: [{ type: "properties" }] };
+    case "p":
+      return { state: reset(state), commands: [{ type: "preview-body" }] };
     default:
       return { state: reset(state), commands: [] };
   }

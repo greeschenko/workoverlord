@@ -502,6 +502,30 @@ green with its own TDD red phase before the next begins.
   layer. Verified in Chromium: info→goal, privacy→local-ai, guarded
   task→info with children, and the dark editor background.
 
+## Stage 20 — Markdown bodies on the map, preview, panel-aware camera ✅ (done)
+
+- **Markdown in nodes**: notes render up to 10 formatted lines of their body —
+  headings, **bold**, *italic*, inline `code`, bullet/numbered lists, quotes
+  and fenced code. A small parser + canvas layout module (both pure,
+  unit-tested) feeds the renderer; nodes grow with their content and show `…`
+  when truncated. The sidebar no longer duplicates the body (the editor and
+  preview own it).
+- **Full-body preview**: `p` or the panel's **Preview** button opens a
+  read-only dialog with the whole body rendered as escaped HTML (our own
+  subset renderer — no raw HTML passthrough, `javascript:` links rejected).
+- **Panel-aware camera**: focus, ensure-visible and fit now centre in the
+  **visible** area (`canvas width − panel width` when the panel is open), so a
+  focused node is not hidden behind the overlay. `ensureVisible` takes a right
+  inset; the inset is unit-tested.
+- **Collision-safe subtree arrange**: `Ctrl+a` (plain `a` freed) arranges the
+  selected subtree with a dedicated layout: the root stays, descendants fan
+  out in the wedge opposite its parent, every foreign node box is an obstacle,
+  siblings repel each other, attachments park near their anchor, and if the
+  block still cannot fit it shifts as a whole. Verified in Chromium: zero
+  subtree/outside overlaps after arranging a nested task.
+- Camera math, subtree layout, markdown parsing/HTML and canvas layout are all
+  pure and covered by Vitest (118 specs total).
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

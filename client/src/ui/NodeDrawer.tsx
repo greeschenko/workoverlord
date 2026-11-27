@@ -51,6 +51,7 @@ export interface NodeActions {
   onPreview: (attachmentID: string) => void;
   onFocus: (key: string) => void;
   onProperties: (noteID: string) => void;
+  onPreviewBody: (noteID: string) => void;
 }
 
 interface Props {
@@ -205,6 +206,14 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
           onClick={() => actions.onEditBody(note.id)}
         >
           Body
+        </Button>
+        <Button
+          size="small"
+          startIcon={<VisibilityIcon />}
+          disabled={actions.busy || !note.body?.trim()}
+          onClick={() => actions.onPreviewBody(note.id)}
+        >
+          Preview
         </Button>
         <Button
           size="small"

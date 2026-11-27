@@ -5,6 +5,8 @@
 
 import type { Attachment, Note } from "../api/types";
 import { nodeKey, type CanvasEdge, type NodeRef } from "../model/graph";
+import { layoutMarkdown, type MdLayout } from "../markdown/layout";
+import { parseMarkdown } from "../markdown/markdown";
 import { screenToWorld, type Vec, type Viewport } from "./viewport";
 
 export interface RenderNode {
@@ -40,10 +42,14 @@ export interface DrawParams {
   hovered?: string | null;
 }
 
-export const NOTE_W = 210;
+export const NOTE_W = 260;
 export const NOTE_H = 70;
 export const FILE_W = 132;
 export const FILE_H = 132;
+
+// Body text: up to 10 layout lines, then "…". The node grows with its content.
+const BODY_TOP = 48;
+const BODY_MAX_LINES = 10;
 
 const REL_COLORS: Record<string, string> = {
   part_of: "#5f7190",
@@ -72,9 +78,31 @@ const STATUS_COLORS: Record<string, string> = {
   blocked: "#e0af68",
 };
 
-function sizeOf(node: RenderNode): { w: number; h: number } {
+export function noteBodyLayout(
+  ctx: CanvasRenderingContext2D,
+  body: string,
+): MdLayout | null {
+  if (!body.trim()) return null;
+  return layoutMarkdown(
+    parseMarkdown(body),
+    NOTE_W - 24,
+    (text, font) => {
+      ctx.font = font;
+      return ctx.measureText(text).width;
+    },
+    BODY_MAX_LINES,
+  );
+}
+
+function noteHeight(layout: MdLayout | null): number {
+  if (!layout || layout.lines.length === 0) return NOTE_H;
+  const text = layout.lines.reduce((sum, line) => sum + line.height, 0);
+  return Math.max(NOTE_H, BODY_TOP + text + (layout.truncated ? 12 : 4));
+}
+
+function sizeOf(node: RenderNode, layout: MdLayout | null): { w: number; h: number } {
   return node.ref.kind === "note"
-    ? { w: NOTE_W, h: NOTE_H }
+    ? { w: NOTE_W, h: noteHeight(layout) }
     : { w: FILE_W, h: FILE_H };
 }
 
@@ -92,10 +120,13 @@ export function drawGraph(p: DrawParams): Rect[] {
   ctx.scale(viewport.zoom, viewport.zoom);
 
   const byKey = new Map<string, RenderNode>();
+  const layouts = new Map<string, MdLayout>();
   const rects: Rect[] = [];
   for (const n of nodes) {
     byKey.set(n.key, n);
-    const { w, h } = sizeOf(n);
+    const layout = n.ref.kind === "note" && n.note?.body ? noteBodyLayout(ctx, n.note.body) : null;
+    if (layout) layouts.set(n.key, layout);
+    const { w, h } = sizeOf(n, layout);
     rects.push({ x: n.pos.x - w / 2, y: n.pos.y - h / 2, w, h, key: n.key });
   }
   const box = new Map(rects.map((r) => [r.key, r] as const));
@@ -119,11 +150,11 @@ export function drawGraph(p: DrawParams): Rect[] {
   for (const n of nodes) {
     if (n.key === selected) continue;
     const r = box.get(n.key);
-    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key);
+    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key, layouts.get(n.key) ?? null);
   }
   if (selectedNode) {
     const r = box.get(selectedNode.key);
-    if (r) drawNode(ctx, selectedNode, r, true, true, false);
+    if (r) drawNode(ctx, selectedNode, r, true, true, false, layouts.get(selectedNode.key) ?? null);
   }
 
   ctx.restore();
@@ -207,6 +238,7 @@ function drawNode(
   selected: boolean,
   primary: boolean,
   hovered: boolean,
+  layout: MdLayout | null,
 ): void {
   ctx.save();
 
@@ -216,7 +248,7 @@ function drawNode(
   if (n.ref.kind === "note") {
     ctx.fillStyle = selected ? "#1e2a3d" : "#1a2130";
     ctx.fill();
-    if (n.note) drawNoteContent(ctx, n.note, r);
+    if (n.note) drawNoteContent(ctx, n.note, r, layout);
   } else {
     if (n.thumbnail) {
       ctx.save();
@@ -257,14 +289,23 @@ function drawNode(
   ctx.restore();
 }
 
-function drawNoteContent(ctx: CanvasRenderingContext2D, note: Note, r: Rect): void {
+function drawNoteContent(
+  ctx: CanvasRenderingContext2D,
+  note: Note,
+  r: Rect,
+  layout: MdLayout | null,
+): void {
   const style = NOTE_TYPES[note.type] ?? { color: "#8b98ab", label: note.type };
 
   ctx.font = "10px Inter, system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillStyle = style.color;
-  ctx.fillText(style.label.toUpperCase(), r.x + 12, r.y + 15);
+  const typeLabel =
+    note.type === "task" && note.task
+      ? `${style.label.toUpperCase()} · ${note.task.status}`
+      : style.label.toUpperCase();
+  ctx.fillText(typeLabel, r.x + 12, r.y + 15);
 
   if (note.privacy !== "public") {
     ctx.fillStyle = "#6f7d91";
@@ -275,10 +316,30 @@ function drawNoteContent(ctx: CanvasRenderingContext2D, note: Note, r: Rect): vo
 
   ctx.font = "600 13px Inter, system-ui, sans-serif";
   ctx.fillStyle = "#e6edf7";
-  ctx.fillText(clip(ctx, note.title, r.w - 24), r.x + 12, r.y + 35);
+  ctx.fillText(clip(ctx, note.title, r.w - 24), r.x + 12, r.y + 34);
+
+  if (layout) {
+    let y = r.y + BODY_TOP + 7;
+    for (const line of layout.lines) {
+      let x = r.x + 12;
+      ctx.textAlign = "left";
+      for (const run of line.runs) {
+        ctx.font = run.font;
+        ctx.fillStyle = run.color;
+        ctx.fillText(run.text, x, y);
+        x += ctx.measureText(run.text).width;
+      }
+      y += line.height;
+    }
+    if (layout.truncated) {
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      ctx.fillStyle = "#6f7d91";
+      ctx.fillText("…", r.x + 12, y);
+    }
+    return;
+  }
 
   ctx.font = "10px Inter, system-ui, sans-serif";
-  let x = r.x + 12;
   const footerY = r.y + r.h - 13;
   if (note.task) {
     ctx.fillStyle = STATUS_COLORS[note.task.status] ?? "#8b98ab";
@@ -286,10 +347,10 @@ function drawNoteContent(ctx: CanvasRenderingContext2D, note: Note, r: Rect): vo
     ctx.arc(r.x + 15, footerY, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#7f8da2";
-    ctx.fillText(`${note.task.status} · imp ${note.task.importance}`, x + 10, footerY);
+    ctx.fillText(`${note.task.status} · imp ${note.task.importance}`, r.x + 22, footerY);
   } else if (note.tags && note.tags.length > 0) {
     ctx.fillStyle = "#7f8da2";
-    ctx.fillText(clip(ctx, note.tags.slice(0, 3).map((t) => `#${t}`).join(" "), r.w - 24), x, footerY);
+    ctx.fillText(clip(ctx, note.tags.slice(0, 3).map((t) => `#${t}`).join(" "), r.w - 24), r.x + 12, footerY);
   }
 }
 

@@ -834,6 +834,46 @@ and make the body editor native to the dark UI.
 - "Editing the list" is interpreted as choosing from the full type/privacy
   lists; custom note types remain out of scope (domain invariant).
 
+## Stage 20 — Markdown bodies on the map, preview, camera and subtree arrange ✅ done
+
+Purpose: make the map itself readable (formatted body text), keep the preview
+out of the sidebar, centre in the visible area, and stop subtree arrange from
+colliding with the rest of the graph.
+
+### Red phase (specs) → Green
+
+- [x] Markdown red/green: parser for headings/paragraphs/lists/quotes/code and
+      inline bold/italic/code/links; HTML renderer with escaping and
+      `javascript:` rejection
+- [x] Canvas layout red/green: word wrapping, single-word hard breaks, 10-line
+      cap with truncation, heading/list styling, per-run fonts
+- [x] Renderer: note nodes render up to 10 markdown lines, grow with content,
+      show `…` when truncated; sidebar body preview removed
+- [x] Preview: `p` and the panel's Preview button open a full formatted-body
+      dialog (escaped subset HTML)
+- [x] Camera: `ensureVisible` right inset + focus/fit use the visible width
+      (`canvas − panel`), tested
+- [x] Subtree arrange red/green: root fixed, wedge opposite the parent,
+      obstacle avoidance (foreign boxes), sibling repulsion, attachment fan,
+      whole-block shift fallback, deterministic; root collision triggers the
+      shift
+- [x] Keybinding: `Ctrl+a` arranges; plain `a` is free (engine test); palette,
+      help and status updated
+- [x] Chromium: markdown nodes, preview dialog, `Ctrl+a` request, zero
+      subtree/outside overlaps
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (118), Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- Body display is a canvas-rendered subset, not a DOM overlay: consistent with
+  zoom/pan and cheap at scale. The preview dialog is the full read-only view.
+- The sidebar never duplicates the body; `e` edits, `p` previews.
+- Visible-area centring is app-owned (camera in App), so pointer, keyboard,
+  fit, focus and arrange share the same geometry.
+- Subtree arrange is collision-aware and may move the whole block as a last
+  resort; structure (parent→child directions, ordering) is preserved.
+- `Ctrl+a` is the only arrange key; `a` is reserved for future editing verbs.
+
 ## Backlog / decisions
 
 ### Resolved

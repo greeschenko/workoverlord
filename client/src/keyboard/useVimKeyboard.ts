@@ -38,6 +38,7 @@ export interface VimHandlers {
   onPan: (dx: number, dy: number) => void;
   onHelp: () => void;
   onProperties: (selected: string | null) => void;
+  onPreviewBody: (selected: string | null) => void;
 }
 
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
@@ -177,6 +178,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
         case "properties":
           h.onProperties(ctx.selected);
           break;
+        case "preview-body":
+          h.onPreviewBody(ctx.selected);
+          break;
       }
     };
 
@@ -186,9 +190,12 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
       if (isEditableTarget(event.target)) return;
 
       const before = engineRef.current;
-      // Ctrl/Cmd+P is a palette alias, so it works on layouts without ":".
-      const alias = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p";
-      const { state, commands } = reduce(before, alias ? ":" : event.key);
+      // Ctrl/Cmd+P is a palette alias (layouts without ":"); Ctrl/Cmd+A is
+      // arrange, so plain "a" stays free.
+      const mod = event.ctrlKey || event.metaKey;
+      const lower = event.key.toLowerCase();
+      const alias = mod && lower === "p" ? ":" : mod && lower === "a" ? "ctrl-a" : event.key;
+      const { state, commands } = reduce(before, alias);
       if (commands.length === 0 && state === before) return;
 
       event.preventDefault();

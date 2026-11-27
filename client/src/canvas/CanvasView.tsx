@@ -14,6 +14,8 @@ interface Props {
   onViewportChange: (viewport: Viewport) => void;
   onResize: (size: { w: number; h: number }) => void;
   selected: string | null;
+  /** Width covered by the detail panel overlay (right side). */
+  rightInset: number;
   /** Visual-mode selection (includes the primary when selected). */
   selectedKeys: Set<string>;
   onSelect: (key: string | null) => void;
@@ -45,6 +47,7 @@ export function CanvasView({
   onViewportChange,
   onResize,
   selected,
+  rightInset,
   selectedKeys,
   onSelect,
   onMove,
@@ -165,16 +168,20 @@ export function CanvasView({
     if (!selected) return;
     const pos = positionsRef.current.get(selected);
     if (!pos) return;
-    const kind = parseNodeKey(selected).kind;
-    const w = kind === "note" ? NOTE_W : FILE_W;
-    const h = kind === "note" ? NOTE_H : FILE_H;
+    const ref = parseNodeKey(selected);
+    const note = ref.kind === "note" ? index.notes.get(ref.id) : undefined;
+    const w = ref.kind === "note" ? NOTE_W : FILE_W;
+    // Tall markdown bodies can exceed the base height; use a conservative box.
+    const h = ref.kind === "note" ? (note?.body?.trim() ? 220 : NOTE_H) : FILE_H;
     const next = ensureVisible(
       { x: pos.x - w / 2, y: pos.y - h / 2, w, h },
       viewportRef.current,
       sizeRef.current,
+      48,
+      rightInset,
     );
     if (next) onViewportRef.current(next);
-  }, [selected]);
+  }, [selected, rightInset, index]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

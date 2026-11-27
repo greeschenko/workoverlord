@@ -89,6 +89,7 @@ export function ensureVisible(
   viewport: Viewport,
   size: { w: number; h: number },
   margin = 48,
+  rightInset = 0,
 ): Viewport | null {
   const topLeft = worldToScreen(viewport, { x: box.x, y: box.y });
   const bottomRight = worldToScreen(viewport, { x: box.x + box.w, y: box.y + box.h });
@@ -96,7 +97,9 @@ export function ensureVisible(
   let dx = 0;
   let dy = 0;
   if (topLeft.x < margin) dx = margin - topLeft.x;
-  else if (bottomRight.x > size.w - margin) dx = size.w - margin - bottomRight.x;
+  else if (bottomRight.x > size.w - margin - rightInset) {
+    dx = size.w - margin - rightInset - bottomRight.x;
+  }
   if (topLeft.y < margin) dy = margin - topLeft.y;
   else if (bottomRight.y > size.h - margin) dy = size.h - margin - bottomRight.y;
 

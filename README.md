@@ -65,18 +65,22 @@ node (both unlinkable).
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
-centres the selection, `R` reloads the snapshot, `a` arranges **the selected
-subtree** (or the whole map when nothing is selected) and `f` fits. Counts work
-(`3j`). Zoom/pan: `+`/`=` zoom in, `-` zoom out, `0` resets zoom, arrow keys pan.
-`Space` (or a double-click) toggles the detail panel, which is an overlay and
-never resizes the canvas; clicking the background pans without clearing the
-selection — `Esc` closes the panel, then clears. `?` opens the full keyboard
-cheatsheet.
+centres the selection, `R` reloads the snapshot, `Ctrl+a` arranges **the
+selected subtree** (or the whole map when nothing is selected) and `f` fits.
+Counts work (`3j`). Zoom/pan: `+`/`=` zoom in, `-` zoom out, `0` resets zoom,
+arrow keys pan. `Space` (or a double-click) toggles the detail panel, which is
+an overlay and never resizes the canvas; clicking the background pans without
+clearing the selection — `Esc` closes the panel, then clears. `?` opens the
+full keyboard cheatsheet.
 `/` opens the search overlay: an autocomplete list (title · type · #tags) where
 `Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the panel and centres
 the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
 matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
 `Esc`) applies to the `:` palette, move and link pickers.
+
+Notes render their markdown body directly on the map (up to 10 formatted lines:
+headings, bold/italic, inline code, lists, quotes, code); `p` — or the panel's
+**Preview** button — opens the full formatted body in a read-only dialog.
 
 `V` selects the current note **and its whole part_of subtree**: dragging any
 selected node moves the group, `dd` deletes all selected notes with a single
@@ -391,6 +395,8 @@ attachment lightbox/focus, keyboard position mode. Stage 18 (done):
 manual-testing fixes — working body editor, overlay bars without jitter,
 subtree arrange, keyboard camera, redesigned tags, camera-only focus and a
 help dialog. Stage 19 (done): full type conversion + privacy editing via a
-Properties dialog, and an app-matched dark CodeMirror theme. Next: markdown
-bodies in nodes, collision-safe subtree arrange, panel-aware focus and
-`Ctrl+a`, then the single binary + acceptance tests (see `PLAN.md`).
+Properties dialog, and an app-matched dark CodeMirror theme. Stage 20 (done):
+markdown bodies rendered on the map with a full preview, panel-aware camera,
+and collision-safe subtree arrange on `Ctrl+a`. Next: the single binary with
+the embedded client and browser launch, plus Playwright acceptance
+(see `PLAN.md`).

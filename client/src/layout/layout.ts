@@ -53,7 +53,196 @@ function sortNodes(nodes: NodeRef[]): NodeRef[] {
   return [...nodes].sort((a, b) => nodeKey(a).localeCompare(nodeKey(b)));
 }
 
-// attachmentAnchors maps a file node to the first note it hangs off (owner
+// arrangeSubtreeLayout lays out one selected subtree without wrecking its
+// surroundings: the root stays at its position, descendants fan out in the
+// wedge opposite the root's parent, and every node avoids foreign boxes
+// (obstacles) and its already-placed siblings. If the wedge cannot be made
+// collision-free, the whole subtree shifts minimally as one block.
+export interface SubtreeRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface SubtreeArrangeInput {
+  rootKey: string;
+  rootPos: Vec;
+  /** Parent position, when the root hangs under another note. */
+  parentPos?: Vec | null;
+  edges: LayoutEdge[];
+  subtreeKeys: Set<string>;
+  /** World boxes of every node outside the subtree. */
+  obstacles: SubtreeRect[];
+  sizeOf: (key: string) => { w: number; h: number };
+}
+
+export interface SubtreeArrangeResult {
+  positions: Map<string, Vec>;
+  /** True when the whole block had to move to avoid a collision. */
+  shifted: boolean;
+}
+
+const SUBTREE_RADIUS = 240;
+const COLLISION_MARGIN = 20;
+
+export function arrangeSubtreeLayout(input: SubtreeArrangeInput): SubtreeArrangeResult {
+  const { rootKey, rootPos, subtreeKeys, edges, obstacles, sizeOf } = input;
+
+  const children = new Map<string, string[]>();
+  const anchors = new Map<string, string>(); // attachment -> note in subtree
+  for (const edge of edges) {
+    if (edge.kind === "part_of" && edge.from.kind === "note" && edge.to.kind === "note") {
+      const child = nodeKey(edge.from);
+      const parent = nodeKey(edge.to);
+      if (!subtreeKeys.has(child) || !subtreeKeys.has(parent)) continue;
+      children.set(parent, [...(children.get(parent) ?? []), child]);
+    }
+    if (edge.kind === "attached_to" && edge.from.kind === "attachment" && edge.to.kind === "note") {
+      const file = nodeKey(edge.from);
+      const note = nodeKey(edge.to);
+      if (subtreeKeys.has(file) && subtreeKeys.has(note) && !anchors.has(file)) {
+        anchors.set(file, note);
+      }
+    }
+  }
+  for (const [parent, kids] of children) children.set(parent, [...kids].sort());
+
+  const positions = new Map<string, Vec>();
+  const placed: SubtreeRect[] = [];
+  let unresolved = false;
+
+  const boxAt = (key: string, pos: Vec): SubtreeRect => {
+    const size = sizeOf(key);
+    return { x: pos.x - size.w / 2, y: pos.y - size.h / 2, w: size.w, h: size.h };
+  };
+
+  const overlaps = (a: SubtreeRect, b: SubtreeRect): boolean =>
+    a.x < b.x + b.w + COLLISION_MARGIN &&
+    a.x + a.w + COLLISION_MARGIN > b.x &&
+    a.y < b.y + b.h + COLLISION_MARGIN &&
+    a.y + a.h + COLLISION_MARGIN > b.y;
+
+  const free = (key: string, pos: Vec): boolean => {
+    const box = boxAt(key, pos);
+    return !obstacles.some((o) => overlaps(box, o)) && !placed.some((p) => overlaps(box, p));
+  };
+
+  // Try the nominal spot, then rotate/expand around the anchor until free.
+  const resolve = (key: string, nominal: Vec, anchor: Vec): Vec => {
+    if (free(key, nominal)) return nominal;
+    const angle = Math.atan2(nominal.y - anchor.y, nominal.x - anchor.x);
+    const radius = Math.hypot(nominal.x - anchor.x, nominal.y - anchor.y);
+    for (const dr of [70, 140, 210, 280]) {
+      for (const da of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]) {
+        const candidate = {
+          x: anchor.x + Math.cos(angle + da) * (radius + dr),
+          y: anchor.y + Math.sin(angle + da) * (radius + dr),
+        };
+        if (free(key, candidate)) return candidate;
+      }
+    }
+    unresolved = true;
+    return nominal;
+  };
+
+  const baseAngle = input.parentPos
+    ? Math.atan2(rootPos.y - input.parentPos.y, rootPos.x - input.parentPos.x)
+    : 0;
+  const wedge = (Math.PI * 4) / 9; // 160° fan
+
+  const place = (key: string, depth: number, a0: number, a1: number): void => {
+    let pos = rootPos;
+    if (depth > 0) {
+      const angle = (a0 + a1) / 2;
+      const nominal = {
+        x: rootPos.x + Math.cos(angle) * SUBTREE_RADIUS * depth,
+        y: rootPos.y + Math.sin(angle) * SUBTREE_RADIUS * depth,
+      };
+      const parentPos = positions.get(childrenParent(key)) ?? rootPos;
+      pos = resolve(key, nominal, parentPos);
+    }
+    positions.set(key, pos);
+    placed.push(boxAt(key, pos));
+
+    const kids = children.get(key) ?? [];
+    if (kids.length === 0) return;
+    const span = (a1 - a0) / kids.length;
+    const pad = Math.min(span * 0.1, 0.12);
+    kids.forEach((kid, i) =>
+      place(kid, depth + 1, a0 + i * span + pad, a0 + (i + 1) * span - pad),
+    );
+  };
+
+  // Children know their parent through the tree; look it up for resolve().
+  const parentOf = new Map<string, string>();
+  for (const [parent, kids] of children) for (const kid of kids) parentOf.set(kid, parent);
+  const childrenParent = (key: string): string => parentOf.get(key) ?? rootKey;
+
+  const rootKids = children.get(rootKey) ?? [];
+  positions.set(rootKey, rootPos);
+  const rootBox = boxAt(rootKey, rootPos);
+  placed.push(rootBox);
+  // A root that already overlaps a foreign node forces the block to move.
+  if (obstacles.some((o) => overlaps(rootBox, o))) unresolved = true;
+  if (rootKids.length > 0) {
+    const span = (wedge * 2) / rootKids.length;
+    const pad = Math.min(span * 0.1, 0.12);
+    rootKids.forEach((kid, i) =>
+      place(
+        kid,
+        1,
+        baseAngle - wedge + i * span + pad,
+        baseAngle - wedge + (i + 1) * span - pad,
+      ),
+    );
+  }
+
+  // Attachment fan around their anchor, inside the same outward half-plane.
+  let fileIndex = 0;
+  for (const [file, note] of [...anchors.entries()].sort()) {
+    const anchorPos = positions.get(note);
+    if (!anchorPos) continue;
+    const angle = baseAngle + (fileIndex - 0.5) * 0.9;
+    fileIndex++;
+    const nominal = {
+      x: anchorPos.x + Math.cos(angle) * 200,
+      y: anchorPos.y + Math.sin(angle) * 200,
+    };
+    const pos = resolve(file, nominal, anchorPos);
+    positions.set(file, pos);
+    placed.push(boxAt(file, pos));
+  }
+
+  let shifted = false;
+  if (unresolved) {
+    const boxes = [...positions].map(([key, pos]) => boxAt(key, pos));
+    const fits = (dx: number, dy: number): boolean =>
+      boxes.every((box) =>
+        obstacles.every(
+          (o) => !overlaps({ ...box, x: box.x + dx, y: box.y + dy }, o),
+        ),
+      );
+    const offsets: [number, number][] = [];
+    for (let ring = 1; ring <= 6; ring++) {
+      const d = ring * 120;
+      offsets.push([d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]);
+    }
+    for (const [dx, dy] of offsets) {
+      if (fits(dx, dy)) {
+        for (const pos of positions.values()) {
+          pos.x += dx;
+          pos.y += dy;
+        }
+        shifted = true;
+        break;
+      }
+    }
+  }
+
+  return { positions, shifted };
+}
+
 // edge first in the index, then explicit links).
 function attachmentAnchors(edges: LayoutEdge[]): Map<string, string> {
   const anchors = new Map<string, string>();

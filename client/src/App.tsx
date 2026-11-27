@@ -11,7 +11,7 @@ import type { CommandContext } from "./commands/registry";
 import { descendantNoteIDs, movePlan, noteNodeKey, siblingParents } from "./editing/plans";
 import { isEditableTarget } from "./keyboard/editable";
 import { useVimKeyboard } from "./keyboard/useVimKeyboard";
-import { arrangeLayout, fallbackLayout } from "./layout/layout";
+import { arrangeLayout, arrangeSubtreeLayout, fallbackLayout } from "./layout/layout";
 import {
   fitViewport,
   identityViewport,
@@ -28,6 +28,7 @@ import { CommandBar } from "./ui/CommandBar";
 import { HelpDialog } from "./ui/HelpDialog";
 import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
+import { MarkdownPreviewDialog } from "./ui/MarkdownPreviewDialog";
 import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
 import { PropertiesDialog } from "./ui/PropertiesDialog";
@@ -48,6 +49,9 @@ interface UndoEntry {
   label: string;
   undo: () => Promise<void>;
 }
+
+// Width of the detail panel overlay; the camera centres in the visible area.
+const PANEL_WIDTH = 390;
 
 function noteIDFromKey(key: string | null): string | null {
   if (!key) return null;
@@ -80,6 +84,7 @@ export default function App() {
   const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
   const [helpOpen, setHelpOpen] = useState(false);
   const [propertiesFor, setPropertiesFor] = useState<string | null>(null);
+  const [bodyPreviewFor, setBodyPreviewFor] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,9 +128,10 @@ export default function App() {
       if (!key || canvasSize.w === 0) return;
       const pos = positions.get(key);
       if (!pos) return;
-      setViewport(centerOn(pos, viewport.zoom, canvasSize));
+      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen ? PANEL_WIDTH : 0));
+      setViewport(centerOn(pos, viewport.zoom, { w: visibleWidth, h: canvasSize.h }));
     },
-    [positions, canvasSize, viewport.zoom],
+    [positions, canvasSize, viewport.zoom, panelOpen],
   );
 
   const fitPositions = useCallback(
@@ -141,9 +147,10 @@ export default function App() {
         maxX = Math.max(maxX, pos.x);
         maxY = Math.max(maxY, pos.y);
       }
-      setViewport(fitViewport({ minX, minY, maxX, maxY }, canvasSize.w, canvasSize.h));
+      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen ? PANEL_WIDTH : 0));
+      setViewport(fitViewport({ minX, minY, maxX, maxY }, visibleWidth, canvasSize.h));
     },
-    [canvasSize],
+    [canvasSize, panelOpen],
   );
 
   const zoomBy = useCallback(
@@ -469,19 +476,53 @@ export default function App() {
     if (!index) return;
     setBusy(true);
     try {
-      // With a selection, arrange only its subtree around the root's current
-      // spot; without one, arrange the whole map around the origin.
-      const keys = selected
-        ? subtreeWithAttachments(index, subtreeKeys(index, selected))
-        : null;
-      const nodes = keys ? index.nodes.filter((n) => keys.has(nodeKey(n))) : index.nodes;
-      const edges = keys
-        ? index.edges.filter(
-            (e) => keys.has(nodeKey(e.from)) && keys.has(nodeKey(e.to)),
-          )
-        : index.edges;
-      const center = selected ? positions.get(selected) ?? { x: 0, y: 0 } : { x: 0, y: 0 };
-      const arranged = arrangeLayout({ nodes, edges, stored: new Map(), center });
+      let arranged: Map<string, Vec>;
+      if (selected) {
+        // Subtree arrange: the root stays, descendants fan away from its
+        // parent, and every foreign node is treated as an obstacle.
+        const keys = subtreeWithAttachments(index, subtreeKeys(index, selected));
+        const approxSize = (key: string): { w: number; h: number } => {
+          const ref = parseNodeKey(key);
+          if (ref.kind === "attachment") return { w: 132, h: 132 };
+          const note = index.notes.get(ref.id);
+          return { w: 260, h: note?.body?.trim() ? 220 : 70 };
+        };
+        const obstacles = index.nodes
+          .filter((ref) => !keys.has(nodeKey(ref)))
+          .flatMap((ref) => {
+            const key = nodeKey(ref);
+            const pos = positions.get(key);
+            if (!pos) return [];
+            const size = approxSize(key);
+            return [{ x: pos.x - size.w / 2, y: pos.y - size.h / 2, w: size.w, h: size.h }];
+          });
+        const parentEdge = index.edges.find(
+          (e) =>
+            e.kind === "part_of" &&
+            e.from.kind === "note" &&
+            nodeKey(e.from) === selected &&
+            e.to.kind === "note",
+        );
+        const parentPos = parentEdge ? positions.get(nodeKey(parentEdge.to)) ?? null : null;
+        const result = arrangeSubtreeLayout({
+          rootKey: selected,
+          rootPos: positions.get(selected) ?? { x: 0, y: 0 },
+          parentPos,
+          edges: index.edges,
+          subtreeKeys: keys,
+          obstacles,
+          sizeOf: approxSize,
+        });
+        arranged = result.positions;
+      } else {
+        arranged = arrangeLayout({
+          nodes: index.nodes,
+          edges: index.edges,
+          stored: new Map(),
+          center: { x: 0, y: 0 },
+        });
+      }
+
       const merged = new Map(positions);
       for (const [key, pos] of arranged) merged.set(key, pos);
       setPositions(merged);
@@ -655,6 +696,14 @@ export default function App() {
     [index],
   );
 
+  const startPreviewBody = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (id && index?.notes.has(id)) setBodyPreviewFor(id);
+    },
+    [index],
+  );
+
   const changeType = useCallback(
     async (noteID: string, noteType: string) => {
       setPropertiesFor(null);
@@ -820,6 +869,7 @@ export default function App() {
       onPan: panByScreen,
       onHelp: () => setHelpOpen(true),
       onProperties: startProperties,
+      onPreviewBody: startPreviewBody,
     },
   );
 
@@ -876,6 +926,7 @@ export default function App() {
     relate: () => startRelate(selected),
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
+    previewBody: () => startPreviewBody(selected),
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -922,6 +973,7 @@ export default function App() {
             onViewportChange={setViewport}
             onResize={setCanvasSize}
             selected={selected}
+            rightInset={panelOpen ? PANEL_WIDTH : 0}
             selectedKeys={selectedKeys}
             onSelect={selectOnly}
             onMove={(moves) => {
@@ -965,6 +1017,7 @@ export default function App() {
               onPreview: (attachmentID) => setPreviewID(attachmentID),
               onFocus: (key) => focusOn(key),
               onProperties: (noteID) => setPropertiesFor(noteID),
+              onPreviewBody: (noteID) => setBodyPreviewFor(noteID),
               onMove: (noteID) =>
                 setMove({
                   ids: [noteID],
@@ -1075,6 +1128,12 @@ export default function App() {
           if (propertiesFor) void changePrivacy(propertiesFor, privacy);
         }}
         onClose={() => setPropertiesFor(null)}
+      />
+      <MarkdownPreviewDialog
+        open={!!bodyPreviewFor}
+        title={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.title ?? "Note" : "Note"}
+        body={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.body ?? "" : ""}
+        onClose={() => setBodyPreviewFor(null)}
       />
       <Suspense fallback={null}>
         <BodyEditorDialog

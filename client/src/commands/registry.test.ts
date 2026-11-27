@@ -24,6 +24,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     relate: noop,
     help: noop,
     properties: noop,
+    previewBody: noop,
     ...overrides,
   };
 }

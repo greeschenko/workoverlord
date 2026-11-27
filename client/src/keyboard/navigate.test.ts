@@ -121,6 +121,11 @@ describe("viewport helpers", () => {
     expect(-50 + next.y).toBe(40);
   });
 
+  test("right inset keeps the selection out of the detail panel", () => {
+    const next = ensureVisible({ x: 500, y: 100, w: 200, h: 80 }, viewport, size, 40, 390)!;
+    expect(500 + 200 + next.x).toBe(800 - 40 - 390);
+  });
+
   test("centerOn puts the point in the middle", () => {
     const v = centerOn({ x: 300, y: -200 }, 2, size);
     expect(300 * v.zoom + v.x).toBe(400);

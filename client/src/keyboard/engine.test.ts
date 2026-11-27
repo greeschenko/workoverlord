@@ -52,8 +52,12 @@ describe("vim engine — normal mode", () => {
     expect(run(["G"]).commands).toEqual([{ type: "last-root" }]);
   });
 
-  test("a, f, R, Enter, Space and Escape map to commands", () => {
-    expect(run(["a"]).commands).toEqual([{ type: "arrange" }]);
+  test("Ctrl+a arranges; plain a does nothing", () => {
+    expect(run(["ctrl-a"]).commands).toEqual([{ type: "arrange" }]);
+    expect(run(["a"]).commands).toEqual([]);
+  });
+
+  test("f, R, Enter, Space and Escape map to commands", () => {
     expect(run(["f"]).commands).toEqual([{ type: "fit" }]);
     expect(run(["R"]).commands).toEqual([{ type: "reload" }]);
     expect(run(["Enter"]).commands).toEqual([{ type: "open" }]);
@@ -99,8 +103,9 @@ describe("vim engine — normal mode", () => {
     expect(run(["?"]).commands).toEqual([{ type: "help" }]);
   });
 
-  test("P opens note properties", () => {
+  test("P opens note properties and p previews the body", () => {
     expect(run(["P"]).commands).toEqual([{ type: "properties" }]);
+    expect(run(["p"]).commands).toEqual([{ type: "preview-body" }]);
   });
 });
 

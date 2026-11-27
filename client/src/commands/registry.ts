@@ -26,6 +26,7 @@ export interface CommandContext {
   togglePanel: () => void;
   help: () => void;
   properties: () => void;
+  previewBody: () => void;
 }
 
 export interface AppCommand {
@@ -43,7 +44,7 @@ export const COMMANDS: AppCommand[] = [
   {
     id: "arrange",
     label: "Arrange map",
-    keys: "a",
+    keys: "Ctrl+a",
     keywords: ["layout", "radial", "tree", "auto"],
     run: (ctx) => ctx.arrange(),
   },
@@ -167,6 +168,14 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["type", "privacy", "convert", "scope"],
     needs: "note",
     run: (ctx) => ctx.properties(),
+  },
+  {
+    id: "preview-body",
+    label: "Preview body",
+    keys: "p",
+    keywords: ["markdown", "read", "view", "full text"],
+    needs: "note",
+    run: (ctx) => ctx.previewBody(),
   },
   {
     id: "delete",
