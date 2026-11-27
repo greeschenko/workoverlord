@@ -52,10 +52,12 @@ describe("vim engine — normal mode", () => {
     expect(run(["G"]).commands).toEqual([{ type: "last-root" }]);
   });
 
-  test("a, f, Enter and Escape map to commands", () => {
+  test("a, f, R, Enter, Space and Escape map to commands", () => {
     expect(run(["a"]).commands).toEqual([{ type: "arrange" }]);
     expect(run(["f"]).commands).toEqual([{ type: "fit" }]);
+    expect(run(["R"]).commands).toEqual([{ type: "reload" }]);
     expect(run(["Enter"]).commands).toEqual([{ type: "open" }]);
+    expect(run([" "]).commands).toEqual([{ type: "toggle-panel" }]);
     expect(run(["Escape"]).commands).toEqual([{ type: "close" }]);
   });
 
@@ -68,7 +70,13 @@ describe("vim engine — normal mode", () => {
     expect(run(["x", "q", "?"]).commands).toEqual([]);
   });
 
-  test("colon opens the command palette", () => {
+  test("/ opens search, n/N step matches", () => {
+    expect(run(["/"]).commands).toEqual([{ type: "search-open" }]);
+    expect(run(["3", "n"]).commands).toEqual([{ type: "search-next", count: 3 }]);
+    expect(run(["N"]).commands).toEqual([{ type: "search-prev", count: 1 }]);
+  });
+
+  test(": opens the command palette", () => {
     expect(run([":"]).commands).toEqual([{ type: "command-open" }]);
   });
 
@@ -104,50 +112,5 @@ describe("vim engine — editing commands", () => {
     const { commands, state } = run(["d", "x"]);
     expect(commands).toEqual([]);
     expect(state.pending).toBe("");
-  });
-});
-
-describe("vim engine — search mode", () => {
-  test("slash opens search and typing edits the query without navigating", () => {
-    const { commands, state } = run(["/", "v", "i", "m"]);
-    expect(commands).toEqual([
-      { type: "search-open" },
-      { type: "search-input", query: "v" },
-      { type: "search-input", query: "vi" },
-      { type: "search-input", query: "vim" },
-    ]);
-    expect(state.mode).toBe("search");
-    expect(state.query).toBe("vim");
-  });
-
-  test("Enter commits the search and remembers the query", () => {
-    const { commands, state } = run(["/", "v", "im", "Enter"]);
-    expect(commands.at(-1)).toEqual({ type: "search-commit" });
-    expect(state.mode).toBe("normal");
-    expect(state.lastQuery).toBe("vim");
-  });
-
-  test("n and N cycle matches with a count", () => {
-    const { commands } = run(["3", "n"]);
-    expect(commands).toEqual([{ type: "search-next", count: 3 }]);
-    expect(run(["N"]).commands).toEqual([{ type: "search-prev", count: 1 }]);
-  });
-
-  test("Backspace edits the query", () => {
-    const { commands } = run(["/", "a", "b", "Backspace"]);
-    expect(commands.at(-1)).toEqual({ type: "search-input", query: "a" });
-  });
-
-  test("Escape cancels the search and returns to normal", () => {
-    const { commands, state } = run(["/", "x", "Escape"]);
-    expect(commands.at(-1)).toEqual({ type: "search-cancel" });
-    expect(state.mode).toBe("normal");
-    expect(state.query).toBe("");
-  });
-
-  test("navigation keys are text while searching", () => {
-    const { commands } = run(["/", "j", "k"]);
-    expect(commands.filter((c) => c.type === "move")).toEqual([]);
-    expect(commands.at(-1)).toEqual({ type: "search-input", query: "jk" });
   });
 });

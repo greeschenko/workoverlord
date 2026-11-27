@@ -65,10 +65,21 @@ node (both unlinkable).
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
-centres the selection, `/` searches titles/tags/filenames with `n`/`N`
-cycling, `a` arranges, `f` fits, `Esc` deselects. Counts work (`3j`). The
-status line shows the mode, pending keys and search match count; the detail
-panel is persistent, so navigation keeps working while it is open.
+centres the selection, `R` reloads the snapshot, `a` arranges and `f` fits.
+Counts work (`3j`). `Space` (or a double-click) toggles the detail panel, which
+is an overlay and never resizes the canvas; clicking the background pans
+without clearing the selection — `Esc` closes the panel, then clears.
+`/` opens the search overlay: an autocomplete list (title · type · #tags) where
+`Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the panel and centres
+the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
+matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
+`Esc`) applies to the `:` palette, move and link pickers.
+
+`V` selects the current note **and its whole part_of subtree**: dragging any
+selected node moves the group, `dd` deletes all selected notes with a single
+undo that restores them, `m` re-parents only the selection roots (descendants
+follow automatically), and `Esc` clears the selection. The status line shows
+the selection size.
 
 Editing: `i` renames (Vim-style line above the status bar), `o` creates a
 sibling, `O` a root, `Tab` a child, `dd` soft-deletes, `m` moves the note under

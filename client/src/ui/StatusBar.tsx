@@ -1,21 +1,17 @@
 import Box from "@mui/material/Box";
 import type { EngineState } from "../keyboard/engine";
-import type { SearchState } from "../keyboard/useVimKeyboard";
 
 interface Props {
   engine: EngineState;
-  search: SearchState;
   selectedTitle: string | null;
   undoDepth: number;
   selectionCount: number;
 }
 
-// Vim-style status line: mode, pending keys/count, live search, selection and
-// the discoverable subset of shortcuts. Purely presentational.
-export function StatusBar({ engine, search, selectedTitle, undoDepth, selectionCount }: Props) {
-  const searching = engine.mode === "search";
-  const pending = searching ? `/${engine.query}` : `${engine.count}${engine.pending}`;
-  const matchIndex = search.active ? search.matches.indexOf(search.active) + 1 : 0;
+// Vim-style status line: pending keys/count, selection, undo depth and the
+// discoverable subset of shortcuts. Purely presentational.
+export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: Props) {
+  const pending = `${engine.count}${engine.pending}`;
 
   return (
     <Box
@@ -34,11 +30,8 @@ export function StatusBar({ engine, search, selectedTitle, undoDepth, selectionC
         userSelect: "none",
       }}
     >
-      <Box
-        component="span"
-        sx={{ fontWeight: 700, minWidth: 58, color: searching ? "warning.main" : "primary.main" }}
-      >
-        {searching ? "SEARCH" : "NORMAL"}
+      <Box component="span" sx={{ fontWeight: 700, minWidth: 58, color: "primary.main" }}>
+        NORMAL
       </Box>
       <Box
         component="span"
@@ -46,11 +39,6 @@ export function StatusBar({ engine, search, selectedTitle, undoDepth, selectionC
       >
         {pending || "—"}
       </Box>
-      {search.matches.length > 0 && (
-        <Box component="span" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
-          {matchIndex}/{search.matches.length}
-        </Box>
-      )}
       <Box
         component="span"
         sx={{ color: "text.secondary", whiteSpace: "nowrap" }}
@@ -78,9 +66,10 @@ export function StatusBar({ engine, search, selectedTitle, undoDepth, selectionC
       </Box>
       <Box
         component="span"
-        sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", md: "block" } }}
+        sx={{ color: "text.disabled", whiteSpace: "nowrap", display: { xs: "none", lg: "block" } }}
       >
-        hjkl move · i rename · o/O/Tab new · dd delete · m move · e body · u undo · / search · : commands
+        hjkl move · Space panel · i rename · o/O/Tab new · dd delete · m move · V select · u
+        undo · / search · : commands · R reload
       </Box>
     </Box>
   );

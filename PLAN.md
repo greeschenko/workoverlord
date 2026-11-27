@@ -391,6 +391,33 @@ green with its own TDD red phase before the next begins.
   selection is nested.
 - Command palette gains "Select subtree" (`V`) and "Clear selection" (`Esc`).
 
+## Stage 16 — Panel overlay, shared pickers, search autocomplete ✅ (done)
+
+- **Selection and panel are independent**: picking a node no longer opens the
+  detail panel. `Space` toggles it for the primary selection, a **double-click**
+  toggles it for the clicked node, and `/` + Enter opens it after confirming a
+  search. The panel is an **overlay** (`position: absolute`) inside the canvas
+  area, so opening/closing it never changes the canvas width — this removes the
+  layout jitter. Background clicks pan and **keep** the selection; `Esc` closes
+  the panel, then clears the selection.
+- **`R` reload** joins `a`/`f` as a first-class Vim bind (and a palette entry).
+- **One list contract everywhere** (`ListPicker` + pure `listNav`): type to
+  filter, `Ctrl+j`/`Ctrl+k` (or ↑/↓/Tab) move, `Ctrl+o` or `Enter` confirm,
+  `Esc` cancel. Plain `j/k/o` remain literal text — the search field is the
+  only text owner. Converted: command palette, move picker, "Link existing" /
+  "Link to note" pickers, and `/` search.
+- **Search rework**: `/` now opens an input-driven overlay with an
+  autocomplete list above the line, each row showing **title · type · #tags**
+  (files show their filename). Confirm selects the node, opens the panel and
+  centres it; `Esc` restores the previous selection. `n`/`N` keep cycling the
+  last match set (matches are stored when the list closes).
+- **Engine simplified**: the hidden search mode is gone. The state machine now
+  only tracks count/prefix; all text entry lives in inputs (rename, palette,
+  search, pickers), so there is exactly one keyboard owner at a time and the
+  editable-field priority can never fight a hidden mode.
+- Tests: pure list filtering/wraparound (`listNav`), engine grammar updated
+  (`R`, Space, `/`, palette, subtree), 87 client specs total.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

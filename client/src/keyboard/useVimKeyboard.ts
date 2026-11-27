@@ -1,17 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Vec } from "../canvas/viewport";
 import type { GraphIndex } from "../model/graph";
 import { isEditableTarget } from "./editable";
 import { initialEngineState, reduce, type Command, type EngineState } from "./engine";
 import { navNodes, nextInDirection, rootNodeKeys } from "./navigate";
-import { cycleMatch, filterNodes, searchableNodes } from "./search";
-
-export interface SearchState {
-  open: boolean;
-  query: string;
-  matches: string[];
-  active: string | null;
-}
 
 export interface VimContext {
   index: GraphIndex | null;
@@ -24,7 +16,11 @@ export interface VimHandlers {
   onCenter: (key: string) => void;
   onArrange: () => void;
   onFit: () => void;
+  onReload: () => void;
   onClose: () => void;
+  onTogglePanel: () => void;
+  onSearchOpen: () => void;
+  onSearchStep: (delta: number) => void;
   onRename: (selected: string | null) => void;
   onEditBody: (selected: string | null) => void;
   onCreate: (mode: "sibling" | "child" | "root", selected: string | null) => void;
@@ -35,55 +31,25 @@ export interface VimHandlers {
   onSelectSubtree: () => void;
 }
 
-export interface VimKeyboard {
-  engine: EngineState;
-  search: SearchState;
-  /** Opens search from outside the key engine (command palette). */
-  openSearch: () => void;
-}
-
-const closedSearch: SearchState = { open: false, query: "", matches: [], active: null };
-
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
 // an open MUI modal owns every key, editable fields own their keys, and only
 // then does the engine see the event. Key state lives in refs so the listener
 // is registered once and never goes stale.
-export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimKeyboard {
+export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { engine: EngineState } {
   const [engine, setEngineState] = useState<EngineState>(initialEngineState);
-  const [search, setSearchState] = useState<SearchState>(closedSearch);
 
   const ctxRef = useRef(context);
   ctxRef.current = context;
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
   const engineRef = useRef(engine);
-  const searchRef = useRef(search);
-  const originRef = useRef<string | null>(null);
-
   const setEngine = (next: EngineState) => {
     engineRef.current = next;
     setEngineState(next);
   };
-  const setSearch = (next: SearchState) => {
-    searchRef.current = next;
-    setSearchState(next);
-  };
-
-  // Search is engine-driven for "/", but the palette can open it directly.
-  const openSearch = useCallback(() => {
-    originRef.current = ctxRef.current.selected;
-    setEngine({ ...engineRef.current, mode: "search", query: "", count: "", pending: "" });
-    setSearch({ open: true, query: "", matches: [], active: ctxRef.current.selected });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stable setters
-  }, []);
 
   useEffect(() => {
-    const matchesFor = (query: string): string[] => {
-      const { index } = ctxRef.current;
-      return index ? filterNodes(searchableNodes(index), query) : [];
-    };
-
-    const run = (command: Command, state: EngineState) => {
+    const run = (command: Command) => {
       const ctx = ctxRef.current;
       const h = handlersRef.current;
 
@@ -116,11 +82,13 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
         }
         case "center":
         case "open":
-          // Enter and zz both focus the selection: keep it centred on screen.
           if (ctx.selected) h.onCenter(ctx.selected);
           break;
         case "close":
           h.onClose();
+          break;
+        case "toggle-panel":
+          if (ctx.selected) h.onTogglePanel();
           break;
         case "arrange":
           h.onArrange();
@@ -128,44 +96,18 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
         case "fit":
           h.onFit();
           break;
+        case "reload":
+          h.onReload();
+          break;
         case "search-open":
-          originRef.current = ctx.selected;
-          setSearch({ open: true, query: "", matches: [], active: ctx.selected });
-          break;
-        case "search-input": {
-          const matches = matchesFor(command.query);
-          const active = matches[0] ?? null;
-          setSearch({ open: true, query: command.query, matches, active });
-          if (active) h.onSelect(active);
-          else if (command.query === "" && originRef.current) h.onSelect(originRef.current);
-          break;
-        }
-        case "search-commit": {
-          const current = searchRef.current;
-          if (current.matches.length === 0) {
-            h.onSelect(originRef.current);
-            setSearch(closedSearch);
-          } else {
-            // Keep the match list for a short "3/7" indicator.
-            setSearch({ ...current, open: false, query: "" });
-          }
-          originRef.current = null;
-          break;
-        }
-        case "search-cancel":
-          h.onSelect(originRef.current);
-          originRef.current = null;
-          setSearch(closedSearch);
+          h.onSearchOpen();
           break;
         case "search-next":
-        case "search-prev": {
-          const matches = matchesFor(state.lastQuery);
-          const delta = command.type === "search-next" ? command.count : -command.count;
-          const target = cycleMatch(matches, ctx.selected, delta);
-          if (target) h.onSelect(target);
-          setSearch({ open: false, query: "", matches, active: target });
+          h.onSearchStep(command.count);
           break;
-        }
+        case "search-prev":
+          h.onSearchStep(-command.count);
+          break;
         case "edit-title":
           h.onRename(ctx.selected);
           break;
@@ -182,7 +124,7 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
           h.onCreate("root", ctx.selected);
           break;
         case "delete":
-          h.onDelete(ctx.selected);
+          if (ctx.selected) h.onDelete(ctx.selected);
           break;
         case "move-note":
           h.onMove(ctx.selected);
@@ -206,19 +148,18 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
 
       const before = engineRef.current;
       // Ctrl/Cmd+P is a palette alias, so it works on layouts without ":".
-      const alias =
-        before.mode === "normal" && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p";
+      const alias = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p";
       const { state, commands } = reduce(before, alias ? ":" : event.key);
       if (commands.length === 0 && state === before) return;
 
       event.preventDefault();
       setEngine(state);
-      for (const command of commands) run(command, state);
+      for (const command of commands) run(command);
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  return { engine, search, openSearch };
+  return { engine };
 }

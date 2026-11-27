@@ -17,9 +17,11 @@ import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "
 import { selectionRoots, subtreeKeys } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
 import { CommandBar } from "./ui/CommandBar";
+import type { PickerItem } from "./ui/ListPicker";
 import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
 import { RenameBar } from "./ui/RenameBar";
+import { SearchBar } from "./ui/SearchBar";
 import { StatusBar } from "./ui/StatusBar";
 
 // CodeMirror only loads when the body editor opens, keeping the initial
@@ -55,6 +57,10 @@ export default function App() {
   const undoRef = useRef<UndoEntry[]>([]);
   const [undoDepth, setUndoDepth] = useState(0);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchOriginRef = useRef<string | null>(null);
+  const lastSearchRef = useRef<{ keys: string[]; index: number }>({ keys: [], index: -1 });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -88,6 +94,7 @@ export default function App() {
   const selectOnly = useCallback((key: string | null) => {
     setSelected(key);
     setSelectedKeys(new Set(key ? [key] : []));
+    if (!key) setPanelOpen(false);
   }, []);
 
   const moveNodes = useCallback(async (moves: { ref: NodeRef; pos: Vec }[]) => {
@@ -412,7 +419,84 @@ export default function App() {
 
   const fit = useCallback(() => setFitSignal((n) => n + 1), []);
 
-  const { engine, search, openSearch } = useVimKeyboard(
+  const togglePanelForSelection = useCallback(() => {
+    if (selected) setPanelOpen((open) => !open);
+  }, [selected]);
+
+  // Double-click: same node toggles, another node selects it and opens.
+  const togglePanelFor = useCallback(
+    (key: string) => {
+      if (selected === key) {
+        setPanelOpen((open) => !open);
+      } else {
+        selectOnly(key);
+        setPanelOpen(true);
+      }
+    },
+    [selected, selectOnly],
+  );
+
+  const openSearch = useCallback(() => {
+    searchOriginRef.current = selected;
+    setSearchOpen(true);
+  }, [selected]);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    selectOnly(searchOriginRef.current);
+  }, [selectOnly]);
+
+  const confirmSearch = useCallback(
+    (key: string) => {
+      setSearchOpen(false);
+      selectOnly(key);
+      setPanelOpen(true);
+      setCenterSignal((n) => n + 1);
+    },
+    [selectOnly],
+  );
+
+  const noteSearchMatches = useCallback((keys: string[], active: string | null) => {
+    lastSearchRef.current = { keys, index: active ? keys.indexOf(active) : -1 };
+  }, []);
+
+  const stepSearch = useCallback(
+    (delta: number) => {
+      const { keys, index } = lastSearchRef.current;
+      if (keys.length === 0) return;
+      const current = selected && keys.includes(selected) ? keys.indexOf(selected) : index;
+      const next = (((current + delta) % keys.length) + keys.length) % keys.length;
+      lastSearchRef.current = { keys, index: next };
+      selectOnly(keys[next]);
+      setCenterSignal((n) => n + 1);
+    },
+    [selected, selectOnly],
+  );
+
+  const searchItems = useMemo<PickerItem[]>(() => {
+    if (!index) return [];
+    const items: PickerItem[] = [];
+    for (const note of index.notes.values()) {
+      const tags = (note.tags ?? []).map((tag) => `#${tag}`).join(" ");
+      items.push({
+        key: noteNodeKey(note.id),
+        primary: note.title,
+        secondary: `${note.type}${tags ? ` · ${tags}` : ""}`,
+        keywords: `${note.type} ${(note.tags ?? []).join(" ")}`,
+      });
+    }
+    for (const attachment of index.attachments.values()) {
+      items.push({
+        key: nodeKey(attachmentRef(attachment.id)),
+        primary: attachment.filename,
+        secondary: "file",
+        keywords: attachment.mime,
+      });
+    }
+    return items;
+  }, [index]);
+
+  const { engine } = useVimKeyboard(
     { index, positions, selected },
     {
       onSelect: selectOnly,
@@ -421,7 +505,19 @@ export default function App() {
         void arrange();
       },
       onFit: fit,
-      onClose: () => selectOnly(null),
+      onReload: () => {
+        void load();
+      },
+      onClose: () => {
+        if (panelOpen) {
+          setPanelOpen(false);
+          return;
+        }
+        selectOnly(null);
+      },
+      onTogglePanel: togglePanelForSelection,
+      onSearchOpen: openSearch,
+      onSearchStep: stepSearch,
       onRename: startRename,
       onEditBody: startEditBody,
       onCreate: (mode, selectedKey) => {
@@ -487,6 +583,7 @@ export default function App() {
     search: openSearch,
     selectSubtree,
     clearSelection: () => selectOnly(null),
+    togglePanel: togglePanelForSelection,
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -535,6 +632,7 @@ export default function App() {
             onMove={(moves) => {
               void moveNodes(moves);
             }}
+            onTogglePanel={togglePanelFor}
             onDropFiles={handleDrop}
             fitSignal={fitSignal}
             centerSignal={centerSignal}
@@ -544,11 +642,11 @@ export default function App() {
             <CircularProgress size={28} />
           </Box>
         )}
-        {index && (
+        {index && panelOpen && selected && (
           <NodeDrawer
             index={index}
             selected={selected}
-            onClose={() => setSelected(null)}
+            onClose={() => setPanelOpen(false)}
             actions={{
               busy,
               onAttach: (noteID, files) => {
@@ -583,6 +681,16 @@ export default function App() {
           </Alert>
         )}
       </Box>
+      <SearchBar
+        open={searchOpen}
+        items={searchItems}
+        onPreview={(key) => {
+          if (key) selectOnly(key);
+        }}
+        onConfirm={confirmSearch}
+        onClose={closeSearch}
+        onMatches={noteSearchMatches}
+      />
       <CommandBar open={commandOpen} context={commandContext} onClose={() => setCommandOpen(false)} />
       {rename && (
         <RenameBar
@@ -596,7 +704,6 @@ export default function App() {
       )}
       <StatusBar
         engine={engine}
-        search={search}
         selectedTitle={selectedTitle}
         undoDepth={undoDepth}
         selectionCount={selectedKeys.size}

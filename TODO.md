@@ -678,6 +678,43 @@ without inventing a second navigation model.
 - Move operates on selection roots, so a subtree needs one relation change,
   and nested selections cannot produce duplicate re-parenting.
 
+## Stage 16 — Panel overlay, shared pickers, search autocomplete ✅ done
+
+Purpose: close the interaction gaps found in manual testing — the panel opened
+on every selection, closing it jittered the canvas, and lists/search did not
+share a keyboard contract.
+
+### Red phase (specs) → Green
+
+- [x] Pure list logic (`listNav`): filtering by primary/secondary/keywords,
+      wraparound navigation, empty lists — Vitest red→green
+- [x] `ListPicker`: search field + list above it, `Ctrl+j/k`, `Ctrl+o`/Enter,
+      `Esc`, mouse hover/click; reports visible/active rows for search
+- [x] Converted palette, move dialog, link pickers, search to `ListPicker`
+- [x] Search: `/` opens autocomplete (title · type · #tags; files by name);
+      Enter/Ctrl+o selects, opens the panel and centres; Esc restores;
+      `n`/`N` cycle the stored match set
+- [x] Engine: removed the hidden search mode; added `R` (reload) and Space
+      (toggle panel); `/` only emits search-open; tests updated
+- [x] Panel: `panelOpen` independent of selection; Space/double-click toggle;
+      overlay inside the canvas (no resize, no jitter); background click keeps
+      the selection; Esc closes panel first, then clears
+- [x] Status bar: no mode/search clutter; hints refreshed
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (87), Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- Selection never implies an open panel. One explicit gesture (Space,
+  double-click, `/` confirm, palette) opens details.
+- The panel is an overlay, not a flex sibling: the canvas size must not change
+  when details open/close.
+- There is exactly one text owner at a time; pickers and bars are inputs, so
+  the engine sees keys only outside them. Ctrl-modified j/k/o are the
+  navigation contract inside inputs; plain letters stay literal.
+- `/` confirm is also "focus": select + open panel + centre on the map.
+- `R` reloads from the server; local fallback positions are preserved (server
+  positions overlay local ones).
+
 ## Backlog / decisions
 
 ### Resolved

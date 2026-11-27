@@ -1,0 +1,168 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import Box from "@mui/material/Box";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
+import ListItemText from "@mui/material/ListItemText";
+import Paper from "@mui/material/Paper";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { filterItems, nextIndex, type PickerItem } from "./listNav";
+
+export type { PickerItem } from "./listNav";
+
+interface Props {
+  open: boolean;
+  items: PickerItem[];
+  placeholder?: string;
+  emptyText?: string;
+  /** Render without Paper chrome (embedded inside a dialog). */
+  bare?: boolean;
+  onPick: (key: string) => void;
+  onClose: () => void;
+  /** Called whenever the filtered list changes (search needs the matches). */
+  onVisibleChange?: (items: PickerItem[]) => void;
+  /** Called when the highlighted row changes. */
+  onActiveChange?: (item: PickerItem | null) => void;
+}
+
+// One keyboard contract for every list in the app: type to filter, Ctrl+j /
+// Ctrl+k (or ↑/↓, Tab) to move, Ctrl+o or Enter to confirm, Esc to cancel.
+// Plain j/k/o stay literal text — the search field is the only text owner.
+export function ListPicker({
+  open,
+  items,
+  placeholder = "filter…",
+  emptyText = "Nothing matches",
+  bare = false,
+  onPick,
+  onClose,
+  onVisibleChange,
+  onActiveChange,
+}: Props) {
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const visible = useMemo(() => filterItems(items, query), [items, query]);
+
+  const visibleRef = useRef(onVisibleChange);
+  const activeRef = useRef(onActiveChange);
+  visibleRef.current = onVisibleChange;
+  activeRef.current = onActiveChange;
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setIndex(0);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (index >= visible.length) setIndex(Math.max(0, visible.length - 1));
+  }, [visible.length, index]);
+
+  useEffect(() => {
+    if (!open) return;
+    visibleRef.current?.(visible);
+    activeRef.current?.(visible[index] ?? null);
+  }, [open, visible, index]);
+
+  if (!open) return null;
+
+  const pick = (item: PickerItem | undefined) => {
+    if (!item) return;
+    onPick(item.key);
+  };
+
+  const body = (
+    <>
+      <List dense disablePadding sx={{ overflowY: "auto", maxHeight: 320, pb: 0.5 }}>
+        {visible.length === 0 && (
+          <Box sx={{ px: 2, py: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              {emptyText}
+            </Typography>
+          </Box>
+        )}
+        {visible.map((item, i) => (
+          <ListItemButton
+            key={item.key}
+            selected={i === index}
+            onMouseEnter={() => setIndex(i)}
+            onClick={() => pick(item)}
+          >
+            <ListItemText
+              primary={item.primary}
+              secondary={item.secondary}
+              slotProps={{ secondary: { noWrap: true } }}
+            />
+            {item.meta && (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontFamily: "monospace", whiteSpace: "nowrap", ml: 1 }}
+              >
+                {item.meta}
+              </Typography>
+            )}
+          </ListItemButton>
+        ))}
+      </List>
+      <Box sx={{ px: 1.5, pt: 0.5, pb: 1 }}>
+        <TextField
+          inputRef={inputRef}
+          size="small"
+          fullWidth
+          variant="standard"
+          placeholder={placeholder}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              onClose();
+            } else if (e.key === "Enter" || (e.ctrlKey && e.key.toLowerCase() === "o")) {
+              e.preventDefault();
+              pick(visible[index]);
+            } else if (
+              (e.ctrlKey && e.key.toLowerCase() === "j") ||
+              e.key === "ArrowDown" ||
+              e.key === "Tab"
+            ) {
+              e.preventDefault();
+              setIndex((i) => nextIndex(i, visible.length, 1));
+            } else if (
+              (e.ctrlKey && e.key.toLowerCase() === "k") ||
+              e.key === "ArrowUp"
+            ) {
+              e.preventDefault();
+              setIndex((i) => nextIndex(i, visible.length, -1));
+            }
+          }}
+        />
+      </Box>
+    </>
+  );
+
+  if (bare) return <Box>{body}</Box>;
+
+  return (
+    <Paper
+      square
+      elevation={10}
+      sx={{
+        borderTop: 1,
+        borderColor: "divider",
+        display: "flex",
+        flexDirection: "column",
+        maxHeight: 380,
+      }}
+    >
+      {body}
+    </Paper>
+  );
+}

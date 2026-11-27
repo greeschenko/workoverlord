@@ -21,6 +21,7 @@ export interface CommandContext {
   search: () => void;
   selectSubtree: () => void;
   clearSelection: () => void;
+  togglePanel: () => void;
 }
 
 export interface AppCommand {
@@ -60,8 +61,16 @@ export const COMMANDS: AppCommand[] = [
   {
     id: "reload",
     label: "Reload snapshot",
+    keys: "R",
     keywords: ["refresh", "fetch", "sync"],
     run: (ctx) => ctx.reload(),
+  },
+  {
+    id: "panel",
+    label: "Toggle details",
+    keys: "Space",
+    keywords: ["sidebar", "panel", "info"],
+    run: (ctx) => ctx.togglePanel(),
   },
   {
     id: "search",

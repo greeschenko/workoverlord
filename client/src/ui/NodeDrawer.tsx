@@ -3,14 +3,12 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
-import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
@@ -31,6 +29,7 @@ import {
   linkableNotesForAttachment,
   notesUsingAttachment,
 } from "../model/links";
+import { ListPicker, type PickerItem } from "./ListPicker";
 
 export interface NodeActions {
   busy: boolean;
@@ -68,13 +67,19 @@ export function NodeDrawer({ index, selected, onClose, actions }: Props) {
     <Box
       component="aside"
       sx={{
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
         width: 390,
-        flexShrink: 0,
+        maxWidth: "90vw",
         borderLeft: 1,
         borderColor: "divider",
         bgcolor: "background.paper",
         overflowY: "auto",
         p: 2,
+        zIndex: 6,
+        boxShadow: "-10px 0 30px rgba(0, 0, 0, 0.35)",
       }}
     >
       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, mb: 1 }}>
@@ -250,14 +255,14 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
         title="Link an existing file"
         empty="Every stored file is already on this note."
         onClose={() => setPicking(false)}
+        onPick={(attachmentID) => {
+          setPicking(false);
+          actions.onLink(attachmentID, note.id);
+        }}
         items={candidates.map((a) => ({
           key: a.id,
           primary: a.filename,
           secondary: ownerLabel(index, a),
-          onClick: () => {
-            setPicking(false);
-            actions.onLink(a.id, note.id);
-          },
         }))}
       />
     </Box>
@@ -340,25 +345,18 @@ function AttachmentDetails({
         title="Link this file to a note"
         empty="Every note already uses this file."
         onClose={() => setPicking(false)}
+        onPick={(noteID) => {
+          setPicking(false);
+          actions.onLink(attachment.id, noteID);
+        }}
         items={candidates.map((n) => ({
           key: n.id,
           primary: n.title,
           secondary: n.type,
-          onClick: () => {
-            setPicking(false);
-            actions.onLink(attachment.id, n.id);
-          },
         }))}
       />
     </Box>
   );
-}
-
-interface PickerItem {
-  key: string;
-  primary: string;
-  secondary?: string;
-  onClick: () => void;
 }
 
 function PickerDialog({
@@ -366,37 +364,30 @@ function PickerDialog({
   title,
   empty,
   items,
+  onPick,
   onClose,
 }: {
   open: boolean;
   title: string;
   empty: string;
   items: PickerItem[];
+  onPick: (key: string) => void;
   onClose: () => void;
 }) {
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers sx={{ p: 0 }}>
-        {items.length === 0 ? (
-          <Box sx={{ p: 2 }}>
-            <Typography variant="body2" color="text.secondary">
-              {empty}
-            </Typography>
-          </Box>
-        ) : (
-          <List dense disablePadding>
-            {items.map((item) => (
-              <ListItemButton key={item.key} onClick={item.onClick}>
-                <ListItemText primary={item.primary} secondary={item.secondary} />
-              </ListItemButton>
-            ))}
-          </List>
-        )}
+        <ListPicker
+          bare
+          open={open}
+          items={items}
+          emptyText={empty}
+          placeholder="filter…"
+          onPick={onPick}
+          onClose={onClose}
+        />
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-      </DialogActions>
     </Dialog>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { api } from "../api/client";
 import type { GraphIndex, NodeRef } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
@@ -23,6 +23,8 @@ interface Props {
   selectedKeys: Set<string>;
   onSelect: (key: string | null) => void;
   onMove: (moves: { ref: NodeRef; pos: Vec }[]) => void;
+  /** Double-click on a node toggles its detail panel. */
+  onTogglePanel: (key: string) => void;
   /** Files dropped on the canvas; ref is the node under the cursor, if any. */
   onDropFiles: (ref: NodeRef | null, files: File[]) => void;
   /** Increment to fit the current graph in view. */
@@ -52,6 +54,7 @@ export function CanvasView({
   selectedKeys,
   onSelect,
   onMove,
+  onTogglePanel,
   onDropFiles,
   fitSignal,
   centerSignal,
@@ -261,8 +264,15 @@ export function CanvasView({
       };
     } else {
       dragRef.current = { mode: "pan", start: screen, viewport };
-      onSelect(null);
+      // Selection survives a background click: Esc (or the palette) is the
+      // explicit way to clear it. Panning must not flicker the detail panel.
     }
+  };
+
+  const onDoubleClick = (e: ReactMouseEvent<HTMLCanvasElement>) => {
+    const world = screenToWorld(viewport, pointFromEvent(e));
+    const hit = hitTest(world);
+    if (hit) onTogglePanel(hit.key);
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -363,6 +373,7 @@ export function CanvasView({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onPointerLeave={() => setHover(null)}
+        onDoubleClick={onDoubleClick}
       />
       {dragOver && (
         <div
