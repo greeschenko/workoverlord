@@ -71,6 +71,10 @@ describe("vim engine — normal mode", () => {
   test("colon opens the command palette", () => {
     expect(run([":"]).commands).toEqual([{ type: "command-open" }]);
   });
+
+  test("V selects the current subtree", () => {
+    expect(run(["V"]).commands).toEqual([{ type: "select-subtree" }]);
+  });
 });
 
 describe("vim engine — editing commands", () => {

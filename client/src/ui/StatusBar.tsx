@@ -7,11 +7,12 @@ interface Props {
   search: SearchState;
   selectedTitle: string | null;
   undoDepth: number;
+  selectionCount: number;
 }
 
 // Vim-style status line: mode, pending keys/count, live search, selection and
 // the discoverable subset of shortcuts. Purely presentational.
-export function StatusBar({ engine, search, selectedTitle, undoDepth }: Props) {
+export function StatusBar({ engine, search, selectedTitle, undoDepth, selectionCount }: Props) {
   const searching = engine.mode === "search";
   const pending = searching ? `/${engine.query}` : `${engine.count}${engine.pending}`;
   const matchIndex = search.active ? search.matches.indexOf(search.active) + 1 : 0;
@@ -57,6 +58,11 @@ export function StatusBar({ engine, search, selectedTitle, undoDepth }: Props) {
       >
         {undoDepth > 0 ? `u:${undoDepth}` : ""}
       </Box>
+      {selectionCount > 1 && (
+        <Box component="span" sx={{ color: "warning.main", whiteSpace: "nowrap" }}>
+          {selectionCount} selected
+        </Box>
+      )}
       <Box
         component="span"
         sx={{

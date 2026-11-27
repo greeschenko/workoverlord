@@ -368,6 +368,29 @@ green with its own TDD red phase before the next begins.
   limit is raised to 800 kB because the remaining size (MUI shell) is expected
   for a desktop app.
 
+## Stage 15 — Visual subtree selection + group operations ✅ (done)
+
+- **Selection model**: the primary node stays the navigation anchor and the
+  detail panel, while a `Set` of keys carries the visual selection. `V`
+  selects the primary and its entire `part_of` subtree (attachments select
+  themselves); `Esc` clears everything.
+- **Rendering**: every selected node gets an accent ring, the primary a
+  stronger one with a glow; the status line shows `N selected`.
+- **Group drag**: dragging any selected node moves the whole selection by the
+  same delta; on drop all positions persist in one bulk upsert (the canvas
+  never marks nodes individually).
+- **Group delete**: `dd` soft-deletes every selected note, with **one** undo
+  entry that restores them all. Files are attachments and are never deleted by
+  this command.
+- **Group move**: `m` re-parents only the selection **roots** — descendants
+  follow their parent automatically, so a subtree moves with one relation
+  change per root. The target picker excludes every selected subtree.
+- **Pure helpers**: `subtreeKeys` (node + descendants, cycle-safe via the
+  existing descendant walk) and `selectionRoots` (selected notes without a
+  selected ancestor), both unit-tested; no cycles or duplicate work when a
+  selection is nested.
+- Command palette gains "Select subtree" (`V`) and "Clear selection" (`Esc`).
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

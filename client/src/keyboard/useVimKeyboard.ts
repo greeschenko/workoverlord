@@ -32,6 +32,7 @@ export interface VimHandlers {
   onMove: (selected: string | null) => void;
   onUndo: () => void;
   onCommand: () => void;
+  onSelectSubtree: () => void;
 }
 
 export interface VimKeyboard {
@@ -191,6 +192,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): VimK
           break;
         case "command-open":
           h.onCommand();
+          break;
+        case "select-subtree":
+          h.onSelectSubtree();
           break;
       }
     };

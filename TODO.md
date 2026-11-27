@@ -641,6 +641,43 @@ the body editor (ex commands, lazy loading).
 - Git GC stays out of the palette for now (admin action via HTTP); revisit
   with a proper notification surface.
 
+## Stage 15 — Visual subtree selection + group operations ✅ done
+
+Purpose: act on a whole branch at once — the way a mind map is actually used —
+without inventing a second navigation model.
+
+### Red phase (specs) → Green
+
+- [x] Pure red/green: `subtreeKeys` (node + descendants, nested boundaries,
+      attachments self-only, unknown keys self-only) and `selectionRoots`
+      (roots only, attachments/unknown keys ignored, isolated roots);
+      engine `V` → `select-subtree`
+- [x] Selection state: primary + key set; `selectOnly` everywhere; `V` expands
+      to the subtree; `Esc` clears; palette "Select subtree"/"Clear selection"
+- [x] Renderer: secondary selection ring + stronger primary ring/glow
+- [x] Canvas: group drag (same delta, one bulk upsert); clicking an
+      unselected node replaces the selection, clicking inside it keeps it
+- [x] Group delete: every selected note soft-deleted, one undo entry restores
+      all; attachments excluded with a hint
+- [x] Group move: selection roots only (descendants follow), picker excludes
+      all selected subtrees, undo inverts every relation change
+- [x] Status bar: `N selected`
+- [x] Docs + gates: `tsc`, `vite build`, Vitest (86), Go tests/vet/gofmt
+
+### Decisions (locked)
+
+- Visual selection is **subtree-based** (`V`), not an arbitrary toggle: it
+  matches mind-map semantics and keeps the mental model small. Shift-click
+  multi-select is deliberately not added yet.
+- The primary node remains the single anchor (drawer, navigation, rename/body);
+  the set only widens destructive/move operations.
+- Dragging inside a multi-selection moves the group; clicking a node outside it
+  collapses the selection to that node (predictable, no hidden additive mode).
+- Delete on a multi-selection is one undo entry, but restore is per note
+  (the API restores one id at a time) — failures keep the entry on the stack.
+- Move operates on selection roots, so a subtree needs one relation change,
+  and nested selections cannot produce duplicate re-parenting.
+
 ## Backlog / decisions
 
 ### Resolved

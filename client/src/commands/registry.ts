@@ -19,6 +19,8 @@ export interface CommandContext {
   deleteSelected: () => void;
   undo: () => void;
   search: () => void;
+  selectSubtree: () => void;
+  clearSelection: () => void;
 }
 
 export interface AppCommand {
@@ -67,6 +69,22 @@ export const COMMANDS: AppCommand[] = [
     keys: "/",
     keywords: ["find", "filter", "title", "tag"],
     run: (ctx) => ctx.search(),
+  },
+  {
+    id: "select-subtree",
+    label: "Select subtree",
+    keys: "V",
+    keywords: ["visual", "multi", "select", "selection"],
+    needs: "note",
+    run: (ctx) => ctx.selectSubtree(),
+  },
+  {
+    id: "clear-selection",
+    label: "Clear selection",
+    keys: "Esc",
+    keywords: ["deselect", "none", "cancel"],
+    needs: "selection",
+    run: (ctx) => ctx.clearSelection(),
   },
   {
     id: "new-child",

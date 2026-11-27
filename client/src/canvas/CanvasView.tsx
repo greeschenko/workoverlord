@@ -19,6 +19,8 @@ interface Props {
   index: GraphIndex;
   positions: Map<string, Vec>;
   selected: string | null;
+  /** Visual-mode selection (includes the primary when selected). */
+  selectedKeys: Set<string>;
   onSelect: (key: string | null) => void;
   onMove: (moves: { ref: NodeRef; pos: Vec }[]) => void;
   /** Files dropped on the canvas; ref is the node under the cursor, if any. */
@@ -31,7 +33,14 @@ interface Props {
 
 type Drag =
   | { mode: "pan"; start: Vec; viewport: Viewport }
-  | { mode: "node"; key: string; ref: NodeRef; startWorld: Vec; startPos: Vec; moved: boolean };
+  | {
+      mode: "node";
+      key: string;
+      keys: string[];
+      startWorld: Vec;
+      startPositions: Map<string, Vec>;
+      moved: boolean;
+    };
 
 // CanvasView owns pan/zoom and pointer interaction; the renderer owns pixels.
 // Positions arrive already resolved (stored + deterministic fallback) — this
@@ -40,6 +49,7 @@ export function CanvasView({
   index,
   positions,
   selected,
+  selectedKeys,
   onSelect,
   onMove,
   onDropFiles,
@@ -55,7 +65,7 @@ export function CanvasView({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [viewport, setViewport] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
   const [hover, setHover] = useState<string | null>(null);
-  const [dragPos, setDragPos] = useState<{ key: string; pos: Vec } | null>(null);
+  const [dragPos, setDragPos] = useState<Map<string, Vec> | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [thumbVersion, setThumbVersion] = useState(0);
@@ -105,9 +115,9 @@ export function CanvasView({
   }, [index]);
 
   const effective = useMemo(() => {
-    if (!dragPos) return positions;
+    if (!dragPos || dragPos.size === 0) return positions;
     const next = new Map(positions);
-    next.set(dragPos.key, dragPos.pos);
+    for (const [key, pos] of dragPos) next.set(key, pos);
     return next;
   }, [positions, dragPos]);
 
@@ -144,9 +154,10 @@ export function CanvasView({
       nodes,
       edges: index.edges,
       selected,
+      selection: selectedKeys,
       hovered: hover,
     });
-  }, [index, effective, viewport, size, selected, hover, thumbVersion]);
+  }, [index, effective, viewport, size, selected, selectedKeys, hover, thumbVersion]);
 
   // Fit is an explicit command (toolbar / later a Vim command), not a
   // reaction to every positions change — dragging must not move the camera.
@@ -233,16 +244,21 @@ export function CanvasView({
     const hit = hitTest(world);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (hit) {
-      const ref = parseNodeKey(hit.key);
+      // Dragging any node of a multi-selection moves the whole selection;
+      // clicking an unselected node replaces the selection with that node.
+      const keys =
+        selectedKeys.size > 1 && selectedKeys.has(hit.key) ? [...selectedKeys] : [hit.key];
+      if (keys.length === 1) onSelect(hit.key);
+      const startPositions = new Map<string, Vec>();
+      for (const key of keys) startPositions.set(key, effective.get(key) ?? world);
       dragRef.current = {
         mode: "node",
         key: hit.key,
-        ref,
+        keys,
         startWorld: world,
-        startPos: effective.get(hit.key) ?? world,
+        startPositions,
         moved: false,
       };
-      onSelect(hit.key);
     } else {
       dragRef.current = { mode: "pan", start: screen, viewport };
       onSelect(null);
@@ -268,7 +284,11 @@ export function CanvasView({
       setDragging(true);
     }
     if (drag.moved) {
-      setDragPos({ key: drag.key, pos: { x: drag.startPos.x + dx, y: drag.startPos.y + dy } });
+      const next = new Map<string, Vec>();
+      for (const [key, pos] of drag.startPositions) {
+        next.set(key, { x: pos.x + dx, y: pos.y + dy });
+      }
+      setDragPos(next);
     }
   };
 
@@ -278,12 +298,14 @@ export function CanvasView({
     setDragging(false);
     if (drag?.mode === "node" && drag.moved) {
       const world = screenToWorld(viewport, localPoint(e));
-      const pos = {
-        x: drag.startPos.x + (world.x - drag.startWorld.x),
-        y: drag.startPos.y + (world.y - drag.startWorld.y),
-      };
+      const dx = world.x - drag.startWorld.x;
+      const dy = world.y - drag.startWorld.y;
+      const moves = [...drag.startPositions].map(([key, pos]) => ({
+        ref: parseNodeKey(key),
+        pos: { x: pos.x + dx, y: pos.y + dy },
+      }));
       setDragPos(null);
-      onMove([{ ref: drag.ref, pos }]);
+      onMove(moves);
     } else {
       setDragPos(null);
     }

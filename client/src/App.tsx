@@ -14,6 +14,7 @@ import { useVimKeyboard } from "./keyboard/useVimKeyboard";
 import { arrangeLayout, fallbackLayout } from "./layout/layout";
 import type { Vec } from "./canvas/viewport";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
+import { selectionRoots, subtreeKeys } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
 import { CommandBar } from "./ui/CommandBar";
 import { MoveDialog } from "./ui/MoveDialog";
@@ -42,13 +43,14 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
   const [positions, setPositions] = useState<Map<string, Vec>>(new Map());
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
   const [centerSignal, setCenterSignal] = useState(0);
   const [rename, setRename] = useState<{ id: string; value: string } | null>(null);
-  const [move, setMove] = useState<{ id: string; parents: string[] } | null>(null);
+  const [move, setMove] = useState<{ ids: string[]; parents: Record<string, string[]> } | null>(null);
   const [bodyEdit, setBodyEdit] = useState<{ id: string } | null>(null);
   const undoRef = useRef<UndoEntry[]>([]);
   const [undoDepth, setUndoDepth] = useState(0);
@@ -81,6 +83,13 @@ export default function App() {
 
   const index = useMemo(() => (snapshot ? buildIndex(snapshot) : null), [snapshot]);
 
+  // Single selection and visual selection share one set; the primary node
+  // drives navigation, the detail panel and "what does i/m/dd act on".
+  const selectOnly = useCallback((key: string | null) => {
+    setSelected(key);
+    setSelectedKeys(new Set(key ? [key] : []));
+  }, []);
+
   const moveNodes = useCallback(async (moves: { ref: NodeRef; pos: Vec }[]) => {
     // Optimistic: the canvas follows the pointer, persistence follows.
     setPositions((prev) => {
@@ -108,14 +117,14 @@ export default function App() {
           lastID = uploaded.id;
         }
         await load();
-        if (lastID) setSelected(nodeKey(attachmentRef(lastID)));
+        if (lastID) selectOnly(nodeKey(attachmentRef(lastID)));
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
         setBusy(false);
       }
     },
-    [load],
+    [load, selectOnly],
   );
 
   const linkAttachment = useCallback(
@@ -206,7 +215,7 @@ export default function App() {
           },
         });
         await load();
-        setSelected(noteNodeKey(created.id));
+        selectOnly(noteNodeKey(created.id));
         setRename({ id: created.id, value: created.title });
         setError(null);
       } catch (err) {
@@ -215,7 +224,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [index, load, pushUndo],
+    [index, load, pushUndo, selectOnly],
   );
 
   const startRename = useCallback(
@@ -285,24 +294,23 @@ export default function App() {
     [bodyEdit, index, load, pushUndo],
   );
 
-  const deleteNode = useCallback(
-    async (selectedKey: string | null) => {
-      const id = noteIDFromKey(selectedKey);
-      if (!id) {
+  const deleteNotes = useCallback(
+    async (ids: string[]) => {
+      const unique = [...new Set(ids)].filter((id) => index?.notes.has(id)).sort();
+      if (unique.length === 0) {
         setError("Only notes can be deleted here — files are attachments.");
         return;
       }
-      if (!index?.notes.has(id)) return;
       setBusy(true);
       try {
-        await api.deleteNote(id);
+        for (const id of unique) await api.deleteNote(id);
         pushUndo({
-          label: "delete",
+          label: `delete ${unique.length}`,
           undo: async () => {
-            await api.restoreNote(id);
+            for (const id of unique) await api.restoreNote(id);
           },
         });
-        setSelected(null);
+        selectOnly(null);
         await load();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -310,33 +318,61 @@ export default function App() {
         setBusy(false);
       }
     },
-    [index, load, pushUndo],
+    [index, load, pushUndo, selectOnly],
+  );
+
+  const deleteNode = useCallback(
+    (_selectedKey: string | null) => {
+      const ids = [...selectedKeys]
+        .map((key) => parseNodeKey(key))
+        .filter((ref) => ref.kind === "note")
+        .map((ref) => ref.id);
+      return deleteNotes(ids);
+    },
+    [selectedKeys, deleteNotes],
   );
 
   const startMove = useCallback(
-    (selectedKey: string | null) => {
-      const id = noteIDFromKey(selectedKey);
-      if (!id || !index?.notes.has(id)) return;
-      setMove({ id, parents: siblingParents(index, id) });
+    (_selectedKey: string | null) => {
+      if (!index) return;
+      // Only re-parent selection roots: descendants follow their parent.
+      const roots = selectionRoots(index, selectedKeys).filter(
+        (key) => parseNodeKey(key).kind === "note",
+      );
+      if (roots.length === 0) return;
+      const ids = roots.map((key) => parseNodeKey(key).id);
+      const parents: Record<string, string[]> = {};
+      for (const id of ids) parents[id] = siblingParents(index, id);
+      setMove({ ids, parents });
     },
-    [index],
+    [index, selectedKeys],
   );
 
   const submitMove = useCallback(
     async (targetID: string) => {
       if (!move) return;
-      const plan = movePlan(move.id, move.parents, targetID);
+      const plans = move.ids.map((id) => ({
+        id,
+        plan: movePlan(id, move.parents[id] ?? [], targetID),
+      }));
+      const active = plans.filter((p) => p.plan.remove.length > 0 || p.plan.add);
       setMove(null);
-      if (plan.remove.length === 0 && !plan.add) return;
+      if (active.length === 0) return;
       setBusy(true);
       try {
-        for (const r of plan.remove) await api.removeRelation(r.from, r.to, r.kind);
-        if (plan.add) await api.addRelation(plan.add.from, plan.add.to, plan.add.kind);
+        for (const p of active) {
+          for (const r of p.plan.remove) await api.removeRelation(r.from, r.to, r.kind);
+          if (p.plan.add) await api.addRelation(p.plan.add.from, p.plan.add.to, p.plan.add.kind);
+        }
         pushUndo({
-          label: "move",
+          label: `move ${active.length}`,
           undo: async () => {
-            if (plan.add) await api.removeRelation(plan.add.from, plan.add.to, plan.add.kind);
-            for (const r of plan.remove) await api.addRelation(r.from, r.to, r.kind);
+            for (const p of active) {
+              if (p.plan.add) {
+                await api.removeRelation(p.plan.add.from, p.plan.add.to, p.plan.add.kind);
+              }
+              for (const r of p.plan.remove) await api.addRelation(r.from, r.to, r.kind);
+            }
           },
         });
         await load();
@@ -348,6 +384,11 @@ export default function App() {
     },
     [move, load, pushUndo],
   );
+
+  const selectSubtree = useCallback(() => {
+    if (!index || !selected) return;
+    setSelectedKeys(subtreeKeys(index, selected));
+  }, [index, selected]);
 
   const arrange = useCallback(async () => {
     if (!index) return;
@@ -374,13 +415,13 @@ export default function App() {
   const { engine, search, openSearch } = useVimKeyboard(
     { index, positions, selected },
     {
-      onSelect: setSelected,
+      onSelect: selectOnly,
       onCenter: () => setCenterSignal((n) => n + 1),
       onArrange: () => {
         void arrange();
       },
       onFit: fit,
-      onClose: () => setSelected(null),
+      onClose: () => selectOnly(null),
       onRename: startRename,
       onEditBody: startEditBody,
       onCreate: (mode, selectedKey) => {
@@ -394,6 +435,7 @@ export default function App() {
         void runUndo();
       },
       onCommand: () => setCommandOpen(true),
+      onSelectSubtree: selectSubtree,
     },
   );
 
@@ -407,8 +449,11 @@ export default function App() {
 
   const moveCandidates = useMemo(() => {
     if (!index || !move) return [];
-    const blocked = descendantNoteIDs(index, move.id);
-    blocked.add(move.id);
+    const blocked = new Set<string>();
+    for (const id of move.ids) {
+      blocked.add(id);
+      for (const descendant of descendantNoteIDs(index, id)) blocked.add(descendant);
+    }
     return [...index.notes.values()]
       .filter((n) => !blocked.has(n.id))
       .sort((a, b) => a.title.localeCompare(b.title))
@@ -440,6 +485,8 @@ export default function App() {
       void runUndo();
     },
     search: openSearch,
+    selectSubtree,
+    clearSelection: () => selectOnly(null),
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -483,7 +530,8 @@ export default function App() {
             index={index}
             positions={positions}
             selected={selected}
-            onSelect={setSelected}
+            selectedKeys={selectedKeys}
+            onSelect={selectOnly}
             onMove={(moves) => {
               void moveNodes(moves);
             }}
@@ -514,9 +562,13 @@ export default function App() {
               },
               onRename: (noteID) => setRename({ id: noteID, value: index.notes.get(noteID)?.title ?? "" }),
               onEditBody: (noteID) => setBodyEdit({ id: noteID }),
-              onMove: (noteID) => setMove({ id: noteID, parents: siblingParents(index, noteID) }),
+              onMove: (noteID) =>
+                setMove({
+                  ids: [noteID],
+                  parents: { [noteID]: siblingParents(index, noteID) },
+                }),
               onDelete: (noteID) => {
-                void deleteNode(noteNodeKey(noteID));
+                void deleteNotes([noteID]);
               },
             }}
           />
@@ -547,6 +599,7 @@ export default function App() {
         search={search}
         selectedTitle={selectedTitle}
         undoDepth={undoDepth}
+        selectionCount={selectedKeys.size}
       />
       <MoveDialog
         open={!!move}

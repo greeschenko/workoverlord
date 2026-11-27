@@ -17,6 +17,8 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     deleteSelected: noop,
     undo: noop,
     search: noop,
+    selectSubtree: noop,
+    clearSelection: noop,
     ...overrides,
   };
 }

@@ -33,7 +33,10 @@ export interface DrawParams {
   viewport: Viewport;
   nodes: RenderNode[];
   edges: CanvasEdge[];
+  /** Primary selection: gets the strong accent ring. */
   selected?: string | null;
+  /** Multi-selection (visual mode); includes the primary when selected. */
+  selection?: Set<string>;
   hovered?: string | null;
 }
 
@@ -76,7 +79,8 @@ function sizeOf(node: RenderNode): { w: number; h: number } {
 }
 
 export function drawGraph(p: DrawParams): Rect[] {
-  const { ctx, width, height, dpr, viewport, nodes, edges, selected, hovered } = p;
+  const { ctx, width, height, dpr, viewport, nodes, edges, selected, selection, hovered } = p;
+  const selectedSet = selection ?? new Set<string>(selected ? [selected] : []);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -109,16 +113,17 @@ export function drawGraph(p: DrawParams): Rect[] {
     drawEdge(ctx, a, b, e.kind, scale);
   }
 
-  // Selected node last, so its ring is never covered.
+  // Selected nodes last, so their rings are never covered. The primary is
+  // drawn after the rest of the selection for its stronger accent.
   const selectedNode = selected ? byKey.get(selected) : undefined;
   for (const n of nodes) {
-    if (selectedNode && n.key === selected) continue;
+    if (n.key === selected) continue;
     const r = box.get(n.key);
-    if (r) drawNode(ctx, n, r, false, hovered === n.key);
+    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key);
   }
   if (selectedNode) {
     const r = box.get(selectedNode.key);
-    if (r) drawNode(ctx, selectedNode, r, true, false);
+    if (r) drawNode(ctx, selectedNode, r, true, true, false);
   }
 
   ctx.restore();
@@ -200,6 +205,7 @@ function drawNode(
   n: RenderNode,
   r: Rect,
   selected: boolean,
+  primary: boolean,
   hovered: boolean,
 ): void {
   ctx.save();
@@ -234,9 +240,15 @@ function drawNode(
   // Border (recreated: the path may have been consumed by clip()).
   ctx.beginPath();
   ctx.roundRect(r.x, r.y, r.w, r.h, 10);
-  ctx.lineWidth = selected ? 2 : 1;
-  ctx.strokeStyle = selected ? "#7aa2f7" : hovered ? "#46586f" : "#283243";
-  if (selected) {
+  ctx.lineWidth = primary ? 2 : selected ? 1.6 : 1;
+  ctx.strokeStyle = primary
+    ? "#7aa2f7"
+    : selected
+      ? "#587fc4"
+      : hovered
+        ? "#46586f"
+        : "#283243";
+  if (primary) {
     ctx.shadowColor = "rgba(122, 162, 247, 0.45)";
     ctx.shadowBlur = 14;
   }
