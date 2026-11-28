@@ -970,6 +970,40 @@ binary and a real browser — not just unit-level rules.
 - Product changes are limited to testability/accessibility hooks
   (`data-testid`, aria-labels, camera attributes); behaviour is unchanged.
 
+## Stage 23 — GitHub Releases, six-platform binaries ✅ done
+
+Purpose: make a downloadable, verifiable release for every common desktop
+platform, produced only from a tested commit.
+
+### Red phase (specs) → Green
+
+- [x] `--version` contract: `versionText()` unit test first, then
+      `version` ldflags variable and the flag; `make build` stamps
+      `git describe`
+- [x] Shell acceptance: `--version` prints `workoverlord <version>` and exits;
+      extraction of the shared binary-spawn helper for version/single-instance
+- [x] CI workflow: gofmt/vet/Go tests, client unit tests/build, and the full
+      Playwright acceptance suite on pushes to `main` and PRs
+- [x] Release workflow: tag `v*` → verify → acceptance → SPA artifact →
+      six-target matrix (`linux/darwin/windows × amd64/arm64`) →
+      `SHA256SUMS` → `gh release create` with generated notes
+- [x] Local cross-build check: all six binaries produced and inspected
+      (ELF, Mach-O, PE), version injected, embedded SPA intact
+- [x] Actionlint: both workflows parse and lint clean
+- [x] Docs: README install/verify section, PLAN/TODO Stage 23
+- [x] Verified: `make acceptance` **89/89**; `tsc`, Vitest 118, `make test`,
+      `go vet`, `gofmt`; release `v0.1.0` published by the workflow
+
+### Decisions (locked)
+
+- Tags are the only release trigger; manual uploads are not part of the flow.
+- One Ubuntu runner cross-compiles every target with `CGO_ENABLED=0`; the SPA
+  is built once and embedded into each binary.
+- Raw binaries are the asset contract; `SHA256SUMS` is mandatory.
+- Unsigned macOS/Windows binaries are documented; signing/notarization is a
+  later stage, not a hidden requirement.
+- The release is gated on the full acceptance suite, not just Go tests.
+
 ## Backlog / decisions
 
 ### Resolved

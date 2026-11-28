@@ -54,8 +54,6 @@ export function ListPicker({
     if (!open) return;
     setQuery("");
     setIndex(0);
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
-    return () => window.clearTimeout(timer);
   }, [open]);
 
   useEffect(() => {
@@ -113,6 +111,7 @@ export function ListPicker({
       <Box sx={{ px: 1.5, pt: 0.5, pb: 1 }}>
         <TextField
           inputRef={inputRef}
+          autoFocus
           size="small"
           fullWidth
           variant="standard"

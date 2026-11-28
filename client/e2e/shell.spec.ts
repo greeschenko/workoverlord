@@ -4,6 +4,29 @@ import { camera, canvasPut, cleanupPrefix, openApp, runPrefix } from "./helpers"
 
 const P = runPrefix("Shell");
 
+function runBinary(
+  args: string[],
+  env: Record<string, string> = {},
+): Promise<{ code: number | null; output: string }> {
+  return new Promise((resolve) => {
+    const child = spawn("../bin/workoverlord", args, {
+      cwd: process.cwd(),
+      env: { ...process.env, ...env },
+    });
+    let output = "";
+    child.stdout.on("data", (d: Buffer) => (output += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (output += d.toString()));
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve({ code: null, output: `${output}\n(timed out)` });
+    }, 10_000);
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      resolve({ code, output });
+    });
+  });
+}
+
 test.describe("shell: single binary, SPA fallback, overlays, single instance", () => {
   test.afterAll(async ({ api }) => {
     await cleanupPrefix(api, P);
@@ -57,11 +80,13 @@ test.describe("shell: single binary, SPA fallback, overlays, single instance", (
 
     await page.keyboard.press("/");
     await expect(page.getByTestId("picker-input")).toBeVisible();
+    await expect(page.getByTestId("picker-input")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("picker-input")).toHaveCount(0);
 
     await page.keyboard.press(":");
     await expect(page.getByTestId("picker-input")).toBeVisible();
+    await expect(page.getByTestId("picker-input")).toBeFocused();
     await page.keyboard.press("Escape");
 
     expect(await map.boundingBox()).toEqual(before);
@@ -84,31 +109,20 @@ test.describe("shell: single binary, SPA fallback, overlays, single instance", (
   });
 
   test("a second launch detects the running instance and exits 0", async () => {
-    const result = await new Promise<{ code: number | null; output: string }>((resolve) => {
-      const child = spawn("../bin/workoverlord", ["--no-open"], {
-        cwd: process.cwd(),
-        env: {
-          ...process.env,
-          ADDR: "127.0.0.1:8791",
-          DB_PATH: "/tmp/wo-e2e.db",
-          BLOB_DIR: "/tmp/wo-e2e-blobs",
-        },
-      });
-      let output = "";
-      child.stdout.on("data", (d: Buffer) => (output += d.toString()));
-      child.stderr.on("data", (d: Buffer) => (output += d.toString()));
-      const timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        resolve({ code: null, output: `${output}\n(timed out)` });
-      }, 10_000);
-      child.on("exit", (code) => {
-        clearTimeout(timer);
-        resolve({ code, output });
-      });
+    const result = await runBinary(["--no-open"], {
+      ADDR: "127.0.0.1:8791",
+      DB_PATH: "/tmp/wo-e2e.db",
+      BLOB_DIR: "/tmp/wo-e2e-blobs",
     });
 
     expect(result.output).toContain("already running");
     expect(result.code).toBe(0);
+  });
+
+  test("--version prints the build version and exits", async () => {
+    const result = await runBinary(["--version"]);
+    expect(result.code).toBe(0);
+    expect(result.output).toMatch(/^workoverlord \S+/);
   });
 
   test("first launch centres the world origin", async ({ page }) => {

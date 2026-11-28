@@ -29,3 +29,21 @@ func TestIsAddressInUse(t *testing.T) {
 		t.Fatal("unrelated errors must not be treated as address-in-use")
 	}
 }
+
+func TestVersionText(t *testing.T) {
+	previous := version
+	t.Cleanup(func() { version = previous })
+
+	version = ""
+	if got := versionText(); got != "workoverlord dev" {
+		t.Fatalf("empty version = %q, want %q", got, "workoverlord dev")
+	}
+	version = "  "
+	if got := versionText(); got != "workoverlord dev" {
+		t.Fatalf("blank version = %q, want %q", got, "workoverlord dev")
+	}
+	version = "v1.2.3"
+	if got := versionText(); got != "workoverlord v1.2.3" {
+		t.Fatalf("version = %q, want %q", got, "workoverlord v1.2.3")
+	}
+}

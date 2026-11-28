@@ -48,15 +48,41 @@ MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
 ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mode
 ```
 
+## Install a release
+
+Download the binary for your OS/architecture from
+[GitHub Releases](https://github.com/greeschenko/workoverlord/releases):
+
+| Platform | Asset |
+|---|---|
+| Linux x86-64 / ARM64 | `workoverlord-vX.Y.Z-linux-amd64` / `-arm64` |
+| macOS Intel / Apple Silicon | `workoverlord-vX.Y.Z-darwin-amd64` / `-arm64` |
+| Windows x86-64 / ARM64 | `workoverlord-vX.Y.Z-windows-amd64.exe` / `-arm64.exe` |
+
+Every release ships a `SHA256SUMS` file. Verify, then run:
+
+```sh
+sha256sum --check SHA256SUMS --ignore-missing
+chmod +x workoverlord-v*-linux-amd64
+./workoverlord-v*-linux-amd64          # opens http://127.0.0.1:8080
+./workoverlord-v*-linux-amd64 --version
+```
+
+The first run creates `workoverlord.db` and `blobs/` next to the binary (or in
+the current directory); override with `DB_PATH`/`BLOB_DIR`. The binaries are
+not code-signed yet, so macOS Gatekeeper may require
+`xattr -d com.apple.quarantine <binary>` and Windows SmartScreen may ask for
+confirmation.
+
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **88
+(the embedded SPA, a throwaway database, port 8791). The suite is now **89
 tests** across eleven specs:
 
 | Spec | Covers |
 |---|---|
-| `shell` | one binary/health, SPA deep links, API 404s, immutable assets, overlay bars, `Ctrl+a` vs `a`, single-instance launch, first camera placement |
+| `shell` | one binary/health, SPA deep links, API 404s, immutable assets, overlay bars, `Ctrl+a` vs `a`, single-instance launch, first camera placement, `--version` |
 | `search-palette` | title/tag/file search, no matches, Esc restore, `n`/`N`, palette filtering, hidden commands, `Ctrl+P`, `Ctrl+j` navigation |
 | `notes-edit` | rename (incl. empty no-op), `o`/`O`/Tab creation, delete + undo, markdown save/preview, vim `:wq`, Cancel, reload, counts, rename undo |
 | `tags-properties` | tag add/suggestion/remove/Backspace/cancel, type conversion, demote guard, privacy + undo, panel chips |
@@ -436,4 +462,6 @@ with the embedded client, automatic browser launch with single-instance
 detection, and a Playwright acceptance suite. Stage 22 (done): the acceptance
 suite grew from 13 to 88 real-browser tests across every user-facing area,
 with deterministic API seeding, per-file cleanup and testable camera state.
-Next: GitHub release automation (see `PLAN.md`).
+Stage 23 (done): CI + tag-driven GitHub Releases for linux/darwin/windows ×
+amd64/arm64, with checksums and a stamped `--version` (89 acceptance tests).
+Next: code signing/notarization and real AI providers (see `PLAN.md`).

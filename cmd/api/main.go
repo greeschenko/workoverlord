@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -24,9 +25,26 @@ import (
 	"workoverlord/internal/storage/sqlite"
 )
 
+// version is injected at build time with
+// -ldflags "-X main.version=v1.2.3"; plain go build/test keeps "dev".
+var version = "dev"
+
+func versionText() string {
+	if v := strings.TrimSpace(version); v != "" {
+		return "workoverlord " + v
+	}
+	return "workoverlord dev"
+}
+
 func main() {
 	noOpen := flag.Bool("no-open", false, "do not open the browser on start")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println(versionText())
+		return
+	}
 
 	cfg := config.Load()
 	url := browserURL(cfg.Addr)

@@ -578,6 +578,42 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 88/88 in ~30 s; `tsc`, 118 Vitest specs,
   `make test`, `go vet` and `gofmt` clean.
 
+## Stage 23 — GitHub Releases, six-platform binaries ✅ (done)
+
+- **CI** (`.github/workflows/ci.yml`): every push to `main` and every PR runs
+  Go formatting/vet/tests, client typecheck/unit tests/build, then the full
+  **89-test Playwright acceptance suite** against the compiled binary with
+  Chromium.
+- **Release** (`.github/workflows/release.yml`): pushing a `v*` tag verifies
+  the tree, runs acceptance, builds the SPA once, cross-compiles with
+  `CGO_ENABLED=0` for **linux/darwin/windows × amd64/arm64**, embeds the SPA
+  into each binary, and publishes a GitHub Release with generated notes and a
+  `SHA256SUMS` file.
+- **Versioned binary**: `main.version` is injected with
+  `-ldflags "-X main.version=vX.Y.Z"`; `--version` prints it. `make build`
+  stamps `git describe` locally so development builds are identifiable.
+- **Assets**: raw single binaries (no installer yet):
+  `workoverlord-vX.Y.Z-<os>-<arch>[.exe]`, produced and verified locally for
+  all six targets (ELF/Mach-O/PE), 13–14 MB each including the SPA.
+- **Install docs**: README explains asset choice, checksum verification,
+  first-run data files (`workoverlord.db`, `blobs/`), and the unsigned-binary
+  caveat (Gatekeeper/SmartScreen).
+- **First release**: `v0.1.0` created from the Stage 23 commit; the workflow
+  gates the release on the same tests as CI.
+
+### Decisions (locked)
+
+- Releases are tag-driven and reproducible from a clean checkout; no local
+  build artifacts are uploaded by hand.
+- Cross-compilation is pure Go (`modernc.org/sqlite`, `CGO_ENABLED=0`), so one
+  Ubuntu runner builds all six targets.
+- Binaries are raw executables keyed by OS/arch; archives and installers can
+  be added later without changing the asset contract.
+- Builds are not code-signed/notarized yet — documented explicitly rather
+  than silently shipping an unsigned surprise.
+- A release never bypasses tests: formatting, vet, Go tests, client units and
+  browser acceptance must all pass before the build matrix starts.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

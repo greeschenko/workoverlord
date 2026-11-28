@@ -1,11 +1,15 @@
 .PHONY: run build test vet client-install client-dev client-build client-test acceptance test-all docker docker-run clean
 
+# Release/tag version stamped into the binary; plain builds fall back to dev.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS ?= -X main.version=$(VERSION)
+
 # The binary embeds the compiled SPA, so the client is built first.
 run: build
 	./bin/workoverlord
 
 build: client-build
-	go build -o bin/workoverlord ./cmd/api
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/workoverlord ./cmd/api
 
 test:
 	go test ./... -count=1
