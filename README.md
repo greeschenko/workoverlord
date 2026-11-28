@@ -51,9 +51,30 @@ ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mod
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(embedded SPA, throwaway database, port 8791): shell/help/search, properties,
-markdown preview, editing/tags/body, create + delete + undo, position mode,
-subtree selection, camera focus and attachment preview.
+(the embedded SPA, a throwaway database, port 8791). The suite is now **88
+tests** across eleven specs:
+
+| Spec | Covers |
+|---|---|
+| `shell` | one binary/health, SPA deep links, API 404s, immutable assets, overlay bars, `Ctrl+a` vs `a`, single-instance launch, first camera placement |
+| `search-palette` | title/tag/file search, no matches, Esc restore, `n`/`N`, palette filtering, hidden commands, `Ctrl+P`, `Ctrl+j` navigation |
+| `notes-edit` | rename (incl. empty no-op), `o`/`O`/Tab creation, delete + undo, markdown save/preview, vim `:wq`, Cancel, reload, counts, rename undo |
+| `tags-properties` | tag add/suggestion/remove/Backspace/cancel, type conversion, demote guard, privacy + undo, panel chips |
+| `relations` | all four kinds, canonical `related_to`, target pruning, unlink + undo, camera-only focus |
+| `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, panel-aware centring, whole-map vs subtree arrange |
+| `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
+| `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
+| `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
+| `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
+| `persistence` | F5 keeps UI edits, client undo clears, a second process reads the same DB |
+
+Each spec creates uniquely prefixed notes and attachments through the public
+API, then deletes them in `afterAll`; nothing depends on test order. Canvas
+coordinates are computed from the seeded world position plus the camera
+(`data-camera-*` on the map), so pointer tests are deterministic instead of
+using sleeps or screenshots. Stable `data-testid` hooks (`status-*`, panel
+sections, picker rows, tags bar, map/drop area) keep selectors readable.
+
 
 ## Client — mind-map canvas
 
@@ -412,5 +433,7 @@ Properties dialog, and an app-matched dark CodeMirror theme. Stage 20 (done):
 markdown bodies rendered on the map with a full preview, panel-aware camera,
 and collision-safe subtree arrange on `Ctrl+a`. Stage 21 (done): one binary
 with the embedded client, automatic browser launch with single-instance
-detection, and a Playwright acceptance suite. Next: GitHub release automation
-(see `PLAN.md`).
+detection, and a Playwright acceptance suite. Stage 22 (done): the acceptance
+suite grew from 13 to 88 real-browser tests across every user-facing area,
+with deterministic API seeding, per-file cleanup and testable camera state.
+Next: GitHub release automation (see `PLAN.md`).

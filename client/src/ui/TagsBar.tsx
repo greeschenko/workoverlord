@@ -51,7 +51,7 @@ export function TagsBar({ tags, allTags, onSave, onCancel }: Props) {
   };
 
   return (
-    <Paper square elevation={10} sx={{ borderTop: 1, borderColor: "divider", p: 1.5 }}>
+    <Paper square elevation={10} data-testid="tags-bar" sx={{ borderTop: 1, borderColor: "divider", p: 1.5 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
         <Typography variant="caption" sx={{ fontFamily: "monospace", color: "warning.main" }}>
           tags

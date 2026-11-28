@@ -915,6 +915,61 @@ in a browser — and guard the whole flow with real-browser tests.
 - Acceptance tests run against the real embedded binary (not Vite) and seed
   through the public API, so they exercise the same paths users do.
 
+## Stage 22 — Acceptance coverage expansion ✅ done
+
+Purpose: before a public release, prove every key user flow through the real
+binary and a real browser — not just unit-level rules.
+
+### Red phase (specs) → Green
+
+- [x] Fixtures: worker-scoped API context; unique per-file prefixes; API
+      seeding; `afterAll` cleanup of notes + attachments
+- [x] Helpers: create/relations/positions/graph reads, `expectNote` polling,
+      camera-aware `worldPoint`, drag/click/double-click, search/palette picks
+- [x] Testability hooks: `data-testid` on status bar, panel sections, pickers,
+      tags bar, error banner and drop area; camera attributes on the canvas;
+      aria-labels for lightbox zoom and attachment unlink
+- [x] `shell`: SPA/health, deep links, API 404, immutable assets, overlays,
+      `Ctrl+a` vs `a`, single-instance launch, initial camera
+- [x] `search-palette`: title/tag/file search, no matches, Esc restore,
+      `n`/`N`, palette filter/run, prerequisites, `Ctrl+P`, `Ctrl+j`
+- [x] `notes-edit`: rename/empty no-op, `o`/`O`/Tab, delete + undo with
+      relations, markdown save/preview, vim `:wq`, Cancel, reload, counts,
+      rename undo
+- [x] `tags-properties`: tag add/suggestion/×/Backspace/cancel, type
+      conversions, demote guard banner, privacy + undo, panel chips
+- [x] `relations`: all four kinds, canonical `related_to`, part_of target
+      pruning, unlink + undo, camera-only focus
+- [x] `canvas-nav`: hjkl + counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom,
+      fit, panel-aware centring, global vs subtree arrange (payload/foreign
+      positions)
+- [x] `canvas-pointer`: click/background, node drag, background pan,
+      double-click panel, visual-selection drag
+- [x] `move-mode`: `M`, 24/120 px steps, counts, group movement, inert keys
+- [x] `files`: hidden-input upload, content-addressed dedupe, image/video/
+      generic lightboxes, focus, link/unlink, drop upload
+- [x] `api-contract`: snapshot/etag, validation error codes, relation errors,
+      filters/soft delete/restore, search, `/now` read-only, AI privacy,
+      Range/GC, node-scoped graph endpoints
+- [x] `persistence`: F5 keeps edits, client undo clears, a second process on
+      the same DB serves the data
+- [x] Verified: `make acceptance` **88/88** (~30 s); `tsc`, Vitest 118,
+      `make test`, `go vet`, `gofmt`
+- [x] Docs: README acceptance matrix, PLAN/TODO stage entries
+
+### Decisions (locked)
+
+- Acceptance tests assert user journeys and integration; pure math/domain
+  branches stay in Vitest/Go tests (no duplication).
+- Every test owns its data: unique titles, seeded positions via
+  `/api/v1/canvas/nodes`, cleanup in `afterAll`; no order dependencies.
+- Camera-dependent tests read the live camera from the DOM instead of
+  assuming pixel positions or sleeping.
+- No visual screenshot diffing: canvas output is asserted through state,
+  camera and API effects, which are stable across machines.
+- Product changes are limited to testability/accessibility hooks
+  (`data-testid`, aria-labels, camera attributes); behaviour is unchanged.
+
 ## Backlog / decisions
 
 ### Resolved

@@ -77,7 +77,7 @@ export function ListPicker({
 
   const body = (
     <>
-      <List dense disablePadding sx={{ overflowY: "auto", maxHeight: 320, pb: 0.5 }}>
+      <List dense disablePadding data-testid="picker-list" sx={{ overflowY: "auto", maxHeight: 320, pb: 0.5 }}>
         {visible.length === 0 && (
           <Box sx={{ px: 2, py: 1 }}>
             <Typography variant="body2" color="text.secondary">
@@ -88,6 +88,7 @@ export function ListPicker({
         {visible.map((item, i) => (
           <ListItemButton
             key={item.key}
+            data-testid="picker-item"
             selected={i === index}
             onMouseEnter={() => setIndex(i)}
             onClick={() => pick(item)}
@@ -116,6 +117,7 @@ export function ListPicker({
           fullWidth
           variant="standard"
           placeholder={placeholder}
+          slotProps={{ htmlInput: { "data-testid": "picker-input" } }}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);

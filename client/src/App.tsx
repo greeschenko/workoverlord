@@ -1032,6 +1032,7 @@ export default function App() {
         {error && (
           <Alert
             severity="error"
+            data-testid="error-banner"
             onClose={() => setError(null)}
             sx={{ position: "absolute", left: 16, right: 16, bottom: 16 }}
           >

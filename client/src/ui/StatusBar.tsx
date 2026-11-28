@@ -30,29 +30,40 @@ export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: 
         userSelect: "none",
       }}
     >
-      <Box component="span" sx={{ fontWeight: 700, minWidth: 58, color: engine.moveMode ? "warning.main" : "primary.main" }}>
+      <Box
+        component="span"
+        data-testid="status-mode"
+        sx={{ fontWeight: 700, minWidth: 58, color: engine.moveMode ? "warning.main" : "primary.main" }}
+      >
         {engine.moveMode ? "MOVE" : "NORMAL"}
       </Box>
       <Box
         component="span"
+        data-testid="status-pending"
         sx={{ minWidth: 64, color: pending ? "text.primary" : "text.disabled", whiteSpace: "pre" }}
       >
         {pending || "—"}
       </Box>
       <Box
         component="span"
+        data-testid="status-undo"
         sx={{ color: "text.secondary", whiteSpace: "nowrap" }}
         title="undoable operations"
       >
         {undoDepth > 0 ? `u:${undoDepth}` : ""}
       </Box>
       {selectionCount > 1 && (
-        <Box component="span" sx={{ color: "warning.main", whiteSpace: "nowrap" }}>
+        <Box
+          component="span"
+          data-testid="status-selection"
+          sx={{ color: "warning.main", whiteSpace: "nowrap" }}
+        >
           {selectionCount} selected
         </Box>
       )}
       <Box
         component="span"
+        data-testid="status-title"
         sx={{
           flex: 1,
           minWidth: 0,

@@ -336,6 +336,7 @@ export function CanvasView({
   return (
     <div
       ref={wrapRef}
+      data-testid="map-drop"
       style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden" }}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -343,6 +344,10 @@ export function CanvasView({
     >
       <canvas
         ref={canvasRef}
+        data-testid="map"
+        data-camera-x={viewport.x}
+        data-camera-y={viewport.y}
+        data-zoom={viewport.zoom}
         style={{
           display: "block",
           width: "100%",

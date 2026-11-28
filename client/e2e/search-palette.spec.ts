@@ -1,0 +1,159 @@
+import type { Attachment, Note } from "../src/api/types";
+import { expect, test } from "./fixtures";
+import {
+  cleanupPrefix,
+  createNote,
+  expectNote,
+  openApp,
+  openPalette,
+  openSearch,
+  pick,
+  runPrefix,
+  selectBySearch,
+  textFile,
+  uploadFile,
+} from "./helpers";
+
+const P = runPrefix("Search");
+let alpha: Note;
+let beta: Note;
+let matchOne: Note;
+let matchTwo: Note;
+let file: Attachment;
+
+test.describe("search and command palette", () => {
+  test.beforeAll(async ({ api }) => {
+    alpha = await createNote(api, {
+      title: `${P} alpha`,
+      type: "goal",
+      body: "alpha body",
+      tags: ["red", "shared"],
+    });
+    beta = await createNote(api, {
+      title: `${P} beta`,
+      body: "beta body",
+      tags: ["shared"],
+    });
+    await createNote(api, { title: `${P} gamma`, tags: ["blue"] });
+    matchOne = await createNote(api, { title: `${P} match one` });
+    matchTwo = await createNote(api, { title: `${P} match two` });
+    file = await uploadFile(api, alpha.id, textFile(`${P}-notes.txt`));
+  });
+
+  test.afterAll(async ({ api }) => {
+    await cleanupPrefix(api, P);
+  });
+
+  test("search by title shows type and tags, then opens the panel", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, alpha.title);
+    const item = page.getByTestId("picker-item").filter({ hasText: alpha.title }).first();
+    await expect(item).toContainText("goal");
+    await expect(item).toContainText("#red");
+    await item.click();
+    await expect(page.getByTestId("status-title")).toHaveText(alpha.title);
+    await expect(page.getByTestId("panel-title")).toHaveText(alpha.title);
+    await expect(page.getByTestId("panel-tags")).toContainText("#red");
+  });
+
+  test("search matches tags", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, "red");
+    const item = page.getByTestId("picker-item").filter({ hasText: alpha.title }).first();
+    await expect(item).toBeVisible();
+    await item.click();
+    await expect(page.getByTestId("panel-tags")).toContainText("#red");
+  });
+
+  test("search matches files and opens the file panel", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, file.filename);
+    await pick(page, file.filename);
+    await expect(page.getByTestId("panel-title")).toHaveText(file.filename);
+    await expect(page.getByTestId("node-panel")).toContainText("mime");
+    await expect(page.getByTestId("node-panel")).toContainText("text/plain");
+  });
+
+  test("search with no matches stays open and Esc closes it", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, "zzz-definitely-no-match-zzz");
+    await expect(page.getByText("No matches")).toBeVisible();
+    await expect(page.getByTestId("picker-input")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("picker-input")).toHaveCount(0);
+  });
+
+  test("Esc restores the selection that was active before search", async ({ page }) => {
+    await openApp(page);
+    await selectBySearch(page, alpha.title);
+    await page.keyboard.press("Escape"); // close the panel, keep the selection
+    await expect(page.getByTestId("status-title")).toHaveText(alpha.title);
+
+    await openSearch(page, beta.title);
+    await expect(page.getByTestId("status-title")).toHaveText(beta.title);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("status-title")).toHaveText(alpha.title);
+  });
+
+  test("n and N cycle through the last search matches", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, `${P} match`);
+    await pick(page, matchOne.title);
+    await expect(page.getByTestId("status-title")).toHaveText(matchOne.title);
+
+    await page.keyboard.press("n");
+    await expect(page.getByTestId("status-title")).toHaveText(matchTwo.title);
+    await page.keyboard.press("N");
+    await expect(page.getByTestId("status-title")).toHaveText(matchOne.title);
+  });
+
+  test("the palette filters and runs a command", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, beta.title);
+    await page.keyboard.press("Escape"); // palette needs the panel out of the way, selection stays
+    await openPalette(page, "rename");
+    await expect(page.getByTestId("picker-item").filter({ hasText: "Rename note" })).toBeVisible();
+    await pick(page, "Rename note");
+
+    const input = page.getByPlaceholder("rename");
+    await expect(input).toBeVisible();
+    await input.fill(`${P} beta renamed`);
+    await page.keyboard.press("Enter");
+    await expectNote(api, `${P} beta renamed`);
+    await expect(page.getByTestId("status-title")).toHaveText(`${P} beta renamed`);
+  });
+
+  test("commands that need a note are hidden without a selection", async ({ page }) => {
+    await openApp(page);
+    await expect(page.getByTestId("status-title")).toHaveText("no selection");
+    await openPalette(page, "rename");
+    await expect(page.getByText("No matching command")).toBeVisible();
+    await page.getByTestId("picker-input").fill("properties");
+    await expect(page.getByText("No matching command")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("picker-input")).toHaveCount(0);
+  });
+
+  test("Ctrl+P is the palette alias", async ({ page }) => {
+    await openApp(page);
+    await page.keyboard.press("Control+p");
+    await expect(page.getByTestId("picker-input")).toBeVisible();
+    await expect(page.getByTestId("picker-item").filter({ hasText: "Arrange map" })).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
+  test("Ctrl+j moves the palette highlight and Enter runs it", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, alpha.title);
+    await page.keyboard.press("Escape");
+    await openPalette(page, "new");
+    await page.keyboard.press("Control+j");
+    await page.keyboard.press("Enter");
+
+    const input = page.getByPlaceholder("rename");
+    await expect(input).toBeVisible();
+    await input.fill(`${P} palette sibling`);
+    await page.keyboard.press("Enter");
+    await expectNote(api, `${P} palette sibling`);
+  });
+});

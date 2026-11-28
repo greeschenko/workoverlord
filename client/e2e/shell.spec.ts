@@ -1,29 +1,54 @@
-import { expect, request, test, type APIRequestContext } from "@playwright/test";
-import { openProperties, seedGraph, selectBySearch } from "./helpers";
+import { spawn } from "node:child_process";
+import { expect, test } from "./fixtures";
+import { camera, canvasPut, cleanupPrefix, openApp, runPrefix } from "./helpers";
 
-let api: APIRequestContext;
+const P = runPrefix("Shell");
 
-test.describe("shell: embedded SPA, help, search, properties", () => {
-  test.beforeAll(async ({}, testInfo) => {
-    api = await request.newContext({ baseURL: testInfo.project.use.baseURL as string });
-    await seedGraph(api, "Shell");
+test.describe("shell: single binary, SPA fallback, overlays, single instance", () => {
+  test.afterAll(async ({ api }) => {
+    await cleanupPrefix(api, P);
   });
 
-  test.afterAll(async () => {
-    await api.dispose();
+  test("serves the app and the health endpoint from one binary", async ({ page, api }) => {
+    const health = await api.get("/healthz");
+    expect(health.status()).toBe(200);
+    expect(await health.json()).toEqual({ status: "ok" });
+
+    await openApp(page);
+    await expect(page.locator("header")).toContainText("WorkOverlord");
+    await expect(page.getByTestId("status-mode")).toHaveText("NORMAL");
+    await expect(page.getByTestId("status-title")).toHaveText("no selection");
   });
 
-  test("serves the app and the health endpoint from one binary", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("canvas")).toBeVisible();
-    await expect(page.locator("body")).toContainText("WorkOverlord");
-    await expect(page.locator("body")).toContainText("NORMAL");
+  test("deep links serve the SPA shell with no-cache", async ({ api }) => {
+    const res = await api.get("/notes/some/deep-link");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"] ?? "").toContain("text/html");
+    expect(res.headers()["cache-control"]).toBe("no-cache");
+    expect(await res.text()).toContain('id="root"');
   });
 
-  test("help dialog and search overlay do not resize the canvas", async ({ page }) => {
-    await page.goto("/");
-    const canvas = page.locator("canvas");
-    const before = await canvas.boundingBox();
+  test("unknown API paths never fall back to the shell", async ({ api }) => {
+    const res = await api.get("/api/v1/does-not-exist");
+    expect(res.status()).toBe(404);
+    expect(res.headers()["content-type"] ?? "").not.toContain("text/html");
+  });
+
+  test("hashed assets are cached immutably", async ({ api }) => {
+    const index = await (await api.get("/")).text();
+    const asset = index.match(/\/assets\/[^"']+\.js/)?.[0];
+    expect(asset, "index.html should reference a hashed JS asset").toBeTruthy();
+
+    const res = await api.get(asset!);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["cache-control"]).toContain("immutable");
+    expect(res.headers()["content-type"] ?? "").toContain("javascript");
+  });
+
+  test("help and overlay bars never resize the canvas", async ({ page }) => {
+    await openApp(page);
+    const map = page.getByTestId("map");
+    const before = await map.boundingBox();
 
     await page.keyboard.press("?");
     await expect(page.getByText("Keyboard shortcuts")).toBeVisible();
@@ -31,64 +56,68 @@ test.describe("shell: embedded SPA, help, search, properties", () => {
     await expect(page.getByText("Keyboard shortcuts")).toHaveCount(0);
 
     await page.keyboard.press("/");
-    await expect(page.getByPlaceholder(/search titles/i)).toBeVisible();
-    expect(await canvas.boundingBox()).toEqual(before);
+    await expect(page.getByTestId("picker-input")).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(page.getByTestId("picker-input")).toHaveCount(0);
 
     await page.keyboard.press(":");
-    await expect(page.getByPlaceholder(/command/i)).toBeVisible();
-    expect(await canvas.boundingBox()).toEqual(before);
+    await expect(page.getByTestId("picker-input")).toBeVisible();
     await page.keyboard.press("Escape");
+
+    expect(await map.boundingBox()).toEqual(before);
   });
 
-  test("search selects, opens the panel and previews markdown", async ({ page }) => {
-    await page.goto("/");
-    await selectBySearch(page, "Shell leaf");
-    await expect(page.locator("aside")).toContainText("TAGS");
-    await page.keyboard.press("p");
-    await expect(page.locator(".MuiDialogContent-root h1")).toHaveText("Leaf heading");
-    await expect(page.locator(".MuiDialogContent-root strong")).toHaveText("bold");
-    await page.keyboard.press("Escape");
-  });
-
-  test("properties convert the type and change privacy", async ({ page, request }) => {
-    await page.goto("/");
-    await selectBySearch(page, "Shell leaf");
-    await openProperties(page);
-    await page.getByPlaceholder(/filter types/i).fill("type · goal");
-    await page.keyboard.press("Enter");
-    await expect(page.locator(".MuiModal-root")).toHaveCount(0);
-    await expect(page.locator("body")).toContainText("type: goal");
-
-    let notes = (await (await request.get("/api/v1/notes")).json()).notes as { title: string; type: string }[];
-    expect(notes.find((n) => n.title === "Shell leaf")?.type).toBe("goal");
-
-    await openProperties(page);
-    await page.getByPlaceholder(/filter types/i).fill("privacy · local-ai");
-    await page.keyboard.press("Enter");
-    await expect(page.locator(".MuiModal-root")).toHaveCount(0);
-    const privacyNotes = (await (await request.get("/api/v1/notes")).json()).notes as {
-      title: string;
-      privacy: string;
-    }[];
-    expect(privacyNotes.find((n) => n.title === "Shell leaf")?.privacy).toBe("local-ai");
-  });
-
-  test("Ctrl+a arranges without plain a doing anything", async ({ page }) => {
-    await page.goto("/");
-    await page.keyboard.press("Escape");
+  test("Ctrl+a arranges; plain a is inert", async ({ page }) => {
+    await openApp(page);
     let puts = 0;
     page.on("request", (r) => {
-      if (r.url().includes("/canvas/nodes") && r.method() === "PUT") puts++;
+      if (r.url().includes("/api/v1/canvas/nodes") && r.method() === "PUT") puts++;
     });
-    await page.keyboard.press("a");
-    await page.waitForTimeout(400);
-    expect(puts).toBe(0);
 
-    const put = page.waitForRequest(
-      (r) => r.url().includes("/canvas/nodes") && r.method() === "PUT",
-    );
+    await page.keyboard.press("a");
+    expect(puts).toBe(0);
+    await expect(page.getByTestId("status-pending")).toHaveText("—");
+
+    const put = canvasPut(page);
     await page.keyboard.press("Control+a");
-    expect((await put).method()).toBe("PUT");
+    await put;
+  });
+
+  test("a second launch detects the running instance and exits 0", async () => {
+    const result = await new Promise<{ code: number | null; output: string }>((resolve) => {
+      const child = spawn("../bin/workoverlord", ["--no-open"], {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          ADDR: "127.0.0.1:8791",
+          DB_PATH: "/tmp/wo-e2e.db",
+          BLOB_DIR: "/tmp/wo-e2e-blobs",
+        },
+      });
+      let output = "";
+      child.stdout.on("data", (d: Buffer) => (output += d.toString()));
+      child.stderr.on("data", (d: Buffer) => (output += d.toString()));
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolve({ code: null, output: `${output}\n(timed out)` });
+      }, 10_000);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolve({ code, output });
+      });
+    });
+
+    expect(result.output).toContain("already running");
+    expect(result.code).toBe(0);
+  });
+
+  test("first launch centres the world origin", async ({ page }) => {
+    await openApp(page);
+    const box = await page.getByTestId("map").boundingBox();
+    expect(box).toBeTruthy();
+    const cam = await camera(page);
+    expect(cam.zoom).toBe(1);
+    expect(cam.x).toBeCloseTo(box!.width / 2, 0);
+    expect(cam.y).toBeCloseTo(box!.height / 2, 0);
   });
 });

@@ -550,6 +550,34 @@ green with its own TDD red phase before the next begins.
   `Ctrl+a` vs plain `a`, rename/tags/body, create + delete + undo, position
   mode 24 px, subtree selection, camera-only focus, attachment lightbox.
 
+## Stage 22 — Acceptance coverage expansion ✅ (done)
+
+- **Scope**: the Playwright suite grew from 13 to **88 tests** in eleven specs,
+  all running against the embedded single binary on a throwaway DB.
+- **Infrastructure**: a worker-scoped `APIRequestContext` fixture (`fixtures.ts`)
+  seeds state through the public API; each spec uses a unique title prefix and
+  deletes its notes/attachments in `afterAll`, so files cannot pollute each
+  other. Assertions use `expect.poll`, `waitForRequest` and response checks —
+  no arbitrary sleeps, no screenshot diffs.
+- **Deterministic canvas**: the map exposes `data-camera-x/y/zoom`; a helper
+  converts seeded world positions into screen coordinates
+  (`box + world × zoom + camera`). Pointer, drag, pan, zoom, fit, focus and
+  group-move tests therefore exercise real mouse input instead of test-only
+  hooks in the domain.
+- **Spec matrix**: shell/SPA/single-instance, search + palette, notes editing
+  (create/rename/delete/undo/body/vim/reload), tags + properties (type,
+  demote guard, privacy), all relation kinds + target pruning + unlink/focus,
+  camera navigation + whole/subtree arrange, pointer interaction, position
+  mode, attachments (upload/dedupe/lightbox/link/drop), the HTTP contract
+  (snapshot/etag, error codes, filters/restore, search, `/now`, AI privacy,
+  Range/GC) and persistence across reload/process.
+- **Testability hooks** (no UX change): `data-testid` on status segments,
+  panel title/type/privacy/tags/relations, picker list/rows/input, tags bar,
+  error banner and map/drop area; camera attributes on the canvas; accessible
+  labels for lightbox zoom and attachment unlink.
+- **Verified**: `make acceptance` 88/88 in ~30 s; `tsc`, 118 Vitest specs,
+  `make test`, `go vet` and `gofmt` clean.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

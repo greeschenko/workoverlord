@@ -71,13 +71,21 @@ export function Lightbox({ attachment, onClose }: Props) {
         </Typography>
         {isImage && (
           <>
-            <IconButton size="small" onClick={() => setView((v) => ({ ...v, scale: Math.min(8, v.scale * 1.25) }))}>
+            <IconButton
+              size="small"
+              aria-label="zoom in"
+              onClick={() => setView((v) => ({ ...v, scale: Math.min(8, v.scale * 1.25) }))}
+            >
               <ZoomInIcon fontSize="small" />
             </IconButton>
-            <IconButton size="small" onClick={() => setView((v) => ({ ...v, scale: Math.max(0.2, v.scale / 1.25) }))}>
+            <IconButton
+              size="small"
+              aria-label="zoom out"
+              onClick={() => setView((v) => ({ ...v, scale: Math.max(0.2, v.scale / 1.25) }))}
+            >
               <ZoomOutIcon fontSize="small" />
             </IconButton>
-            <IconButton size="small" onClick={reset}>
+            <IconButton size="small" aria-label="reset zoom" onClick={reset}>
               <RestartAltIcon fontSize="small" />
             </IconButton>
           </>

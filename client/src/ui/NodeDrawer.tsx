@@ -78,6 +78,7 @@ export function NodeDrawer({ index, selected, onClose, actions }: Props) {
   return (
     <Box
       component="aside"
+      data-testid="node-panel"
       sx={{
         position: "absolute",
         top: 0,
@@ -97,6 +98,7 @@ export function NodeDrawer({ index, selected, onClose, actions }: Props) {
       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, mb: 1 }}>
         <Typography
           variant="subtitle1"
+          data-testid="panel-title"
           sx={{ fontWeight: 700, flex: 1, wordBreak: "break-word", lineHeight: 1.3 }}
         >
           {note?.title ?? attachment?.filename ?? "Node"}
@@ -122,6 +124,7 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
       <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
         <Chip
           size="small"
+          data-testid="panel-type"
           label={`type: ${note.type}`}
           color="primary"
           variant="outlined"
@@ -130,6 +133,7 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
         />
         <Chip
           size="small"
+          data-testid="panel-privacy"
           label={`privacy: ${note.privacy}`}
           variant="outlined"
           onClick={() => actions.onProperties(note.id)}
@@ -137,7 +141,7 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
         />
       </Box>
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
+      <Box data-testid="panel-tags" sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
         <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
           TAGS
         </Typography>
@@ -260,7 +264,7 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
 
       <Divider />
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      <Box data-testid="panel-relations" sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
           RELATIONS ({relations.length})
         </Typography>
@@ -387,6 +391,7 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
                   <span>
                     <IconButton
                       size="small"
+                      aria-label="unlink"
                       disabled={actions.busy}
                       onClick={() => actions.onUnlink(a.id, note.id)}
                     >
