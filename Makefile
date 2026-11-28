@@ -1,4 +1,4 @@
-.PHONY: run build test vet client-install client-dev client-build client-test acceptance test-all docker docker-run clean
+.PHONY: run build test vet client-install client-dev client-build client-test acceptance screenshots test-all docker docker-run clean
 
 # Release/tag version stamped into the binary; plain builds fall back to dev.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -36,6 +36,11 @@ client-test:
 # End-to-end acceptance against the compiled binary (Playwright + Chromium).
 acceptance: build
 	cd client && npx playwright test
+
+# Regenerate README screenshots + the animated tour from a throwaway demo DB.
+screenshots: build
+	cd client && npx playwright test -c screenshots/playwright.config.ts
+	cd client && node screenshots/make-demo-gif.mjs
 
 # Full gate: Go backend + client units (npm install once first).
 test-all: test client-test

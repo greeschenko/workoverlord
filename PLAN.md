@@ -614,6 +614,35 @@ green with its own TDD red phase before the next begins.
 - A release never bypasses tests: formatting, vet, Go tests, client units and
   browser acceptance must all pass before the build matrix starts.
 
+## Stage 24 — README audit, screenshots, AI TODO ✅ (done)
+
+- **Accuracy pass**: fixed duplicated `V` copy, the wrong “Intent” example and
+  goal “target date”, the Tauri/mobile claim, `make test` vs `make test-all`,
+  the broken `{id}` curl examples (now shell variables), `POST /notes` types,
+  single-click vs double-click panel behaviour, and the release data-directory
+  wording; added macOS/Windows checksum commands.
+- **Screenshots**: a separate Playwright capture config
+  (`client/screenshots/`) seeds a throwaway demo graph through the API and
+  writes five 1440×900@2x PNGs — overview, search, command palette, properties,
+  body editor — plus an animated `demo.gif` (ffmpeg, optional) under
+  `docs/screenshots/`. `make screenshots` regenerates them; the acceptance
+  suite is untouched.
+- **AI TODO**: README now has a `TODO / Next` section spelling out the missing
+  AI integration work (real Ollama/OpenAI-compatible providers, proposal review
+  UI, tier/context preview, contract tests) alongside signing, backup/export
+  and packaging.
+- **Verified**: `make screenshots`, `make acceptance` 89/89, `tsc`, Vitest 118,
+  Go tests/vet/gofmt.
+
+### Decisions (locked)
+
+- Screenshots are reproducible artifacts from demo data, never captured from a
+  personal database.
+- Static PNGs remain the accessible fallback; the GIF is a convenience and
+  must not be required to understand the README.
+- The screenshot run stays out of CI acceptance so it cannot slow or flake the
+  release gate.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

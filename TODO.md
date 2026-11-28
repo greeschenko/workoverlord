@@ -1004,6 +1004,26 @@ platform, produced only from a tested commit.
   later stage, not a hidden requirement.
 - The release is gated on the full acceptance suite, not just Go tests.
 
+## Stage 24 — README audit, screenshots, AI TODO ✅ done
+
+Purpose: make the public README accurate and visual before wider sharing.
+
+### Checklist
+
+- [x] Audit and fix stale/inaccurate statements: duplicate `V`, Intent and
+      goal examples, client/DB wording, dev commands, `make test` scope,
+      `{id}` curl placeholders, note-create types, click vs double-click,
+      release data-directory wording, checksum commands for macOS/Windows
+- [x] `client/screenshots/`: Playwright capture config on a throwaway demo DB,
+      five deterministic 1440×900@2x states
+- [x] `make screenshots`: five PNGs + optional `demo.gif` via ffmpeg
+- [x] README gallery: animated tour hero + collapsible static screenshots
+      with alt text; `docs/screenshots/README.md` documents regeneration
+- [x] README `TODO / Next`: explicit AI integration plan (providers, UI,
+      tier preview, contract tests) plus signing/backup/packaging
+- [x] Verified: `make screenshots`, `make acceptance` 89/89, `tsc`, Vitest 118,
+      `make test`, `go vet`, `gofmt`
+
 ## Backlog / decisions
 
 ### Resolved

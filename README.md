@@ -6,8 +6,8 @@
 
 ```
             EVERYTHING IS A NOTE  (knowledge)
-            ├─ informational note   → idea, reference, captured thought (Intent)
-            ├─ goal note            → outcome + target date
+            ├─ informational note   → idea, reference, captured thought
+            ├─ goal note            → outcome grouping actionable descendants
             ├─ plan note            → groups tasks toward a goal
             └─ task note            → a note marked ACTIONABLE
                   └─ relations      → part_of · depends_on · related_to · derived_from
@@ -16,9 +16,33 @@
 - **Notes are the universal block.** Pure information has no task baggage.
 - **Promote / demote** turns an info note into a task note (gains status, importance, effort, due date) and back — blocked while the note has children or dependents.
 - **Obsidian-style graph.** Any note links to any note; `part_of` is a DAG (multiple parents allowed). `depends_on` is acyclic; its inverse **`blocks` is derived, never stored**. Backlinks are first-class.
-- **Mind-map-first.** The API is designed around neighborhood graph queries (roots, expand-at-depth, children, parents, backlinks) so any client — Tauri desktop, web, mobile — can render a Canvas/WebGPU graph.
+- **Mind-map-first.** The API is built around neighborhood graph queries (roots, expand-at-depth, children, parents, backlinks). Today the bundled web UI renders the graph with Canvas 2D; the API is client-agnostic, so future desktop/mobile clients need no domain changes.
 
-## Run it
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="920" alt="WorkOverlord demo: mind map with the detail panel, search, command palette, properties and the markdown body editor">
+</p>
+<p align="center"><em>Demo data: overview → search → command palette → properties → body editor.</em></p>
+
+<details>
+<summary>Static screenshots</summary>
+
+| Overview | Search |
+|:--:|:--:|
+| <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and the detail panel showing tags, relations and attachments"> | <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> |
+| **Command palette** | **Properties** |
+| <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> | <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> |
+| **Body editor** | |
+| <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> | |
+
+</details>
+
+These are generated from a throwaway demo database by `make screenshots`
+(`client/screenshots/`), so there is no personal data and the tour is
+reproducible.
+
+## Run from source
 
 One binary — the compiled client is embedded:
 
@@ -59,18 +83,25 @@ Download the binary for your OS/architecture from
 | macOS Intel / Apple Silicon | `workoverlord-vX.Y.Z-darwin-amd64` / `-arm64` |
 | Windows x86-64 / ARM64 | `workoverlord-vX.Y.Z-windows-amd64.exe` / `-arm64.exe` |
 
-Every release ships a `SHA256SUMS` file. Verify, then run:
+Every release ships a `SHA256SUMS` file. Verify the downloaded asset, then
+run it:
 
 ```sh
+# Linux
 sha256sum --check SHA256SUMS --ignore-missing
+# macOS — compare with the matching line in SHA256SUMS
+shasum -a 256 workoverlord-vX.Y.Z-darwin-arm64
+# Windows (PowerShell)
+# Get-FileHash .\workoverlord-vX.Y.Z-windows-amd64.exe -Algorithm SHA256
+
 chmod +x workoverlord-v*-linux-amd64
 ./workoverlord-v*-linux-amd64          # opens http://127.0.0.1:8080
 ./workoverlord-v*-linux-amd64 --version
 ```
 
-The first run creates `workoverlord.db` and `blobs/` next to the binary (or in
-the current directory); override with `DB_PATH`/`BLOB_DIR`. The binaries are
-not code-signed yet, so macOS Gatekeeper may require
+The first run creates `workoverlord.db` and `blobs/` **in the directory you
+launch it from**; override with `DB_PATH`/`BLOB_DIR`. The binaries are not
+code-signed yet, so macOS Gatekeeper may require
 `xattr -d com.apple.quarantine <binary>` and Windows SmartScreen may ask for
 confirmation.
 
@@ -101,26 +132,28 @@ coordinates are computed from the seeded world position plus the camera
 using sleeps or screenshots. Stable `data-testid` hooks (`status-*`, panel
 sections, picker rows, tags bar, map/drop area) keep selectors readable.
 
-
 ## Client — mind-map canvas
 
 The monorepo carries a React 19 + MUI client under `client/`. It is a pure
 API consumer: Canvas 2D renders the graph, positions are user state persisted
-through `/api/v1/canvas/nodes`, and the go client never reads the database.
+through `/api/v1/canvas/nodes`, and the browser client never reads the
+database directly.
+
+For Vite hot-reload, run the API headless in one terminal and Vite in another:
 
 ```sh
-make client-install   # once
-make run              # the Go API on :8080
-make client-dev       # Vite on :5173, proxying /api → :8080
+make client-install
+make build && ./bin/workoverlord --no-open   # API + embedded SPA on :8080
+make client-dev                              # Vite on :5173 → :8080
 ```
 
 Controls: drag a node to move it (persisted as one bulk write), drag the
-background to pan, wheel to zoom at the cursor, click to select — the detail
-panel shows notes, file nodes, attachments and task metadata. Attach files by
-**dropping them onto a note**, **pasting from the clipboard** with a note
-selected, or the panel's **Attach file** button; **Link existing** reuses a
-stored file on another note and **Link to note** does the same from the file
-node (both unlinkable).
+background to pan, wheel to zoom at the cursor, click to select, and
+double-click (or `Space`) to open the detail panel showing notes, file nodes,
+attachments and task metadata. Attach files by **dropping them onto a note**,
+**pasting from the clipboard** with a note selected, or the panel's **Attach
+file** button; **Link existing** reuses a stored file on another note and
+**Link to note** does the same from the file node (both unlinkable).
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
@@ -139,7 +172,8 @@ matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
 
 Notes render their markdown body directly on the map (up to 10 formatted lines:
 headings, bold/italic, inline code, lists, quotes, code); `p` — or the panel's
-**Preview** button — opens the full formatted body in a read-only dialog.
+**Preview** button, when the body is not empty — opens the full formatted body
+in a read-only dialog.
 
 `V` selects the current note **and its whole part_of subtree**: dragging any
 selected node moves the group, `dd` deletes all selected notes with a single
@@ -166,21 +200,17 @@ attachment rows with **Preview** (lightbox with wheel zoom and pan) and
 120 px, counts multiply the step), so nodes and groups move without a mouse;
 `Esc` or `M` leaves the mode. Attachments remain untouched by undo.
 
-`V` selects the current note **and its whole part_of subtree**: dragging any
-selected node moves the group, `dd` deletes all selected notes with a single
-undo that restores them, `m` re-parents only the selection roots (descendants
-follow automatically), and `Esc` clears the selection. The status line shows
-the selection size.
-
-Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every action with
-its shortcut, filtered by name or keyword, `↑`/`↓`/`Tab` to choose, `Enter` to
-run. The body editor understands `:w` (save), `:q` (close) and `:wq`, and it
-loads lazily so the initial bundle stays lean.
+Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every **enabled**
+action with its shortcut, filtered by name or keyword, `Ctrl+j`/`Ctrl+k` or
+`↑`/`↓`/`Tab` to choose, `Ctrl+o` or `Enter` to run. The body editor understands
+`:w` (save), `:q` (close) and `:wq`, and it loads lazily so the initial bundle
+stays lean.
 
 ```sh
-make client-test      # Vitest: pure layout, viewport and graph-index specs
+make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
-make test-all         # Go + client
+make test-all         # Go tests + client unit tests
+make acceptance       # 89 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -193,27 +223,37 @@ address).
 ## Quick tour
 
 ```sh
-# Capture an idea (an info note)
-curl -X POST localhost:8080/api/v1/notes \
+# Capture an idea (an info note); the response contains its id
+curl -s -X POST localhost:8080/api/v1/notes \
+  -H 'Content-Type: application/json' \
   -d '{"type":"info","title":"Master recursion"}'
 
-# Promote it into a task
-curl -X POST localhost:8080/api/v1/notes/{id}/promote \
+# Paste the returned id
+NOTE_ID=replace-with-note-id
+curl -s -X POST "localhost:8080/api/v1/notes/$NOTE_ID/promote" \
+  -H 'Content-Type: application/json' \
   -d '{"importance":4,"effort_min":45}'
 
 # Link notes into a graph
-curl -X PUT localhost:8080/api/v1/relations \
-  -d '{"from":"{child}","to":"{parent}","kind":"part_of"}'
+CHILD_ID=replace-with-child-id
+PARENT_ID=replace-with-parent-id
+curl -s -X PUT localhost:8080/api/v1/relations \
+  -H 'Content-Type: application/json' \
+  -d "{\"from\":\"$CHILD_ID\",\"to\":\"$PARENT_ID\",\"kind\":\"part_of\"}"
 
 # Navigate like a mind map
-curl "localhost:8080/api/v1/notes/roots"
-curl "localhost:8080/api/v1/notes/{id}/graph?depth=2"
-curl "localhost:8080/api/v1/notes/{id}/backlinks"
+curl -s "localhost:8080/api/v1/notes/roots"
+curl -s "localhost:8080/api/v1/notes/$NOTE_ID/graph?depth=2"
+curl -s "localhost:8080/api/v1/notes/$NOTE_ID/backlinks"
 
 # Attach media to a note (video seeking works via Range)
-curl -X POST localhost:8080/api/v1/notes/{id}/attachments \
+curl -s -X POST "localhost:8080/api/v1/notes/$NOTE_ID/attachments" \
   -F "file=@clip.mp4;type=video/mp4"
-curl -H "Range: bytes=0-1048575" localhost:8080/api/v1/attachments/{att_id}/content
+
+# The upload response contains the attachment id
+ATTACHMENT_ID=replace-with-attachment-id
+curl -s -H "Range: bytes=0-1048575" \
+  "localhost:8080/api/v1/attachments/$ATTACHMENT_ID/content" -o chunk.bin
 ```
 
 ## API
@@ -223,7 +263,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/v1/notes` | create note (info or task) |
+| `POST` | `/api/v1/notes` | create a note (any type: `info`, `task`, `goal`, `plan`, `intent`) |
 | `GET` | `/api/v1/notes` | list + filter (`type`, `tag`, `status`, `include_deleted`) |
 | `GET` | `/api/v1/notes/{id}` | get one |
 | `PATCH` | `/api/v1/notes/{id}` | update title/body/tags/privacy/task (task = partial merge) |
@@ -423,7 +463,11 @@ projection is derived — it never writes task state.
 ## Development
 
 ```sh
-make test    # full suite (TDD: red → green → refactor)
+make test       # Go tests
+make client-test
+make test-all   # Go + client unit tests
+make acceptance # Playwright against the compiled single binary
+make screenshots # regenerate docs/screenshots (throwaway demo DB)
 make vet
 ```
 
@@ -464,4 +508,30 @@ suite grew from 13 to 88 real-browser tests across every user-facing area,
 with deterministic API seeding, per-file cleanup and testable camera state.
 Stage 23 (done): CI + tag-driven GitHub Releases for linux/darwin/windows ×
 amd64/arm64, with checksums and a stamped `--version` (89 acceptance tests).
-Next: code signing/notarization and real AI providers (see `PLAN.md`).
+Stage 24 (done): README accuracy pass, reproducible screenshots + animated
+tour, and an explicit AI-integration TODO.
+See **TODO / Next** below and `PLAN.md` for the full backlog.
+
+## TODO / Next
+
+- [ ] **AI integration (next major step).** The backend is already
+      proposal-shaped and privacy-aware: `repository.AIClient`, tier-pruned
+      `/api/v1/ai/context`, read-only `/api/v1/ai/proposals` and a validated
+      apply path exist. What is still missing:
+  - [ ] a real provider adapter — local (Ollama / llama.cpp) and/or
+        cloud (OpenAI-compatible) — with env-based configuration, timeouts,
+        retries and an explicit tier declaration;
+  - [ ] a client UI for AI: request proposals for a goal, review them with
+        reasons, apply or reject one by one, and preview exactly which notes a
+        tier may see (privacy badges, `cloud-forbidden` clearly excluded);
+  - [ ] provider contract tests + an acceptance flow using the deterministic
+        `Stub` provider, and a hard rule that AI never writes state directly.
+
+  Today **no provider is configured**, so generation fails closed with
+  `ai_unavailable` (503); context preview and applying proposals already work.
+- [ ] **Code signing / notarization** — Apple Developer ID + Windows signing so
+      Gatekeeper/SmartScreen warnings disappear.
+- [ ] **Backup / export** — one-click archive of `workoverlord.db` + `blobs/`,
+      and a portable export (Markdown/JSON) with import.
+- [ ] **Packaging** — `.deb`/`.rpm`, Homebrew tap, Scoop/winget, and a desktop
+      wrapper (Tauri) over the same API.
