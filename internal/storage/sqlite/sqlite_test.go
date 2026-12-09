@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -36,6 +37,55 @@ func TestSQLiteInMemory(t *testing.T) {
 	storetest.CheckAttachments(t, s)
 	storetest.CheckInstances(t, s)
 	storetest.CheckExecutions(t, s)
+}
+
+// TestCanvasPinnedMigration simulates a database created before pinned
+// positions existed and proves reopening adds the column without losing rows.
+func TestCanvasPinnedMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-canvas.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open raw: %v", err)
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE canvas_nodes (
+			kind TEXT NOT NULL, node_id TEXT NOT NULL,
+			x REAL NOT NULL, y REAL NOT NULL,
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (kind, node_id)
+		)`); err != nil {
+		t.Fatalf("create legacy table: %v", err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO canvas_nodes (kind, node_id, x, y, updated_at)
+		VALUES ('note', 'legacy-node', 3, 4, '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed legacy row: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close raw: %v", err)
+	}
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen with migration: %v", err)
+	}
+	defer s.Close()
+	nodes, err := s.ListCanvasNodes(context.Background())
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(nodes) != 1 || nodes[0].NodeID != "legacy-node" || nodes[0].Pinned {
+		t.Fatalf("legacy row must survive with pinned=false: %+v", nodes)
+	}
+	if err := s.UpsertCanvasNodes(context.Background(), []domain.CanvasNode{
+		{Kind: domain.CanvasNodeNote, NodeID: "legacy-node", X: 3, Y: 4, Pinned: true, UpdatedAt: time.Now().UTC()},
+	}); err != nil {
+		t.Fatalf("upsert pinned: %v", err)
+	}
+	nodes, _ = s.ListCanvasNodes(context.Background())
+	if len(nodes) != 1 || !nodes[0].Pinned {
+		t.Fatalf("pinned column not writable after migration: %+v", nodes)
+	}
 }
 
 // TestSearchIndexBackfillOnReopen simulates a database written before

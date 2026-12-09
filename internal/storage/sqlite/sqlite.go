@@ -73,6 +73,8 @@ func migrate(db *sql.DB) error {
 	for _, col := range []string{
 		`ALTER TABLE attachments ADD COLUMN width INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE attachments ADD COLUMN height INTEGER NOT NULL DEFAULT 0`,
+		// Stage 25: pinned canvas positions survive arrange.
+		`ALTER TABLE canvas_nodes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`,
 	} {
 		if _, err := db.Exec(col); err != nil &&
 			!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
@@ -203,6 +205,7 @@ CREATE TABLE IF NOT EXISTS canvas_nodes (
 	node_id    TEXT NOT NULL,
 	x          REAL NOT NULL,
 	y          REAL NOT NULL,
+	pinned     INTEGER NOT NULL DEFAULT 0,
 	updated_at TEXT NOT NULL,
 	PRIMARY KEY (kind, node_id)
 );
@@ -769,11 +772,12 @@ func (s *Store) UpsertCanvasNodes(ctx context.Context, nodes []domain.CanvasNode
 	return s.dbExec(ctx, func(tx *sql.Tx) error {
 		for _, n := range nodes {
 			_, err := tx.ExecContext(ctx, `
-				INSERT INTO canvas_nodes (kind, node_id, x, y, updated_at)
-				VALUES (?,?,?,?,?)
+				INSERT INTO canvas_nodes (kind, node_id, x, y, pinned, updated_at)
+				VALUES (?,?,?,?,?,?)
 				ON CONFLICT(kind, node_id) DO UPDATE SET
-					x = excluded.x, y = excluded.y, updated_at = excluded.updated_at`,
-				string(n.Kind), n.NodeID, n.X, n.Y, timeRFC3339(n.UpdatedAt))
+					x = excluded.x, y = excluded.y, pinned = excluded.pinned,
+					updated_at = excluded.updated_at`,
+				string(n.Kind), n.NodeID, n.X, n.Y, boolInt(n.Pinned), timeRFC3339(n.UpdatedAt))
 			if err != nil {
 				return err
 			}
@@ -785,7 +789,7 @@ func (s *Store) UpsertCanvasNodes(ctx context.Context, nodes []domain.CanvasNode
 // ListCanvasNodes returns every stored position, ordered by (kind, id).
 func (s *Store) ListCanvasNodes(ctx context.Context) ([]domain.CanvasNode, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT kind, node_id, x, y, updated_at
+		SELECT kind, node_id, x, y, pinned, updated_at
 		FROM canvas_nodes ORDER BY kind ASC, node_id ASC`)
 	if err != nil {
 		return nil, err
@@ -795,12 +799,14 @@ func (s *Store) ListCanvasNodes(ctx context.Context) ([]domain.CanvasNode, error
 	for rows.Next() {
 		var kind, nodeID, updatedAt string
 		var x, y float64
-		if err := rows.Scan(&kind, &nodeID, &x, &y, &updatedAt); err != nil {
+		var pinned int
+		if err := rows.Scan(&kind, &nodeID, &x, &y, &pinned, &updatedAt); err != nil {
 			return nil, err
 		}
 		ts := parseRFC3339(updatedAt)
 		out = append(out, domain.CanvasNode{
-			Kind: domain.CanvasNodeKind(kind), NodeID: nodeID, X: x, Y: y, UpdatedAt: ts,
+			Kind: domain.CanvasNodeKind(kind), NodeID: nodeID, X: x, Y: y,
+			Pinned: pinned != 0, UpdatedAt: ts,
 		})
 	}
 	return out, rows.Err()

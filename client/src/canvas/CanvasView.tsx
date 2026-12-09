@@ -18,7 +18,11 @@ interface Props {
   rightInset: number;
   /** Visual-mode selection (includes the primary when selected). */
   selectedKeys: Set<string>;
+  /** Node keys whose position is pinned against arrange. */
+  pinned: Set<string>;
   onSelect: (key: string | null) => void;
+  /** Click (not drag) on empty canvas: close panel + clear selection. */
+  onBackgroundClick: () => void;
   onMove: (moves: { ref: NodeRef; pos: Vec }[]) => void;
   /** Double-click on a node toggles its detail panel. */
   onTogglePanel: (key: string) => void;
@@ -27,7 +31,7 @@ interface Props {
 }
 
 type Drag =
-  | { mode: "pan"; start: Vec; viewport: Viewport }
+  | { mode: "pan"; start: Vec; viewport: Viewport; moved: boolean }
   | {
       mode: "node";
       key: string;
@@ -49,7 +53,9 @@ export function CanvasView({
   selected,
   rightInset,
   selectedKeys,
+  pinned,
   onSelect,
+  onBackgroundClick,
   onMove,
   onTogglePanel,
   onDropFiles,
@@ -159,8 +165,9 @@ export function CanvasView({
       selected,
       selection: selectedKeys,
       hovered: hover,
+      pinned,
     });
-  }, [index, effective, viewport, size, selected, selectedKeys, hover, thumbVersion]);
+  }, [index, effective, viewport, size, selected, selectedKeys, hover, thumbVersion, pinned]);
 
   // Keep the keyboard selection on screen; the camera is owned by the parent
   // and only nudged here when the selection would leave the viewport.
@@ -243,9 +250,8 @@ export function CanvasView({
         moved: false,
       };
     } else {
-      dragRef.current = { mode: "pan", start: screen, viewport };
-      // Selection survives a background click: Esc (or the palette) is the
-      // explicit way to clear it. Panning must not flicker the detail panel.
+      dragRef.current = { mode: "pan", start: screen, viewport, moved: false };
+      // Selection survives a background drag: only a click clears it.
     }
   };
 
@@ -264,9 +270,12 @@ export function CanvasView({
       return;
     }
     if (drag.mode === "pan") {
-      onViewportRef.current(
-        panBy(drag.viewport, screen.x - drag.start.x, screen.y - drag.start.y),
-      );
+      const dx = screen.x - drag.start.x;
+      const dy = screen.y - drag.start.y;
+      if (!drag.moved && Math.hypot(dx, dy) > 3) drag.moved = true;
+      if (drag.moved) {
+        onViewportRef.current(panBy(drag.viewport, dx, dy));
+      }
       return;
     }
     const dx = world.x - drag.startWorld.x;
@@ -298,6 +307,9 @@ export function CanvasView({
       }));
       setDragPos(null);
       onMove(moves);
+    } else if (drag?.mode === "pan" && !drag.moved) {
+      setDragPos(null);
+      onBackgroundClick();
     } else {
       setDragPos(null);
     }

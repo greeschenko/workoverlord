@@ -108,8 +108,8 @@ confirmation.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **89
-tests** across eleven specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **97
+tests** across twelve specs:
 
 | Spec | Covers |
 |---|---|
@@ -121,6 +121,7 @@ tests** across eleven specs:
 | `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, panel-aware centring, whole-map vs subtree arrange |
 | `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
+| `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
 | `persistence` | F5 keeps UI edits, client undo clears, a second process reads the same DB |
@@ -161,8 +162,9 @@ centres the selection, `R` reloads the snapshot, `Ctrl+a` arranges **the
 selected subtree** (or the whole map when nothing is selected) and `f` fits.
 Counts work (`3j`). Zoom/pan: `+`/`=` zoom in, `-` zoom out, `0` resets zoom,
 arrow keys pan. `Space` (or a double-click) toggles the detail panel, which is
-an overlay and never resizes the canvas; clicking the background pans without
-clearing the selection — `Esc` closes the panel, then clears. `?` opens the
+an overlay and never resizes the canvas; clicking the background (without
+dragging) closes the panel and clears the selection, while a background drag
+pans and keeps it — `Esc` keeps its two-step close/clear. `?` opens the
 full keyboard cheatsheet.
 `/` opens the search overlay: an autocomplete list (title · type · #tags) where
 `Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the panel and centres
@@ -171,9 +173,10 @@ matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
 `Esc`) applies to the `:` palette, move and link pickers.
 
 Notes render their markdown body directly on the map (up to 10 formatted lines:
-headings, bold/italic, inline code, lists, quotes, code); `p` — or the panel's
-**Preview** button, when the body is not empty — opens the full formatted body
-in a read-only dialog.
+headings, bold/italic, inline code, lists, quotes, code); the detail panel and
+`p` — or the panel's **Preview** button, when the body is not empty — show the
+same formatted body (the panel inline, `p` in a read-only dialog). Type/status
+and tags live in the node footer; a lock badge marks non-public privacy.
 
 `V` selects the current note **and its whole part_of subtree**: dragging any
 selected node moves the group, `dd` deletes all selected notes with a single
@@ -189,7 +192,9 @@ change the privacy scope — `o` creates a sibling, `O` a root, `Tab` a child,
 `dd` soft-deletes, `m` moves the note under another parent, `e` opens the
 markdown body in a CodeMirror editor with vim keys and an app-matched dark
 theme (starts in insert mode; `:w` saves, `:q` closes, `:wq` both), `L` creates
-a relation (kind first, then the target note). `u` undoes the last
+a relation (kind first, then the target note), and `gp`/`gd`/`gr`/`gf` jump
+straight to the target picker for `part_of`/`depends_on`/`related_to`/
+`derived_from`. `u` undoes the last
 create/rename/body/tags/type/privacy/relation/delete/move (delete restores the
 note with its relations). The detail panel lists relations with a **focus**
 button (camera only — selection and panel stay put) and an unlink button, and
@@ -198,7 +203,9 @@ attachment rows with **Preview** (lightbox with wheel zoom and pan) and
 
 `M` toggles **position mode**: `hjkl` nudges the selection by 24 px (`HJKL` by
 120 px, counts multiply the step), so nodes and groups move without a mouse;
-`Esc` or `M` leaves the mode. Attachments remain untouched by undo.
+`Esc` or `M` leaves the mode. `S` pins/unpins the selected position: pinned
+nodes stay where you put them through `Ctrl+a` (whole map or subtree arrange)
+and show a pin marker. Attachments remain untouched by undo.
 
 Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every **enabled**
 action with its shortcut, filtered by name or keyword, `Ctrl+j`/`Ctrl+k` or
@@ -210,7 +217,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 89 real-browser tests against the compiled binary
+make acceptance       # 97 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -283,8 +290,8 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments (owned + linked) |
 | `POST` | `/api/v1/attachments/{id}/links` | reuse a stored attachment on another note |
 | `DELETE` | `/api/v1/attachments/{id}/links/{noteID}` | remove a reuse link (idempotent) |
-| `GET` | `/api/v1/canvas/nodes` | stored mind-map positions |
-| `PUT` | `/api/v1/canvas/nodes` | bulk upsert positions (one write per drag) |
+| `GET` | `/api/v1/canvas/nodes` | stored mind-map positions (`pinned` included) |
+| `PUT` | `/api/v1/canvas/nodes` | bulk upsert positions + `pinned` (one write per drag) |
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (bytes freed later by GC) |
 | `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
@@ -341,11 +348,11 @@ untouched (`"scrubbed": false`); their metadata is not covered.
 notes, relations, attachments, reuse links and stored positions — with an
 `etag` fingerprint so a client can skip an unchanged reload. Positions are
 **user state** (`PUT /api/v1/canvas/nodes`, addressed by `(kind, id)` so notes
-and file nodes share an id space); a node without a stored position gets a
-deterministic client-side fallback, and reading never writes. File nodes are
-attachments: an uploaded file can be reused on further notes via
-`POST /api/v1/attachments/{id}/links` — one attachment row, one content-
-addressed blob, many notes.
+and file nodes share an id space; `pinned` protects a position from arrange);
+a node without a stored position gets a deterministic client-side fallback,
+and reading never writes. File nodes are attachments: an uploaded file can be
+reused on further notes via `POST /api/v1/attachments/{id}/links` — one
+attachment row, one content-addressed blob, many notes.
 
 **Attachment GC:** deleting an attachment is soft; `POST /api/v1/admin/gc`
 purges tombstone rows older than `ATTACHMENT_PURGE_GRACE_DAYS` (default 30,
@@ -509,7 +516,11 @@ with deterministic API seeding, per-file cleanup and testable camera state.
 Stage 23 (done): CI + tag-driven GitHub Releases for linux/darwin/windows ×
 amd64/arm64, with checksums and a stamped `--version` (89 acceptance tests).
 Stage 24 (done): README accuracy pass, reproducible screenshots + animated
-tour, and an explicit AI-integration TODO.
+tour, and an explicit AI-integration TODO. Stage 25 (done): manual-testing
+fixes — background click clears, visible-start navigation, one-line search
+with scrolling, markdown in the panel and node footer type/tags, high-contrast
+editor selection/command line, pinned positions, privacy locks and
+`gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

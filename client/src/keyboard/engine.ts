@@ -41,6 +41,8 @@ export type Command =
   | { type: "select-subtree" }
   | { type: "edit-tags" }
   | { type: "relate" }
+  | { type: "relate-kind"; kind: "part_of" | "depends_on" | "related_to" | "derived_from" }
+  | { type: "toggle-pin" }
   | { type: "nudge"; direction: Direction; step: number }
   | { type: "move-mode"; enabled: boolean }
   | { type: "zoom-in" }
@@ -91,6 +93,18 @@ export function reduce(state: EngineState, key: string): ReduceResult {
   // Resolve a pending multi-key prefix first.
   if (state.pending === "g") {
     if (key === "g") return { state: reset(state), commands: [{ type: "first-root" }] };
+    if (key === "p") {
+      return { state: reset(state), commands: [{ type: "relate-kind", kind: "part_of" }] };
+    }
+    if (key === "d") {
+      return { state: reset(state), commands: [{ type: "relate-kind", kind: "depends_on" }] };
+    }
+    if (key === "r") {
+      return { state: reset(state), commands: [{ type: "relate-kind", kind: "related_to" }] };
+    }
+    if (key === "f") {
+      return { state: reset(state), commands: [{ type: "relate-kind", kind: "derived_from" }] };
+    }
     return { state: reset(state), commands: [] };
   }
   if (state.pending === "z") {
@@ -158,6 +172,8 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       };
     case "u":
       return { state: reset(state), commands: [{ type: "undo" }] };
+    case "S":
+      return { state: reset(state), commands: [{ type: "toggle-pin" }] };
     case ":":
       return { state: reset(state), commands: [{ type: "command-open" }] };
     case "V":

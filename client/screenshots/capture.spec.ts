@@ -88,6 +88,7 @@ test("capture README screenshots", async ({ page, request }) => {
     title: "Idea: graph search",
     type: "info",
     tags: ["product", "ai"],
+    privacy: "local-ai",
     body: "Search titles, tags and files.\nThen ask AI for next steps.",
   });
   const file = await uploadFile(request, docs.id, {
@@ -104,7 +105,7 @@ test("capture README screenshots", async ({ page, request }) => {
   await addRelation(request, idea.id, root.id, "related_to");
 
   await setPositions(request, [
-    { id: root.id, ...POS.root },
+    { id: root.id, ...POS.root, pinned: true },
     { id: plan.id, ...POS.plan },
     { id: docs.id, ...POS.docs },
     { id: compile.id, ...POS.compile },

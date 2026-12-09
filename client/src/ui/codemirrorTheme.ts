@@ -11,8 +11,10 @@ export const workoverlordTheme = [
       ".cm-content": { caretColor: "#7aa2f7" },
       ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#7aa2f7" },
       "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-        backgroundColor: "#28405f",
+        backgroundColor: "#2f6feb",
       },
+      ".cm-selected-text": { color: "#ffffff !important" },
+      ".cm-content ::selection": { color: "#ffffff" },
       ".cm-gutters": {
         backgroundColor: "#121821",
         color: "#56637a",
@@ -23,10 +25,16 @@ export const workoverlordTheme = [
       ".cm-scroller": { overflow: "auto" },
       ".cm-vim-panel": {
         backgroundColor: "#161c26",
-        color: "#d5deeb",
+        color: "#e6edf7",
         fontFamily: "monospace",
         padding: "2px 8px",
       },
+      ".cm-vim-panel input": {
+        color: "#e6edf7",
+        caretColor: "#7aa2f7",
+        backgroundColor: "transparent",
+      },
+      ".cm-vim-panel input::placeholder": { color: "#8b98ab" },
       ".cm-fat-cursor": { background: "#7aa2f7 !important" },
     },
     { dark: true },

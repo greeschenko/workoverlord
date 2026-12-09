@@ -227,4 +227,13 @@ test.describe("canvas navigation and camera", () => {
     expect(await positionOf(api, farRight.id)).toEqual(foreign.farRight);
     expect(await positionOf(api, down.id)).toEqual(foreign.down);
   });
+
+  test("the first hjkl starts from a visible node on a large map", async ({ page, api }) => {
+    const far = await createNote(api, { title: `${P} far-away` });
+    await setPositions(api, [{ id: far.id, x: 0, y: -6000 }]);
+
+    await openApp(page);
+    await page.keyboard.press("j");
+    await expectTitle(page, center.title);
+  });
 });

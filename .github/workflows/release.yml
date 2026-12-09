@@ -86,7 +86,7 @@ jobs:
         working-directory: client
         run: npx playwright install --with-deps chromium
 
-      - name: Playwright acceptance (89 tests)
+      - name: Playwright acceptance
         run: make acceptance
 
   build:

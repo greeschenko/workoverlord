@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import type { Vec } from "../canvas/viewport";
+import type { Vec, Viewport } from "../canvas/viewport";
 import type { GraphIndex } from "../model/graph";
 import { isEditableTarget } from "./editable";
 import { initialEngineState, reduce, type Command, type EngineState } from "./engine";
-import { navNodes, nextInDirection, rootNodeKeys } from "./navigate";
+import { initialNodeKey, navNodes, nextInDirection, rootNodeKeys } from "./navigate";
 
 export interface VimContext {
   index: GraphIndex | null;
   positions: Map<string, Vec>;
   selected: string | null;
+  viewport: Viewport;
+  size: { w: number; h: number };
+  /** Width covered by the detail panel; excluded from "visible" starts. */
+  rightInset: number;
 }
 
 export interface VimHandlers {
@@ -31,6 +35,11 @@ export interface VimHandlers {
   onSelectSubtree: () => void;
   onEditTags: (selected: string | null) => void;
   onRelate: (selected: string | null) => void;
+  onRelateKind: (
+    selected: string | null,
+    kind: "part_of" | "depends_on" | "related_to" | "derived_from",
+  ) => void;
+  onTogglePin: () => void;
   onNudge: (direction: "h" | "j" | "k" | "l", step: number) => void;
   onMoveMode: (enabled: boolean) => void;
   onZoom: (factor: number) => void;
@@ -65,11 +74,19 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
 
       switch (command.type) {
         case "move": {
-          // With nothing selected, the first move establishes a starting
-          // point at the first root instead of doing nothing.
+          // With nothing selected, start from the visible node nearest the
+          // centre — not from a root that may be far off-screen.
           if (!ctx.selected) {
-            const roots = ctx.index ? rootNodeKeys(ctx.index, ctx.positions) : [];
-            if (roots[0]) h.onSelect(roots[0]);
+            const start = ctx.index
+              ? initialNodeKey(
+                  ctx.index,
+                  ctx.positions,
+                  ctx.viewport,
+                  ctx.size,
+                  ctx.rightInset,
+                )
+              : null;
+            if (start) h.onSelect(start);
             break;
           }
           const nodes = ctx.index ? navNodes(ctx.index, ctx.positions) : [];
@@ -153,6 +170,12 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "relate":
           h.onRelate(ctx.selected);
+          break;
+        case "relate-kind":
+          h.onRelateKind(ctx.selected, command.kind);
+          break;
+        case "toggle-pin":
+          h.onTogglePin();
           break;
         case "nudge":
           h.onNudge(command.direction, command.step);

@@ -8,6 +8,8 @@ export interface PickerItem {
   secondary?: string;
   /** Right-aligned hint (shortcut, type, …). */
   meta?: string;
+  /** Tags shown on the right in the one-line search layout. */
+  tags?: string[];
   /** Extra search terms not shown in the row. */
   keywords?: string;
 }
@@ -16,7 +18,9 @@ export function filterItems(items: PickerItem[], query: string): PickerItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return items;
   return items.filter((item) =>
-    `${item.primary} ${item.secondary ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(q),
+    `${item.primary} ${item.secondary ?? ""} ${(item.tags ?? []).join(" ")} ${item.keywords ?? ""}`
+      .toLowerCase()
+      .includes(q),
   );
 }
 

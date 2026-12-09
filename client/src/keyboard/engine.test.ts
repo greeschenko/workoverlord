@@ -52,6 +52,17 @@ describe("vim engine — normal mode", () => {
     expect(run(["G"]).commands).toEqual([{ type: "last-root" }]);
   });
 
+  test("S toggles the position pin", () => {
+    expect(run(["S"]).commands).toEqual([{ type: "toggle-pin" }]);
+  });
+
+  test("g-prefixed relation shortcuts pick a kind", () => {
+    expect(run(["g", "p"]).commands).toEqual([{ type: "relate-kind", kind: "part_of" }]);
+    expect(run(["g", "d"]).commands).toEqual([{ type: "relate-kind", kind: "depends_on" }]);
+    expect(run(["g", "r"]).commands).toEqual([{ type: "relate-kind", kind: "related_to" }]);
+    expect(run(["g", "f"]).commands).toEqual([{ type: "relate-kind", kind: "derived_from" }]);
+  });
+
   test("Ctrl+a arranges; plain a does nothing", () => {
     expect(run(["ctrl-a"]).commands).toEqual([{ type: "arrange" }]);
     expect(run(["a"]).commands).toEqual([]);

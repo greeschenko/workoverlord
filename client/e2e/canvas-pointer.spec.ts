@@ -55,16 +55,19 @@ test.describe("canvas pointer interaction", () => {
     await cleanupPrefix(api, P);
   });
 
-  test("clicking selects; clicking the background keeps the selection", async ({ page }) => {
+  test("clicking a node selects; clicking the background closes the panel and clears it", async ({ page }) => {
     await openApp(page);
     await clickWorld(page, POS.a);
     await expectTitle(page, a.title);
     await clickWorld(page, POS.b);
     await expectTitle(page, b.title);
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("node-panel")).toBeVisible();
 
     const box = await page.getByTestId("map").boundingBox();
     await page.mouse.click(box!.x + 30, box!.y + 30);
-    await expectTitle(page, b.title);
+    await expect(page.getByTestId("node-panel")).toHaveCount(0);
+    await expectTitle(page, "no selection");
   });
 
   test("dragging a node persists the exact delta", async ({ page, api }) => {
@@ -78,8 +81,10 @@ test.describe("canvas pointer interaction", () => {
     expect(await camera(page)).toEqual(before);
   });
 
-  test("dragging the background pans the camera", async ({ page }) => {
+  test("dragging the background pans the camera without clearing the selection", async ({ page }) => {
     await openApp(page);
+    await clickWorld(page, POS.a);
+    await expectTitle(page, a.title);
     const before = await camera(page);
     const box = await page.getByTestId("map").boundingBox();
 
@@ -91,8 +96,6 @@ test.describe("canvas pointer interaction", () => {
     const after = await camera(page);
     expect(after.x).toBeCloseTo(before.x + 80, 0);
     expect(after.y).toBeCloseTo(before.y + 50, 0);
-
-    await clickWorld(page, POS.a);
     await expectTitle(page, a.title);
   });
 

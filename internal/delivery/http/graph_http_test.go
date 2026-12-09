@@ -92,7 +92,7 @@ func TestCanvasNodeEndpoints(t *testing.T) {
 
 	put := putJSON(t, h, "/api/v1/canvas/nodes", map[string]any{
 		"nodes": []map[string]any{
-			{"kind": "note", "id": noteID, "x": 12.5, "y": -7.25},
+			{"kind": "note", "id": noteID, "x": 12.5, "y": -7.25, "pinned": true},
 		},
 	})
 	if put.Code != http.StatusNoContent {
@@ -105,10 +105,11 @@ func TestCanvasNodeEndpoints(t *testing.T) {
 	}
 	var body struct {
 		Nodes []struct {
-			Kind string  `json:"kind"`
-			ID   string  `json:"id"`
-			X    float64 `json:"x"`
-			Y    float64 `json:"y"`
+			Kind   string  `json:"kind"`
+			ID     string  `json:"id"`
+			X      float64 `json:"x"`
+			Y      float64 `json:"y"`
+			Pinned bool    `json:"pinned"`
 		} `json:"nodes"`
 	}
 	if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
@@ -116,7 +117,7 @@ func TestCanvasNodeEndpoints(t *testing.T) {
 	}
 	nodes := body.Nodes
 	if len(nodes) != 1 || nodes[0].Kind != "note" || nodes[0].ID != noteID ||
-		nodes[0].X != 12.5 || nodes[0].Y != -7.25 {
+		nodes[0].X != 12.5 || nodes[0].Y != -7.25 || !nodes[0].Pinned {
 		t.Fatalf("position not roundtripped: %+v", nodes)
 	}
 

@@ -46,6 +46,8 @@ export interface GraphIndex {
   edges: CanvasEdge[];
   // Stored manual positions, keyed by nodeKey.
   stored: Map<string, { x: number; y: number }>;
+  // Keys whose stored position is pinned against arrange.
+  storedPinned: Set<string>;
   // Owned + explicitly linked attachments, deduped, oldest first.
   attachmentsByNote: Map<string, Attachment[]>;
 }
@@ -85,8 +87,11 @@ export function buildIndex(snapshot: GraphSnapshot): GraphIndex {
   }
 
   const stored = new Map<string, { x: number; y: number }>();
+  const storedPinned = new Set<string>();
   for (const c of snapshot.canvas_nodes) {
-    stored.set(nodeKey({ kind: c.kind, id: c.id }), { x: c.x, y: c.y });
+    const key = nodeKey({ kind: c.kind, id: c.id });
+    stored.set(key, { x: c.x, y: c.y });
+    if (c.pinned) storedPinned.add(key);
   }
 
   const attachmentsByNote = new Map<string, Attachment[]>();
@@ -108,5 +113,5 @@ export function buildIndex(snapshot: GraphSnapshot): GraphIndex {
     );
   }
 
-  return { notes, attachments, nodes, edges, stored, attachmentsByNote };
+  return { notes, attachments, nodes, edges, stored, storedPinned, attachmentsByNote };
 }

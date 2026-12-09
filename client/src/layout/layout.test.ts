@@ -126,4 +126,11 @@ describe("arrangeLayout", () => {
     ];
     expect(arrangeLayout(input(nodes, edges)).size).toBe(2);
   });
+
+  test("keeps pinned positions instead of moving them", () => {
+    const nodes = [note("root"), note("child"), note("pinned")];
+    const pinned = new Map([[key(note("pinned")), { x: 777, y: -333 }]]);
+    const layout = arrangeLayout({ ...input(nodes), pinned });
+    expect(layout.get(key(note("pinned")))).toEqual({ x: 777, y: -333 });
+  });
 });

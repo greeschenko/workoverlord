@@ -4,6 +4,9 @@ workoverlord.db
 *.db-wal
 *.db-shm
 
+# Local attachment bytes (content-addressed; personal data, never commit)
+/blobs/
+
 # Build artifacts
 /bin/
 /api

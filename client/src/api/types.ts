@@ -64,6 +64,7 @@ export interface CanvasNode {
   id: string;
   x: number;
   y: number;
+  pinned: boolean;
   updated_at: string;
 }
 
@@ -82,4 +83,6 @@ export interface CanvasNodeInput {
   id: string;
   x: number;
   y: number;
+  /** Pinned positions survive arrange; omitted means false. */
+  pinned?: boolean;
 }

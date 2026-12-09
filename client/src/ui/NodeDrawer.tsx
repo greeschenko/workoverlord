@@ -19,6 +19,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import LinkIcon from "@mui/icons-material/Link";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import OpenWithIcon from "@mui/icons-material/OpenWith";
+import PushPinIcon from "@mui/icons-material/PushPin";
 import SubjectIcon from "@mui/icons-material/Subject";
 import TuneIcon from "@mui/icons-material/Tune";
 import SellIcon from "@mui/icons-material/Sell";
@@ -34,12 +35,14 @@ import {
   notesUsingAttachment,
 } from "../model/links";
 import { ListPicker, type PickerItem } from "./ListPicker";
+import { MarkdownBody } from "./MarkdownBody";
 
 export interface NodeActions {
   busy: boolean;
   onAttach: (noteID: string, files: File[]) => void;
   onLink: (attachmentID: string, noteID: string) => void;
   onUnlink: (attachmentID: string, noteID: string) => void;
+  onTogglePin: () => void;
   onRename: (noteID: string) => void;
   onEditBody: (noteID: string) => void;
   onEditTags: (noteID: string) => void;
@@ -57,6 +60,7 @@ export interface NodeActions {
 interface Props {
   index: GraphIndex;
   selected: string | null;
+  pinned: boolean;
   onClose: () => void;
   actions: NodeActions;
 }
@@ -68,7 +72,7 @@ interface Props {
 // The panel is persistent and non-modal on purpose: Vim navigation keeps
 // working while it is open, and only the picker dialogs take ownership of the
 // keyboard.
-export function NodeDrawer({ index, selected, onClose, actions }: Props) {
+export function NodeDrawer({ index, selected, pinned, onClose, actions }: Props) {
   const ref = selected ? parseNodeKey(selected) : null;
   const note = ref?.kind === "note" ? index.notes.get(ref.id) : undefined;
   const attachment = ref?.kind === "attachment" ? index.attachments.get(ref.id) : undefined;
@@ -107,13 +111,13 @@ export function NodeDrawer({ index, selected, onClose, actions }: Props) {
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
-      {note && <NoteDetails note={note} index={index} actions={actions} />}
-      {attachment && <AttachmentDetails attachment={attachment} index={index} actions={actions} />}
+      {note && <NoteDetails note={note} index={index} pinned={pinned} actions={actions} />}
+      {attachment && <AttachmentDetails attachment={attachment} index={index} pinned={pinned} actions={actions} />}
     </Box>
   );
 }
 
-function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; actions: NodeActions }) {
+function NoteDetails({ note, index, pinned, actions }: { note: Note; index: GraphIndex; pinned: boolean; actions: NodeActions }) {
   const [picking, setPicking] = useState(false);
   const attachments = index.attachmentsByNote.get(note.id) ?? [];
   const candidates = attachmentsLinkableTo(index, note.id);
@@ -177,24 +181,28 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
 
       {note.body && (
         <Box
-          component="pre"
           sx={{
-            m: 0,
             p: 1.5,
             bgcolor: "background.default",
             borderRadius: 1,
-            whiteSpace: "pre-wrap",
-            fontFamily: "inherit",
-            fontSize: 12,
             maxHeight: 220,
             overflow: "auto",
+            fontSize: 13,
           }}
         >
-          {note.body}
+          <MarkdownBody body={note.body} />
         </Box>
       )}
 
       <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+        <Button
+          size="small"
+          startIcon={<PushPinIcon />}
+          disabled={actions.busy}
+          onClick={actions.onTogglePin}
+        >
+          {pinned ? "Unpin" : "Pin"}
+        </Button>
         <Button
           size="small"
           startIcon={<EditIcon />}
@@ -427,10 +435,12 @@ function NoteDetails({ note, index, actions }: { note: Note; index: GraphIndex; 
 function AttachmentDetails({
   attachment,
   index,
+  pinned,
   actions,
 }: {
   attachment: Attachment;
   index: GraphIndex;
+  pinned: boolean;
   actions: NodeActions;
 }) {
   const [picking, setPicking] = useState(false);
@@ -456,6 +466,16 @@ function AttachmentDetails({
         />
         <Meta label="scrubbed" value={attachment.scrubbed ? "yes" : "no"} />
       </Box>
+
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<PushPinIcon />}
+        disabled={actions.busy}
+        onClick={actions.onTogglePin}
+      >
+        {pinned ? "Unpin position" : "Pin position"}
+      </Button>
 
       <Button
         size="small"

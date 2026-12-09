@@ -32,11 +32,14 @@ func (k CanvasNodeKind) Valid() bool {
 // deterministic fallback for nodes without a stored position (reading never
 // writes). UpdatedAt is stamped by the storage write path.
 type CanvasNode struct {
-	Kind      CanvasNodeKind `json:"kind"`
-	NodeID    string         `json:"id"`
-	X         float64        `json:"x"`
-	Y         float64        `json:"y"`
-	UpdatedAt time.Time      `json:"updated_at"`
+	Kind   CanvasNodeKind `json:"kind"`
+	NodeID string         `json:"id"`
+	X      float64        `json:"x"`
+	Y      float64        `json:"y"`
+	// Pinned positions are user state too: arrange skips them so a deliberate
+	// placement survives a whole-map or subtree relayout.
+	Pinned    bool      `json:"pinned"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // NewCanvasNode builds and validates a position, stamping UpdatedAt.

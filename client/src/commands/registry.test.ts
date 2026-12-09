@@ -22,6 +22,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     togglePanel: noop,
     editTags: noop,
     relate: noop,
+    togglePin: noop,
     help: noop,
     properties: noop,
     previewBody: noop,
@@ -46,7 +47,7 @@ describe("command registry", () => {
 
   test("filters by label, id and keywords, case-insensitively", () => {
     const ctx = context({ hasSelection: true, hasNoteSelection: true });
-    expect(filterCommands("ARR", ctx).map((c) => c.id)).toEqual(["arrange"]);
+    expect(filterCommands("ARR", ctx).map((c) => c.id)).toEqual(["arrange", "pin"]);
     expect(filterCommands("zoom", ctx).map((c) => c.id)).toEqual(["fit"]);
     expect(filterCommands("new", ctx).map((c) => c.id)).toEqual([
       "new-child",

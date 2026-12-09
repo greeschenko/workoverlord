@@ -1024,6 +1024,24 @@ Purpose: make the public README accurate and visual before wider sharing.
 - [x] Verified: `make screenshots`, `make acceptance` 89/89, `tsc`, Vitest 118,
       `make test`, `go vet`, `gofmt`
 
+## Stage 25 — Manual-testing fixes ✅ done
+
+Purpose: close the issues found in the first full manual pass.
+
+### Checklist
+
+- [x] Background click closes panel + clears selection; background drag pans
+      without clearing
+- [x] First `hjkl` starts from the nearest visible node (panel-aware)
+- [x] Search rows: one line, title left, type/tags right; active row auto-scrolls
+- [x] Node footer: type/status + tags; privacy lock badge; panel markdown
+- [x] Editor command/search line light; selection bright blue + white text
+- [x] Pinned positions end-to-end: domain, SQLite migration, memory adapter,
+      HTTP, graph snapshot, `S`, panel button, node marker, arrange skip
+- [x] Relation shortcuts `gp`/`gd`/`gr`/`gf` + help text
+- [x] Tests: 97 acceptance, 129 Vitest, Go suite; screenshots regenerated
+- [x] Verified: `make acceptance` 97/97, `tsc`, `go vet`, `gofmt`
+
 ## Backlog / decisions
 
 ### Resolved

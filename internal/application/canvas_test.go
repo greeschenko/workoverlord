@@ -134,7 +134,7 @@ func TestCanvasUpsertAndList(t *testing.T) {
 	n := seedNote(store, "canvas-n", domain.NoteTypeInfo, "Node")
 
 	if err := svc.Canvas.Upsert(ctx, []domain.CanvasNode{
-		{Kind: domain.CanvasNodeNote, NodeID: n.ID, X: -5, Y: 7.5},
+		{Kind: domain.CanvasNodeNote, NodeID: n.ID, X: -5, Y: 7.5, Pinned: true},
 	}); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestCanvasUpsertAndList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(nodes) != 1 || nodes[0].X != -5 || nodes[0].Y != 7.5 {
+	if len(nodes) != 1 || nodes[0].X != -5 || nodes[0].Y != 7.5 || !nodes[0].Pinned {
 		t.Fatalf("position not stored: %+v", nodes)
 	}
 	if nodes[0].UpdatedAt.IsZero() {
@@ -156,7 +156,7 @@ func TestCanvasUpsertAndList(t *testing.T) {
 		t.Fatal(err)
 	}
 	nodes, _ = svc.Canvas.List(ctx)
-	if len(nodes) != 1 || nodes[0].X != 1 || nodes[0].Y != 2 {
+	if len(nodes) != 1 || nodes[0].X != 1 || nodes[0].Y != 2 || nodes[0].Pinned {
 		t.Fatalf("upsert must overwrite: %+v", nodes)
 	}
 

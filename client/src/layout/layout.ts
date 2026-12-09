@@ -28,6 +28,8 @@ export interface LayoutInput {
   edges: LayoutEdge[];
   /** Stored manual positions, keyed by nodeKey. */
   stored: Map<string, Vec>;
+  /** Positions the user pinned; arrange must not move them. */
+  pinned?: Map<string, Vec>;
   center?: Vec;
 }
 
@@ -75,6 +77,8 @@ export interface SubtreeArrangeInput {
   /** World boxes of every node outside the subtree. */
   obstacles: SubtreeRect[];
   sizeOf: (key: string) => { w: number; h: number };
+  /** Pinned nodes inside the subtree; their positions are restored last. */
+  pinned?: Map<string, Vec>;
 }
 
 export interface SubtreeArrangeResult {
@@ -240,6 +244,14 @@ export function arrangeSubtreeLayout(input: SubtreeArrangeInput): SubtreeArrange
     }
   }
 
+  // Pinned descendants keep their user-owned position even if the subtree
+  // shifted around them.
+  if (input.pinned) {
+    for (const [key, pos] of input.pinned) {
+      if (positions.has(key)) positions.set(key, { ...pos });
+    }
+  }
+
   return { positions, shifted };
 }
 
@@ -400,6 +412,13 @@ export function arrangeLayout(input: LayoutInput): Map<string, Vec> {
       x: anchor.x + Math.cos(angle) * ATTACH_RADIUS,
       y: anchor.y + Math.sin(angle) * ATTACH_RADIUS,
     });
+  }
+
+  // Pinned positions are user state: arrange must not move them.
+  if (input.pinned) {
+    for (const [key, pos] of input.pinned) {
+      if (placed.has(key)) placed.set(key, { ...pos });
+    }
   }
 
   return placed;

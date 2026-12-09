@@ -643,6 +643,31 @@ green with its own TDD red phase before the next begins.
 - The screenshot run stays out of CI acceptance so it cannot slow or flake the
   release gate.
 
+## Stage 25 — Manual-testing fixes ✅ (done)
+
+- **Pointer/selection**: a background click (no drag) closes the panel and
+  clears the selection; a background drag still pans without clearing.
+- **Navigation**: the first `hjkl` on a large map starts from the visible node
+  nearest the centre of the panel-free viewport, with a nearest-node fallback.
+- **Search**: rows are one line (title left; type + tags right) and keyboard
+  navigation scrolls the active row into view.
+- **Rendering**: type/status and tags moved to the node footer (tags on their
+  own line); non-public privacy draws a lock (amber local-ai, red
+  cloud-forbidden); the detail panel renders formatted markdown instead of a
+  raw `<pre>`.
+- **Editor**: the vim command/search line is light; selected text gets a bright
+  blue background and white glyphs.
+- **Pinned positions**: `canvas_nodes.pinned` (SQLite migration, memory
+  adapter, HTTP `PUT`, graph snapshot); `S` toggles pin, panel control, pin
+  marker on nodes; arrange keeps pinned positions while still moving the rest.
+- **Relation shortcuts**: `gp`/`gd`/`gr`/`gf` open the target picker directly
+  for part_of/depends_on/related_to/derived_from; `L` remains the full picker.
+- **Tests**: unit coverage for navigation, engine commands, picker tags,
+  privacy badges and pinned layout; acceptance additions for every item
+  (**97 tests**).
+- **Verified**: `make acceptance` 97/97, `tsc`, Vitest 129, Go tests/vet/gofmt,
+  regenerated screenshots + animated tour.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

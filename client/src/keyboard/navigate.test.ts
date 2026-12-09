@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { centerOn, ensureVisible, nextInDirection, rootNodeKeys, type NavNode } from "./navigate";
+import {
+  centerOn,
+  ensureVisible,
+  initialNodeKey,
+  nextInDirection,
+  rootNodeKeys,
+  type NavNode,
+} from "./navigate";
 import { buildIndex } from "../model/graph";
 import type { GraphSnapshot } from "../api/types";
 
@@ -98,6 +105,52 @@ describe("rootNodeKeys", () => {
       ["note:a", { x: 0, y: 0 }],
       ["note:b", { x: 0, y: 10 }],
     ]))).toEqual(["note:a", "note:b"]);
+  });
+});
+
+describe("initialNodeKey", () => {
+  const index = buildIndex(snapshot({
+    notes: [note("visible"), note("far"), note("near")],
+  }));
+  const positions = new Map([
+    ["note:visible", { x: 0, y: 0 }],
+    ["note:far", { x: 5000, y: 0 }],
+    ["note:near", { x: 80, y: 0 }],
+  ]);
+
+  test("prefers a visible node nearest the visible-area centre", () => {
+    expect(
+      initialNodeKey(index, positions, { x: 400, y: 300, zoom: 1 }, { w: 800, h: 600 }),
+    ).toBe("note:visible");
+  });
+
+  test("ignores off-screen nodes when any node is visible", () => {
+    expect(
+      initialNodeKey(index, positions, { x: 400, y: 300, zoom: 1 }, { w: 800, h: 600 }),
+    ).not.toBe("note:far");
+  });
+
+  test("falls back to the nearest node when nothing is visible", () => {
+    expect(
+      initialNodeKey(index, positions, { x: -4000, y: 300, zoom: 1 }, { w: 800, h: 600 }),
+    ).toBe("note:far");
+  });
+
+  test("respects the right inset used by the detail panel", () => {
+    const panelIndex = buildIndex(snapshot({ notes: [note("under-panel"), note("left")] }));
+    const panelPositions = new Map([
+      ["note:under-panel", { x: 600, y: 0 }],
+      ["note:left", { x: 0, y: 0 }],
+    ]);
+    expect(
+      initialNodeKey(
+        panelIndex,
+        panelPositions,
+        { x: 500, y: 300, zoom: 1 },
+        { w: 1000, h: 600 },
+        390,
+      ),
+    ).toBe("note:left");
   });
 });
 

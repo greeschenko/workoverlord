@@ -32,6 +32,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["f", "fit to content"],
       ["Ctrl+a", "arrange (selection subtree, or the whole map)"],
       ["R", "reload the snapshot"],
+      ["🔒", "privacy lock: amber local-ai, red cloud-forbidden"],
     ],
   },
   {
@@ -52,7 +53,8 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["o / O / Tab", "new sibling / root / child"],
       ["dd", "delete (undo with u)"],
       ["m", "move under…"],
-      ["L", "relate…"],
+      ["L", "relate… (kind, then target)"],
+      ["gp / gd / gr / gf", "relate part_of / depends_on / related_to / derived_from"],
       ["P", "note properties (type & privacy)"],
       ["u", "undo the last edit"],
     ],
@@ -61,6 +63,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     title: "Selection & position",
     rows: [
       ["V", "select the current subtree"],
+      ["S", "pin/unpin position (survives arrange)"],
       ["M", "position mode: hjkl 24px, HJKL 120px"],
       ["Esc / M", "leave position mode"],
     ],

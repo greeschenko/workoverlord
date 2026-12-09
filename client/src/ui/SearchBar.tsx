@@ -29,6 +29,7 @@ export function SearchBar({ open, items, onPreview, onConfirm, onClose, onMatche
     <ListPicker
       open={open}
       items={items}
+      singleLine
       placeholder="search titles, tags, files (Ctrl+j/k, Enter)"
       emptyText="No matches"
       onClose={onClose}

@@ -62,6 +62,7 @@ function noteIDFromKey(key: string | null): string | null {
 export default function App() {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
   const [positions, setPositions] = useState<Map<string, Vec>>(new Map());
+  const [pinned, setPinned] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -98,6 +99,7 @@ export default function App() {
         for (const [key, pos] of index.stored) stored.set(key, pos);
         return fallbackLayout({ nodes: index.nodes, edges: index.edges, stored });
       });
+      setPinned(new Set(index.storedPinned));
       setSnapshot(snap);
       setError(null);
     } catch (err) {
@@ -120,6 +122,13 @@ export default function App() {
     setSelectedKeys(new Set(key ? [key] : []));
     if (!key) setPanelOpen(false);
   }, []);
+
+  // Background click is a direct "get out of the way": close the panel and
+  // clear the selection in one gesture (Esc keeps its two-step behaviour).
+  const clearSelectionNow = useCallback(() => {
+    setPanelOpen(false);
+    selectOnly(null);
+  }, [selectOnly]);
 
   // Camera helpers: the canvas is controlled from here so keyboard zoom, pan
   // and "focus" (centre without selecting) share one source of truth.
@@ -172,21 +181,33 @@ export default function App() {
     setViewport((v) => panBy(v, dx, dy));
   }, []);
 
-  const moveNodes = useCallback(async (moves: { ref: NodeRef; pos: Vec }[]) => {
-    // Optimistic: the canvas follows the pointer, persistence follows.
-    setPositions((prev) => {
-      const next = new Map(prev);
-      for (const m of moves) next.set(nodeKey(m.ref), m.pos);
-      return next;
-    });
-    try {
-      await api.putCanvasNodes(
-        moves.map((m) => ({ kind: m.ref.kind, id: m.ref.id, x: m.pos.x, y: m.pos.y })),
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
+  const moveNodes = useCallback(
+    async (moves: { ref: NodeRef; pos: Vec }[]) => {
+      // Optimistic: the canvas follows the pointer, persistence follows.
+      setPositions((prev) => {
+        const next = new Map(prev);
+        for (const m of moves) next.set(nodeKey(m.ref), m.pos);
+        return next;
+      });
+      try {
+        await api.putCanvasNodes(
+          moves.map((m) => {
+            const key = nodeKey(m.ref);
+            return {
+              kind: m.ref.kind,
+              id: m.ref.id,
+              x: m.pos.x,
+              y: m.pos.y,
+              pinned: pinned.has(key),
+            };
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [pinned],
+  );
 
   const uploadFiles = useCallback(
     async (noteID: string, files: File[]) => {
@@ -476,6 +497,11 @@ export default function App() {
     if (!index) return;
     setBusy(true);
     try {
+      const pinnedPositions = new Map<string, Vec>();
+      for (const key of pinned) {
+        const pos = positions.get(key);
+        if (pos) pinnedPositions.set(key, pos);
+      }
       let arranged: Map<string, Vec>;
       if (selected) {
         // Subtree arrange: the root stays, descendants fan away from its
@@ -512,6 +538,7 @@ export default function App() {
           subtreeKeys: keys,
           obstacles,
           sizeOf: approxSize,
+          pinned: pinnedPositions,
         });
         arranged = result.positions;
       } else {
@@ -519,6 +546,7 @@ export default function App() {
           nodes: index.nodes,
           edges: index.edges,
           stored: new Map(),
+          pinned: pinnedPositions,
           center: { x: 0, y: 0 },
         });
       }
@@ -529,7 +557,7 @@ export default function App() {
       await api.putCanvasNodes(
         [...arranged].map(([key, pos]) => {
           const ref = parseNodeKey(key);
-          return { kind: ref.kind, id: ref.id, x: pos.x, y: pos.y };
+          return { kind: ref.kind, id: ref.id, x: pos.x, y: pos.y, pinned: pinned.has(key) };
         }),
       );
       if (selected) focusOn(selected);
@@ -539,7 +567,7 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [index, selected, positions, focusOn, fitPositions]);
+  }, [index, selected, positions, pinned, focusOn, fitPositions]);
 
   const fit = useCallback(() => fitPositions(positions), [fitPositions, positions]);
 
@@ -601,11 +629,11 @@ export default function App() {
     if (!index) return [];
     const items: PickerItem[] = [];
     for (const note of index.notes.values()) {
-      const tags = (note.tags ?? []).map((tag) => `#${tag}`).join(" ");
       items.push({
         key: noteNodeKey(note.id),
         primary: note.title,
-        secondary: `${note.type}${tags ? ` · ${tags}` : ""}`,
+        secondary: note.type,
+        tags: note.tags ?? [],
         keywords: `${note.type} ${(note.tags ?? []).join(" ")}`,
       });
     }
@@ -684,6 +712,14 @@ export default function App() {
     (selectedKey: string | null) => {
       const id = noteIDFromKey(selectedKey);
       if (id && index?.notes.has(id)) setRelate({ sourceID: id, kind: null });
+    },
+    [index],
+  );
+
+  const startRelateKind = useCallback(
+    (selectedKey: string | null, kind: RelatableKind) => {
+      const id = noteIDFromKey(selectedKey);
+      if (id && index?.notes.has(id)) setRelate({ sourceID: id, kind });
     },
     [index],
   );
@@ -824,8 +860,45 @@ export default function App() {
     [selectedKeys, selected, positions, moveNodes],
   );
 
+  // Pin protects a position from arrange; dragging and nudging still work.
+  const togglePin = useCallback(async () => {
+    const keys =
+      selectedKeys.size > 0 ? [...selectedKeys] : selected ? [selected] : [];
+    if (keys.length === 0) return;
+    const makePinned = !keys.every((key) => pinned.has(key));
+    const previous = new Set(pinned);
+    const next = new Set(pinned);
+    for (const key of keys) {
+      if (makePinned) next.add(key);
+      else next.delete(key);
+    }
+    setPinned(next);
+    const nodes = keys.flatMap((key) => {
+      const pos = positions.get(key);
+      if (!pos) return [];
+      const ref = parseNodeKey(key);
+      return [
+        { kind: ref.kind, id: ref.id, x: pos.x, y: pos.y, pinned: makePinned },
+      ];
+    });
+    if (nodes.length === 0) return;
+    try {
+      await api.putCanvasNodes(nodes);
+    } catch (err) {
+      setPinned(previous);
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, [selected, selectedKeys, pinned, positions]);
+
   const { engine } = useVimKeyboard(
-    { index, positions, selected },
+    {
+      index,
+      positions,
+      selected,
+      viewport,
+      size: canvasSize,
+      rightInset: panelOpen ? PANEL_WIDTH : 0,
+    },
     {
       onSelect: selectOnly,
       onCenter: (key) => focusOn(key),
@@ -862,6 +935,10 @@ export default function App() {
       onSelectSubtree: selectSubtree,
       onEditTags: startEditTags,
       onRelate: startRelate,
+      onRelateKind: startRelateKind,
+      onTogglePin: () => {
+        void togglePin();
+      },
       onNudge: nudge,
       onMoveMode: () => {},
       onZoom: zoomBy,
@@ -924,6 +1001,9 @@ export default function App() {
     togglePanel: togglePanelForSelection,
     editTags: () => startEditTags(selected),
     relate: () => startRelate(selected),
+    togglePin: () => {
+      void togglePin();
+    },
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
     previewBody: () => startPreviewBody(selected),
@@ -969,6 +1049,7 @@ export default function App() {
           <CanvasView
             index={index}
             positions={positions}
+            pinned={pinned}
             viewport={viewport}
             onViewportChange={setViewport}
             onResize={setCanvasSize}
@@ -976,6 +1057,7 @@ export default function App() {
             rightInset={panelOpen ? PANEL_WIDTH : 0}
             selectedKeys={selectedKeys}
             onSelect={selectOnly}
+            onBackgroundClick={clearSelectionNow}
             onMove={(moves) => {
               void moveNodes(moves);
             }}
@@ -991,6 +1073,7 @@ export default function App() {
           <NodeDrawer
             index={index}
             selected={selected}
+            pinned={selected ? pinned.has(selected) : false}
             onClose={() => setPanelOpen(false)}
             actions={{
               busy,
@@ -1002,6 +1085,9 @@ export default function App() {
               },
               onUnlink: (attachmentID, noteID) => {
                 void unlinkAttachment(attachmentID, noteID);
+              },
+              onTogglePin: () => {
+                void togglePin();
               },
               onRename: (noteID) => setRename({ id: noteID, value: index.notes.get(noteID)?.title ?? "" }),
               onEditBody: (noteID) => setBodyEdit({ id: noteID }),

@@ -156,4 +156,43 @@ test.describe("search and command palette", () => {
     await page.keyboard.press("Enter");
     await expectNote(api, `${P} palette sibling`);
   });
+
+  test("search rows are one line: title left, type and tags right", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, alpha.title);
+    const row = page.getByTestId("picker-item").filter({ hasText: alpha.title }).first();
+    await expect(row).toBeVisible();
+    const title = row.getByTestId("picker-item-title");
+    const meta = row.getByTestId("picker-item-meta");
+    await expect(title).toHaveText(alpha.title);
+    await expect(meta).toHaveText("goal");
+    await expect(row).toContainText("#red");
+
+    const t = await title.boundingBox();
+    const m = await meta.boundingBox();
+    expect(t).toBeTruthy();
+    expect(m).toBeTruthy();
+    expect(Math.abs(t!.y + t!.height / 2 - (m!.y + m!.height / 2))).toBeLessThan(3);
+    expect((await row.boundingBox())!.height).toBeLessThan(44);
+  });
+
+  test("Ctrl+j scrolls the active search row into view", async ({ page, api }) => {
+    for (let i = 0; i < 18; i++) {
+      await createNote(api, { title: `${P} scroll-${String(i).padStart(2, "0")}` });
+    }
+    await openApp(page);
+    await openSearch(page, `${P} scroll`);
+    for (let i = 0; i < 12; i++) await page.keyboard.press("Control+j");
+
+    const list = page.getByTestId("picker-list");
+    const selected = page.locator('[data-testid="picker-item"].Mui-selected');
+    await expect(selected).toBeVisible();
+    const listBox = await list.boundingBox();
+    const rowBox = await selected.boundingBox();
+    expect(listBox).toBeTruthy();
+    expect(rowBox).toBeTruthy();
+    expect(rowBox!.y).toBeGreaterThanOrEqual(listBox!.y - 1);
+    expect(rowBox!.y + rowBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 1);
+    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
 });

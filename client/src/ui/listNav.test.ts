@@ -18,6 +18,15 @@ describe("filterItems", () => {
     expect(filterItems(items, "canvas").map((i) => i.key)).toEqual(["b"]);
   });
 
+  test("matches separate tag fields used by the one-line search rows", () => {
+    const tagged: PickerItem[] = [
+      { key: "a", primary: "Release", secondary: "goal", tags: ["product", "ship"] },
+      { key: "b", primary: "Notes", secondary: "info", tags: ["docs"] },
+    ];
+    expect(filterItems(tagged, "ship").map((i) => i.key)).toEqual(["a"]);
+    expect(filterItems(tagged, "docs").map((i) => i.key)).toEqual(["b"]);
+  });
+
   test("no match yields an empty list", () => {
     expect(filterItems(items, "zzz")).toEqual([]);
   });

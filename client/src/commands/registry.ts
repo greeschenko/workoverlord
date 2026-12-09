@@ -23,6 +23,7 @@ export interface CommandContext {
   clearSelection: () => void;
   editTags: () => void;
   relate: () => void;
+  togglePin: () => void;
   togglePanel: () => void;
   help: () => void;
   properties: () => void;
@@ -160,6 +161,14 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["link", "relation", "connect", "edge"],
     needs: "note",
     run: (ctx) => ctx.relate(),
+  },
+  {
+    id: "pin",
+    label: "Pin/unpin position",
+    keys: "S",
+    keywords: ["stick", "freeze", "lock", "arrange", "layout"],
+    needs: "selection",
+    run: (ctx) => ctx.togglePin(),
   },
   {
     id: "properties",

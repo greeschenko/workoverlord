@@ -7,6 +7,7 @@ import type { Attachment, Note } from "../api/types";
 import { nodeKey, type CanvasEdge, type NodeRef } from "../model/graph";
 import { layoutMarkdown, type MdLayout } from "../markdown/layout";
 import { parseMarkdown } from "../markdown/markdown";
+import { privacyBadge } from "./badges";
 import { screenToWorld, type Vec, type Viewport } from "./viewport";
 
 export interface RenderNode {
@@ -40,6 +41,8 @@ export interface DrawParams {
   /** Multi-selection (visual mode); includes the primary when selected. */
   selection?: Set<string>;
   hovered?: string | null;
+  /** Positions pinned against arrange; drawn with a small pin marker. */
+  pinned?: Set<string>;
 }
 
 export const NOTE_W = 260;
@@ -48,8 +51,11 @@ export const FILE_W = 132;
 export const FILE_H = 132;
 
 // Body text: up to 10 layout lines, then "…". The node grows with its content.
-const BODY_TOP = 48;
+const BODY_TOP = 40;
 const BODY_MAX_LINES = 10;
+const FOOTER_ROW = 15;
+const FOOTER_GAP = 6;
+const BOTTOM_PAD = 5;
 
 const REL_COLORS: Record<string, string> = {
   part_of: "#5f7190",
@@ -94,20 +100,24 @@ export function noteBodyLayout(
   );
 }
 
-function noteHeight(layout: MdLayout | null): number {
-  if (!layout || layout.lines.length === 0) return NOTE_H;
+function noteHeight(layout: MdLayout | null, note?: Note): number {
+  const tags = note?.tags && note.tags.length > 0 ? FOOTER_ROW : 0;
+  const footer = FOOTER_GAP + FOOTER_ROW + tags + BOTTOM_PAD;
+  if (!layout || layout.lines.length === 0) {
+    return Math.max(NOTE_H, BODY_TOP + footer);
+  }
   const text = layout.lines.reduce((sum, line) => sum + line.height, 0);
-  return Math.max(NOTE_H, BODY_TOP + text + (layout.truncated ? 12 : 4));
+  return Math.max(NOTE_H, BODY_TOP + text + (layout.truncated ? 12 : 4) + footer);
 }
 
 function sizeOf(node: RenderNode, layout: MdLayout | null): { w: number; h: number } {
   return node.ref.kind === "note"
-    ? { w: NOTE_W, h: noteHeight(layout) }
+    ? { w: NOTE_W, h: noteHeight(layout, node.note) }
     : { w: FILE_W, h: FILE_H };
 }
 
 export function drawGraph(p: DrawParams): Rect[] {
-  const { ctx, width, height, dpr, viewport, nodes, edges, selected, selection, hovered } = p;
+  const { ctx, width, height, dpr, viewport, nodes, edges, selected, selection, hovered, pinned } = p;
   const selectedSet = selection ?? new Set<string>(selected ? [selected] : []);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -150,11 +160,11 @@ export function drawGraph(p: DrawParams): Rect[] {
   for (const n of nodes) {
     if (n.key === selected) continue;
     const r = box.get(n.key);
-    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key, layouts.get(n.key) ?? null);
+    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key, layouts.get(n.key) ?? null, pinned?.has(n.key) ?? false);
   }
   if (selectedNode) {
     const r = box.get(selectedNode.key);
-    if (r) drawNode(ctx, selectedNode, r, true, true, false, layouts.get(selectedNode.key) ?? null);
+    if (r) drawNode(ctx, selectedNode, r, true, true, false, layouts.get(selectedNode.key) ?? null, pinned?.has(selectedNode.key) ?? false);
   }
 
   ctx.restore();
@@ -239,6 +249,7 @@ function drawNode(
   primary: boolean,
   hovered: boolean,
   layout: MdLayout | null,
+  pinned: boolean,
 ): void {
   ctx.save();
 
@@ -248,7 +259,7 @@ function drawNode(
   if (n.ref.kind === "note") {
     ctx.fillStyle = selected ? "#1e2a3d" : "#1a2130";
     ctx.fill();
-    if (n.note) drawNoteContent(ctx, n.note, r, layout);
+    if (n.note) drawNoteContent(ctx, n.note, r, layout, pinned);
   } else {
     if (n.thumbnail) {
       ctx.save();
@@ -267,6 +278,9 @@ function drawNode(
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#c9d4e5";
     ctx.fillText(clip(ctx, n.attachment?.filename ?? "file", r.w - 14), r.x + 7, r.y + r.h - 12);
+    const privacy = n.attachment ? privacyBadge(n.attachment.privacy) : null;
+    if (privacy) drawLock(ctx, r.x + r.w - 15, r.y + 15, privacy.color);
+    if (pinned) drawPin(ctx, r.x + 15, r.y + 15, "#e0af68");
   }
 
   // Border (recreated: the path may have been consumed by clip()).
@@ -294,29 +308,21 @@ function drawNoteContent(
   note: Note,
   r: Rect,
   layout: MdLayout | null,
+  pinned: boolean,
 ): void {
   const style = NOTE_TYPES[note.type] ?? { color: "#8b98ab", label: note.type };
+  const tags = note.tags ?? [];
+  const hasTags = tags.length > 0;
+  const typeY = r.y + r.h - (hasTags ? FOOTER_ROW + FOOTER_GAP : BOTTOM_PAD) - 7;
+  const tagsY = r.y + r.h - BOTTOM_PAD - 6;
 
-  ctx.font = "10px Inter, system-ui, sans-serif";
-  ctx.textBaseline = "middle";
+  // Title first; the type/tags footer now lives at the bottom of the node.
   ctx.textAlign = "left";
-  ctx.fillStyle = style.color;
-  const typeLabel =
-    note.type === "task" && note.task
-      ? `${style.label.toUpperCase()} · ${note.task.status}`
-      : style.label.toUpperCase();
-  ctx.fillText(typeLabel, r.x + 12, r.y + 15);
-
-  if (note.privacy !== "public") {
-    ctx.fillStyle = "#6f7d91";
-    ctx.textAlign = "right";
-    ctx.fillText(note.privacy, r.x + r.w - 12, r.y + 15);
-    ctx.textAlign = "left";
-  }
-
+  ctx.textBaseline = "middle";
   ctx.font = "600 13px Inter, system-ui, sans-serif";
   ctx.fillStyle = "#e6edf7";
-  ctx.fillText(clip(ctx, note.title, r.w - 24), r.x + 12, r.y + 34);
+  const titleWidth = r.w - 24 - (pinned ? 16 : 0);
+  ctx.fillText(clip(ctx, note.title, titleWidth), r.x + 12, r.y + 20);
 
   if (layout) {
     let y = r.y + BODY_TOP + 7;
@@ -336,22 +342,70 @@ function drawNoteContent(
       ctx.fillStyle = "#6f7d91";
       ctx.fillText("…", r.x + 12, y);
     }
-    return;
   }
 
+  // Footer: a quiet divider, then type/status and the tags on its own line.
+  ctx.strokeStyle = "rgba(72, 88, 111, 0.55)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(r.x + 12, typeY - 9);
+  ctx.lineTo(r.x + r.w - 12, typeY - 9);
+  ctx.stroke();
+
   ctx.font = "10px Inter, system-ui, sans-serif";
-  const footerY = r.y + r.h - 13;
-  if (note.task) {
-    ctx.fillStyle = STATUS_COLORS[note.task.status] ?? "#8b98ab";
-    ctx.beginPath();
-    ctx.arc(r.x + 15, footerY, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#7f8da2";
-    ctx.fillText(`${note.task.status} · imp ${note.task.importance}`, r.x + 22, footerY);
-  } else if (note.tags && note.tags.length > 0) {
-    ctx.fillStyle = "#7f8da2";
-    ctx.fillText(clip(ctx, note.tags.slice(0, 3).map((t) => `#${t}`).join(" "), r.w - 24), r.x + 12, footerY);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle =
+    note.task ? STATUS_COLORS[note.task.status] ?? style.color : style.color;
+  const typeLabel =
+    note.type === "task" && note.task
+      ? `${style.label.toUpperCase()} · ${note.task.status}`
+      : style.label.toUpperCase();
+  const privacy = privacyBadge(note.privacy);
+  const typeWidth = r.w - 24 - (privacy ? 18 : 0);
+  ctx.fillText(clip(ctx, typeLabel, typeWidth), r.x + 12, typeY);
+  if (privacy) drawLock(ctx, r.x + r.w - 16, typeY, privacy.color);
+
+  if (hasTags) {
+    ctx.font = "10px Inter, system-ui, sans-serif";
+    ctx.fillStyle = "#8b98ab";
+    ctx.fillText(
+      clip(ctx, tags.map((tag) => `#${tag}`).join("  "), r.w - 24),
+      r.x + 12,
+      tagsY,
+    );
   }
+
+  if (pinned) drawPin(ctx, r.x + r.w - 15, r.y + 15, "#e0af68");
+}
+
+function drawLock(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(x, y - 2, 3.1, Math.PI, 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(x - 4.2, y - 1, 8.4, 6.2, 1.2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(x, y - 2, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x, y + 1);
+  ctx.lineTo(x + 4.2, y + 6);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawFileGlyph(ctx: CanvasRenderingContext2D, n: RenderNode, r: Rect): void {

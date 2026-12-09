@@ -144,6 +144,8 @@ test.describe("notes: rename, create, delete/undo, body editing, reload", () => 
   test("e saves markdown and p previews the formatted body", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, bodyNote.title);
+    await expect(page.getByTestId("node-panel").locator("h1")).toHaveText("Heading");
+    await expect(page.getByTestId("node-panel")).not.toContainText("## Heading");
     await page.keyboard.press("e");
     const editor = page.locator(".cm-content");
     await expect(editor).toBeVisible();
@@ -185,6 +187,37 @@ test.describe("notes: rename, create, delete/undo, body editing, reload", () => 
     await expect
       .poll(async () => (await (await api.get(`/api/v1/notes/${wqNote.id}`)).json() as Note).body)
       .toContain("via wq");
+  });
+
+  test("the editor command line is light and selected text is high-contrast", async ({ page }) => {
+    await openApp(page);
+    await selectBySearch(page, cancelNote.title);
+    await page.keyboard.press("e");
+    const editor = page.locator(".cm-content");
+    await expect(editor).toBeVisible();
+    await editor.click();
+
+    await page.keyboard.press("Control+c"); // vim normal mode
+    await page.keyboard.press("v");
+    await page.keyboard.press("l");
+    const selected = page.locator(".cm-selected-text").first();
+    await expect(selected).toBeVisible();
+    const textColor = await selected.evaluate((el) => getComputedStyle(el).color);
+    const channels = (textColor.match(/\d+/g) ?? []).map(Number);
+    expect(channels.length).toBeGreaterThanOrEqual(3);
+    expect(channels[0] + channels[1] + channels[2]).toBeGreaterThan(720);
+
+    await page.keyboard.press("Control+c");
+    await page.keyboard.press(":");
+    const command = page.locator(".cm-vim-panel input");
+    await expect(command).toBeVisible();
+    const inputColor = await command.evaluate((el) => getComputedStyle(el).color);
+    const inputChannels = (inputColor.match(/\d+/g) ?? []).map(Number);
+    expect(inputChannels[0] + inputChannels[1] + inputChannels[2]).toBeGreaterThan(600);
+
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator(".cm-content")).toHaveCount(0);
   });
 
   test("Cancel discards body edits", async ({ page, api }) => {

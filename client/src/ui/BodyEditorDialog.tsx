@@ -10,6 +10,7 @@ import { EditorView, basicSetup } from "codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { getCM, vim, Vim } from "@replit/codemirror-vim";
 import { workoverlordTheme } from "./codemirrorTheme";
+import { selectedTextHighlight } from "./selectionHighlight";
 
 interface Props {
   open: boolean;
@@ -56,6 +57,7 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
           markdown(),
           // Show the vim mode line (-- INSERT -- / -- NORMAL --).
           vim({ status: true }),
+          selectedTextHighlight,
           workoverlordTheme,
         ],
         parent: el,

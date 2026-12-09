@@ -77,7 +77,7 @@ export async function addRelation(
 
 export async function setPositions(
   api: APIRequestContext,
-  nodes: { id: string; x: number; y: number; kind?: "note" | "attachment" }[],
+  nodes: { id: string; x: number; y: number; kind?: "note" | "attachment"; pinned?: boolean }[],
 ): Promise<void> {
   const res = await api.put("/api/v1/canvas/nodes", {
     data: {
@@ -86,6 +86,7 @@ export async function setPositions(
         id: n.id,
         x: n.x,
         y: n.y,
+        pinned: n.pinned ?? false,
       })),
     },
   });

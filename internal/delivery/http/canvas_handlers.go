@@ -9,10 +9,11 @@ import (
 // canvasNodeRequest is one position in a bulk upsert. UpdatedAt is stamped by
 // the application, never accepted from clients.
 type canvasNodeRequest struct {
-	Kind domain.CanvasNodeKind `json:"kind"`
-	ID   string                `json:"id"`
-	X    float64               `json:"x"`
-	Y    float64               `json:"y"`
+	Kind   domain.CanvasNodeKind `json:"kind"`
+	ID     string                `json:"id"`
+	X      float64               `json:"x"`
+	Y      float64               `json:"y"`
+	Pinned bool                  `json:"pinned"`
 }
 
 type canvasUpsertRequest struct {
@@ -39,7 +40,7 @@ func (s *Server) upsertCanvasNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	nodes := make([]domain.CanvasNode, 0, len(in.Nodes))
 	for _, n := range in.Nodes {
-		nodes = append(nodes, domain.CanvasNode{Kind: n.Kind, NodeID: n.ID, X: n.X, Y: n.Y})
+		nodes = append(nodes, domain.CanvasNode{Kind: n.Kind, NodeID: n.ID, X: n.X, Y: n.Y, Pinned: n.Pinned})
 	}
 	if err := s.svc.Canvas.Upsert(r.Context(), nodes); err != nil {
 		writeError(w, err)

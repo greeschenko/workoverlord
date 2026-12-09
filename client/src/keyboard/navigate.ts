@@ -60,6 +60,48 @@ export function navNodes(index: GraphIndex, positions: Map<string, Vec>): NavNod
   return out;
 }
 
+// initialNodeKey picks where the very first hjkl lands when nothing is
+// selected. On large maps the globally-first root can be far off-screen, so
+// prefer the visible node nearest the centre of the area not covered by the
+// detail panel. When nothing is visible, fall back to the globally nearest
+// node to that centre (still better than a corner of the map).
+export function initialNodeKey(
+  index: GraphIndex,
+  positions: Map<string, Vec>,
+  viewport: Viewport,
+  size: { w: number; h: number },
+  rightInset = 0,
+): string | null {
+  const nodes = navNodes(index, positions);
+  if (nodes.length === 0) return null;
+
+  const visibleWidth = Math.max(1, size.w - rightInset);
+  const centre = { x: visibleWidth / 2, y: size.h / 2 };
+  const screen = new Map(nodes.map((n) => [n.key, worldToScreen(viewport, n)] as const));
+  const isVisible = (n: NavNode): boolean => {
+    const p = screen.get(n.key)!;
+    return p.x >= 0 && p.x <= visibleWidth && p.y >= 0 && p.y <= size.h;
+  };
+
+  const visible = nodes.filter(isVisible);
+  const notes = visible.filter((n) => n.kind !== "attachment");
+  const pool = notes.length > 0 ? notes : visible;
+  const candidates = pool.length > 0 ? pool : nodes.filter((n) => n.kind !== "attachment");
+  const finalPool = candidates.length > 0 ? candidates : nodes;
+
+  let best = finalPool[0];
+  let bestScore = Infinity;
+  for (const node of finalPool) {
+    const p = screen.get(node.key)!;
+    const score = (p.x - centre.x) ** 2 + (p.y - centre.y) ** 2;
+    if (score < bestScore || (score === bestScore && node.key < best.key)) {
+      best = node;
+      bestScore = score;
+    }
+  }
+  return best.key;
+}
+
 // rootNodeKeys returns the notes with no part_of parent, ordered top-left
 // first (y, then x, then key) — the order gg/G traverse. If every note has a
 // parent (a cycle), all nodes are used so navigation never dead-ends.

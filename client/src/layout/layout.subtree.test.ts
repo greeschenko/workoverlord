@@ -110,4 +110,19 @@ describe("arrangeSubtreeLayout", () => {
     expect(d).toBeGreaterThan(120);
     expect(d).toBeLessThan(360);
   });
+
+  test("leaves pinned descendants where the user put them", () => {
+    const pinned = new Map([[key(note("a")), { x: 555, y: 444 }]]);
+    const result = arrangeSubtreeLayout({
+      rootKey: key(note("root")),
+      rootPos: { x: 0, y: 0 },
+      parentPos: null,
+      edges,
+      subtreeKeys,
+      obstacles: [],
+      sizeOf,
+      pinned,
+    });
+    expect(result.positions.get(key(note("a")))).toEqual({ x: 555, y: 444 });
+  });
 });

@@ -112,11 +112,13 @@ describe("buildIndex", () => {
       notes: [note("a")],
       attachments: [attachment("f1", "a")],
       canvas_nodes: [
-        { kind: "note", id: "a", x: 10, y: 20, updated_at: "2026-10-01T00:00:00Z" },
-        { kind: "attachment", id: "f1", x: -5, y: 7, updated_at: "2026-10-01T00:00:00Z" },
+        { kind: "note", id: "a", x: 10, y: 20, pinned: true, updated_at: "2026-10-01T00:00:00Z" },
+        { kind: "attachment", id: "f1", x: -5, y: 7, pinned: false, updated_at: "2026-10-01T00:00:00Z" },
       ],
     }));
     expect(index.stored.get("note:a")).toEqual({ x: 10, y: 20 });
     expect(index.stored.get("attachment:f1")).toEqual({ x: -5, y: 7 });
+    expect(index.storedPinned.has("note:a")).toBe(true);
+    expect(index.storedPinned.has("attachment:f1")).toBe(false);
   });
 });

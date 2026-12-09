@@ -131,6 +131,22 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await expect(page.getByTestId("node-panel")).toContainText(target.title);
   });
 
+  test("gp creates a part_of edge without opening the kind picker", async ({ page, api }) => {
+    const target = await createNote(api, { title: `${P} shortcut-target` });
+    const source = await createNote(api, { title: `${P} shortcut-source` });
+
+    await openApp(page);
+    await selectBySearch(page, source.title);
+    await page.keyboard.press("g");
+    await page.keyboard.press("p");
+    // The target picker is already open with part_of preselected.
+    await expect(page.getByTestId("picker-input")).toBeVisible();
+    await expect(page.getByTestId("node-panel")).toContainText(source.title);
+    await pick(page, target.title);
+
+    await expect.poll(() => hasRelation(api, source.id, target.id, "part_of")).toBe(true);
+  });
+
   test("focus on a relation moves the camera but not the selection", async ({ page, api }) => {
     const target = await createNote(api, { title: `${P} focus-target` });
     const source = await createNote(api, { title: `${P} focus-source` });

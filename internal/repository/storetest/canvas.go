@@ -32,22 +32,22 @@ func CheckCanvasNodes(t *testing.T, s repository.Store) {
 	t.Run("CanvasNodeUpsert", func(t *testing.T) {
 		t0 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 		t1 := t0.Add(time.Hour)
-		c1 := domain.CanvasNode{Kind: domain.CanvasNodeNote, NodeID: "canvas-n1", X: 1.5, Y: -2.5, UpdatedAt: t0}
+		c1 := domain.CanvasNode{Kind: domain.CanvasNodeNote, NodeID: "canvas-n1", X: 1.5, Y: -2.5, Pinned: true, UpdatedAt: t0}
 		if err := s.UpsertCanvasNodes(ctx, []domain.CanvasNode{c1}); err != nil {
 			t.Fatalf("upsert: %v", err)
 		}
 		got := findCanvasNode(t, s, domain.CanvasNodeNote, "canvas-n1")
-		if got.X != 1.5 || got.Y != -2.5 || !got.UpdatedAt.Equal(t0) {
+		if got.X != 1.5 || got.Y != -2.5 || !got.Pinned || !got.UpdatedAt.Equal(t0) {
 			t.Fatalf("insert roundtrip mismatch: %+v", got)
 		}
 
 		c2 := c1
-		c2.X, c2.Y, c2.UpdatedAt = 10, 20.5, t1
+		c2.X, c2.Y, c2.Pinned, c2.UpdatedAt = 10, 20.5, false, t1
 		if err := s.UpsertCanvasNodes(ctx, []domain.CanvasNode{c2}); err != nil {
 			t.Fatalf("overwrite: %v", err)
 		}
 		got = findCanvasNode(t, s, domain.CanvasNodeNote, "canvas-n1")
-		if got.X != 10 || got.Y != 20.5 || !got.UpdatedAt.Equal(t1) {
+		if got.X != 10 || got.Y != 20.5 || got.Pinned || !got.UpdatedAt.Equal(t1) {
 			t.Fatalf("upsert must overwrite in place: %+v", got)
 		}
 	})
@@ -56,7 +56,7 @@ func CheckCanvasNodes(t *testing.T, s repository.Store) {
 		t0 := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
 		batch := []domain.CanvasNode{
 			{Kind: domain.CanvasNodeNote, NodeID: "canvas-b2", X: 2, Y: 2, UpdatedAt: t0},
-			{Kind: domain.CanvasNodeAttachment, NodeID: "canvas-b1", X: 3, Y: 3, UpdatedAt: t0},
+			{Kind: domain.CanvasNodeAttachment, NodeID: "canvas-b1", X: 3, Y: 3, Pinned: true, UpdatedAt: t0},
 			{Kind: domain.CanvasNodeNote, NodeID: "canvas-b1", X: 4, Y: 4, UpdatedAt: t0},
 		}
 		if err := s.UpsertCanvasNodes(ctx, batch); err != nil {
