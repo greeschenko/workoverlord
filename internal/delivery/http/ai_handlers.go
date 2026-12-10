@@ -8,6 +8,11 @@ import (
 	"workoverlord/internal/domain"
 )
 
+// aiStatus exposes whether a provider is configured and its privacy tier.
+func (s *Server) aiStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.svc.Proposals.Status())
+}
+
 // aiContext exposes the privacy-pruned prompt snapshot for a tier: exactly the
 // notes a given AI may see, and nothing else. It exists so clients (and
 // audits) can preview the pruning before anything reaches a provider.

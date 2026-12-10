@@ -185,10 +185,24 @@ export async function expectPosition(
 // spec prefix, including soft-deleted rows. Runs in afterAll so one spec's
 // canvas can never overlap the next spec's nodes.
 export async function cleanupPrefix(api: APIRequestContext, prefix: string): Promise<void> {
+  await cleanupWhere(api, (title) => title.startsWith(prefix));
+}
+
+// cleanupContaining removes notes whose generated titles include a run marker
+// (e.g. AI "Follow-up: <prefix>…" proposals) together with their attachments.
+export async function cleanupContaining(
+  api: APIRequestContext,
+  fragment: string,
+): Promise<void> {
+  await cleanupWhere(api, (title) => title.includes(fragment));
+}
+
+async function cleanupWhere(
+  api: APIRequestContext,
+  match: (title: string) => boolean,
+): Promise<void> {
   const snap = await graph(api, true);
-  const ids = new Set(
-    snap.notes.filter((n) => n.title.startsWith(prefix)).map((n) => n.id),
-  );
+  const ids = new Set(snap.notes.filter((n) => match(n.title)).map((n) => n.id));
   for (const attachment of snap.attachments) {
     if (ids.has(attachment.note_id)) {
       await api.delete(`/api/v1/attachments/${attachment.id}`);

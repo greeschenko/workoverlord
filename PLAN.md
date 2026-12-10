@@ -692,6 +692,31 @@ green with its own TDD red phase before the next begins.
   display unit tests (**139 Vitest**), Go tests for wholesale task replacement.
 - **Verified**: `make acceptance` 108/108, `tsc`, Vitest, Go tests/vet/gofmt.
 
+## Stage 27 — AI proposals + providers ✅ (done)
+
+- **Providers** behind the existing `repository.AIClient`:
+  - Ollama (`/api/chat`, JSON mode) for local-first use;
+  - OpenAI-compatible `/chat/completions` (API key, configurable base URL);
+  - deterministic `stub` for demos/acceptance; `none` is the default.
+- **Config**: `AI_PROVIDER`, optional `AI_TIER`, `OLLAMA_URL/MODEL`,
+  `OPENAI_BASE_URL/MODEL/API_KEY`, `AI_TIMEOUT`. Invalid configuration logs a
+  warning and runs with AI disabled; no secrets are exposed.
+- **Status**: `GET /api/v1/ai/status` reports configured provider + tier;
+  provider failures map to `ai_unavailable` (503).
+- **Context boundary**: generation only receives the provider tier's pruned
+  context; `cloud-forbidden` never leaves, `local-ai` only goes local. The
+  client can preview exactly that list with privacy badges.
+- **UI** (`I`): goal/instruction input, provider/tier status, context preview,
+  generated task/plan proposals with reasons/deltas, per-proposal Apply, and
+  success/error feedback. AI remains proposal-only; apply uses the existing
+  validated proposal endpoints.
+- **Tests**: provider contract tests with `httptest` (request shape, auth,
+  errors, malformed JSON), status endpoint, and Playwright acceptance against
+  `AI_PROVIDER=stub` — context pruning + apply task/plan.
+- **Docs**: README env/API/AI section, HelpDialog, AI screenshot + seven-frame
+  demo GIF.
+- **Verified**: `make acceptance` 111/111, `tsc`, Vitest 139, Go tests/vet/gofmt.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

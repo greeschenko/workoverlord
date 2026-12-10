@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"workoverlord/config"
+	"workoverlord/internal/ai"
 	"workoverlord/internal/application"
 	httpapi "workoverlord/internal/delivery/http"
 	"workoverlord/internal/storage/disk"
@@ -74,9 +75,26 @@ func main() {
 	defer blobs.Close()
 	log.Printf("blobs: disk dir %s", cfg.BlobDir)
 
+	provider, err := ai.FromConfig(
+		cfg.AIProvider, cfg.AITier,
+		cfg.OllamaURL, cfg.OllamaModel,
+		cfg.OpenAIBaseURL, cfg.OpenAIModel, cfg.OpenAIAPIKey,
+		cfg.AITimeout,
+	)
+	if err != nil {
+		log.Printf("ai: %v — continuing with AI disabled", err)
+		provider = nil
+	}
+	if provider == nil {
+		log.Printf("ai: not configured")
+	} else {
+		log.Printf("ai: %s provider (%s tier)", provider.Name(), provider.Tier())
+	}
+
 	svc := application.New(store, blobs,
 		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
-		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour))
+		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
+		application.WithAIClient(provider))
 	srv := &http.Server{
 		Handler:           httpapi.NewHandler(svc),
 		ReadHeaderTimeout: 5 * time.Second,

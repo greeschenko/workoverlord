@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.resolve(here, "../../docs/screenshots");
-const frames = ["overview", "now", "search", "palette", "properties", "editor"];
+const frames = ["overview", "now", "ai", "search", "palette", "properties", "editor"];
 
 const probe = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" });
 if (probe.status !== 0) {

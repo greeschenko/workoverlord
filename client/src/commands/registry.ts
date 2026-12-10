@@ -26,6 +26,7 @@ export interface CommandContext {
   togglePin: () => void;
   editTask: () => void;
   now: () => void;
+  ai: () => void;
   togglePanel: () => void;
   help: () => void;
   properties: () => void;
@@ -178,6 +179,13 @@ export const COMMANDS: AppCommand[] = [
     keys: "W",
     keywords: ["schedule", "agenda", "next", "priority", "scheduler"],
     run: (ctx) => ctx.now(),
+  },
+  {
+    id: "ai",
+    label: "Ask AI for proposals",
+    keys: "I",
+    keywords: ["ai", "ollama", "openai", "proposal", "assistant"],
+    run: (ctx) => ctx.ai(),
   },
   {
     id: "task-attributes",

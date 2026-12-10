@@ -64,6 +64,21 @@ func TestAIContextRequiresTier(t *testing.T) {
 	}
 }
 
+// TestAIStatus: clients can discover whether AI is available and which tier
+// its context will be pruned for, without exposing credentials.
+func TestAIStatus(t *testing.T) {
+	rec, resp := do(t, newAIServer(t, nil), "GET", "/api/v1/ai/status", "")
+	if rec.Code != http.StatusOK || resp["configured"] != false {
+		t.Fatalf("unconfigured status: %d %+v", rec.Code, resp)
+	}
+
+	rec, resp = do(t, newAIServer(t, ai.NewStub(domain.AITierLocal)), "GET", "/api/v1/ai/status", "")
+	if rec.Code != http.StatusOK || resp["configured"] != true ||
+		resp["provider"] != "stub" || resp["tier"] != "local" {
+		t.Fatalf("stub status: %d %+v", rec.Code, resp)
+	}
+}
+
 // TestAIContextPrunesByTier: the context endpoint exposes exactly the notes a
 // tier may see — the privacy discipline is visible to clients.
 func TestAIContextPrunesByTier(t *testing.T) {

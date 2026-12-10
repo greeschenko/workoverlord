@@ -111,6 +111,54 @@ export interface Execution {
   updated_at: string;
 }
 
+export interface AIStatus {
+  configured: boolean;
+  provider?: string;
+  tier?: "local" | "cloud";
+}
+
+export interface AIContextNote {
+  id: string;
+  type: NoteType;
+  title: string;
+  body?: string;
+  tags?: string[];
+  privacy: string;
+  status?: string;
+  due_at?: string;
+  effort_min?: number;
+}
+
+export interface AIContext {
+  tier: "local" | "cloud";
+  notes: AIContextNote[];
+}
+
+export interface TaskProposal {
+  id?: string;
+  note_id: string;
+  reason?: string;
+  status?: string;
+  importance?: number;
+  effort_min?: number;
+  due_at?: string;
+  recurrence?: { frequency: string; interval: number };
+}
+
+export interface PlanProposal {
+  id?: string;
+  title: string;
+  type?: string;
+  task?: TaskAttributes;
+  parent_id?: string;
+  reason?: string;
+}
+
+export interface AIProposeResult {
+  tasks: TaskProposal[];
+  plans: PlanProposal[];
+}
+
 export type CanvasNodeKind = "note" | "attachment";
 
 export interface CanvasNode {

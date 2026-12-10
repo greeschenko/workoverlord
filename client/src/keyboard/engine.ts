@@ -45,6 +45,7 @@ export type Command =
   | { type: "toggle-pin" }
   | { type: "edit-task" }
   | { type: "now-open" }
+  | { type: "ai-open" }
   | { type: "nudge"; direction: Direction; step: number }
   | { type: "move-mode"; enabled: boolean }
   | { type: "zoom-in" }
@@ -180,6 +181,8 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "edit-task" }] };
     case "W":
       return { state: reset(state), commands: [{ type: "now-open" }] };
+    case "I":
+      return { state: reset(state), commands: [{ type: "ai-open" }] };
     case ":":
       return { state: reset(state), commands: [{ type: "command-open" }] };
     case "V":

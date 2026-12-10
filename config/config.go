@@ -6,6 +6,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"time"
 )
 
 // Config holds runtime settings.
@@ -25,6 +26,19 @@ type Config struct {
 	// its row and blob before garbage collection purges them. 0 disables
 	// purging (orphan-only mode: only blobs no row references are collected).
 	AttachmentPurgeGraceDays int
+	// AIProvider selects the proposal provider: none, ollama, openai or stub.
+	AIProvider string
+	// AITier overrides the provider's default travel tier: local or cloud.
+	AITier string
+	// OllamaURL / OllamaModel configure the local Ollama provider.
+	OllamaURL   string
+	OllamaModel string
+	// OpenAI-compatible provider configuration (cloud by default).
+	OpenAIBaseURL string
+	OpenAIModel   string
+	OpenAIAPIKey  string
+	// AITimeout bounds a provider request.
+	AITimeout time.Duration
 }
 
 // Load reads configuration from the environment, applying defaults.
@@ -35,7 +49,27 @@ func Load() Config {
 		BlobDir:                  getenv("BLOB_DIR", "blobs"),
 		MaxUploadBytes:           getenvInt64("MAX_UPLOAD_BYTES", 512<<20),
 		AttachmentPurgeGraceDays: getenvInt("ATTACHMENT_PURGE_GRACE_DAYS", 30),
+		AIProvider:               getenv("AI_PROVIDER", "none"),
+		AITier:                   getenv("AI_TIER", ""),
+		OllamaURL:                getenv("OLLAMA_URL", "http://127.0.0.1:11434"),
+		OllamaModel:              getenv("OLLAMA_MODEL", "llama3.1"),
+		OpenAIBaseURL:            getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+		OpenAIModel:              getenv("OPENAI_MODEL", "gpt-4o-mini"),
+		OpenAIAPIKey:             getenv("OPENAI_API_KEY", ""),
+		AITimeout:                getenvDuration("AI_TIMEOUT", 60*time.Second),
 	}
+}
+
+func getenvDuration(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return fallback
+	}
+	return d
 }
 
 func getenv(key, fallback string) string {

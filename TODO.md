@@ -1063,6 +1063,24 @@ instances and goal-next projection in the client.
 - [x] Tests: 108 acceptance, 139 Vitest, Go replacement endpoint tests
 - [x] Verified: `make acceptance` 108/108, `tsc`, `go vet`, `gofmt`
 
+## Stage 27 — AI proposals + providers ✅ done
+
+Purpose: make the existing privacy-aware proposal pipeline usable with real
+models, while keeping AI read-only and human-applied.
+
+### Checklist
+
+- [x] Ollama provider (`/api/chat`, JSON mode), OpenAI-compatible provider
+      (`/chat/completions`, bearer key), stub and none
+- [x] Env config + `GET /ai/status`; provider errors map to `ai_unavailable`
+- [x] Tier-pruned context preview and proposal apply flow in the client (`I`)
+- [x] Config/timeout, prompt/schema, malformed-response handling
+- [x] Provider unit tests (`httptest`), status endpoint test, Playwright AI
+      acceptance with `AI_PROVIDER=stub`
+- [x] README/Help/PLAN, AI screenshot + seven-frame demo GIF
+- [x] Verified: `make acceptance` 111/111, `tsc`, Vitest 139,
+      `go test`/`vet`/`gofmt`
+
 ## Backlog / decisions
 
 ### Resolved

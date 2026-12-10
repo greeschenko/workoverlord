@@ -85,6 +85,7 @@ func NewHandler(svc *application.Services) http.Handler {
 
 	// AI proposals + privacy. Context shows exactly what a tier may see;
 	// generation is read-only; applying validates like human input.
+	mux.HandleFunc("GET /api/v1/ai/status", s.aiStatus)
 	mux.HandleFunc("GET /api/v1/ai/context", s.aiContext)
 	mux.HandleFunc("POST /api/v1/ai/proposals", s.generateProposals)
 	mux.HandleFunc("POST /api/v1/ai/proposals/apply", s.applyProposal)

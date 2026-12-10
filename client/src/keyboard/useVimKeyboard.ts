@@ -42,6 +42,7 @@ export interface VimHandlers {
   onTogglePin: () => void;
   onEditTask: (selected: string | null) => void;
   onNow: () => void;
+  onAI: () => void;
   onNudge: (direction: "h" | "j" | "k" | "l", step: number) => void;
   onMoveMode: (enabled: boolean) => void;
   onZoom: (factor: number) => void;
@@ -184,6 +185,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "now-open":
           h.onNow();
+          break;
+        case "ai-open":
+          h.onAI();
           break;
         case "nudge":
           h.onNudge(command.direction, command.step);

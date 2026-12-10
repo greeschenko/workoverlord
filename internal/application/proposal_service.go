@@ -36,6 +36,22 @@ func (s *ProposalService) Context(ctx context.Context, tier domain.AITier) (doma
 	return domain.BuildAIContext(vals, tier)
 }
 
+// AIStatus describes the configured proposal provider without exposing any
+// credentials. It lets clients show whether AI is available and which privacy
+// tier its context is pruned for.
+type AIStatus struct {
+	Configured bool   `json:"configured"`
+	Provider   string `json:"provider,omitempty"`
+	Tier       string `json:"tier,omitempty"`
+}
+
+func (s *ProposalService) Status() AIStatus {
+	if s.ai == nil {
+		return AIStatus{}
+	}
+	return AIStatus{Configured: true, Provider: s.ai.Name(), Tier: string(s.ai.Tier())}
+}
+
 // Generate asks the configured provider for proposals. The context is pruned
 // to the provider's own tier — where the data physically travels is the
 // boundary, so nothing can leak across it. Read-only: returning proposals
@@ -48,7 +64,11 @@ func (s *ProposalService) Generate(ctx context.Context, goal string) (*repositor
 	if err != nil {
 		return nil, err
 	}
-	return s.ai.Propose(ctx, repository.AIRequest{Tier: s.ai.Tier(), Context: actx.Notes, Goal: goal})
+	res, err := s.ai.Propose(ctx, repository.AIRequest{Tier: s.ai.Tier(), Context: actx.Notes, Goal: goal})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", domain.ErrAIUnavailable, err)
+	}
+	return res, nil
 }
 
 // ApplyTask validates an AI task proposal against live state, then applies its

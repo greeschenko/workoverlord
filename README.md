@@ -23,7 +23,7 @@
 <p align="center">
   <img src="docs/screenshots/demo.gif" width="920" alt="WorkOverlord demo: mind map with the detail panel, search, command palette, properties and the markdown body editor">
 </p>
-<p align="center"><em>Demo data: overview → what now → search → command palette → properties → body editor.</em></p>
+<p align="center"><em>Demo data: overview → what now → AI proposals → search → command palette → properties → body editor.</em></p>
 
 <details>
 <summary>Static screenshots</summary>
@@ -31,10 +31,12 @@
 | Overview | What should I do now? |
 |:--:|:--:|
 | <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and the detail panel showing tags, relations, attachments and a work session"> | <img src="docs/screenshots/now.png" width="620" alt="Scheduler overlay ranking actionable tasks with reasons and scores"> |
-| **Search** | **Command palette** |
-| <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> | <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> |
-| **Properties** | **Body editor** |
-| <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> | <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> |
+| **AI proposals** | **Search** |
+| <img src="docs/screenshots/ai.png" width="620" alt="AI proposals dialog with task and plan suggestions, provider status and apply actions"> | <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> |
+| **Command palette** | **Properties** |
+| <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> | <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> |
+| **Body editor** | |
+| <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> | |
 
 </details>
 
@@ -72,6 +74,14 @@ DB_PATH=/path/to/workoverlord.db      # or :memory: for a transient DB
 BLOB_DIR=/path/to/blobs               # attachment bytes (content-addressed)
 MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
 ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mode
+AI_PROVIDER=none                      # none | ollama | openai | stub
+AI_TIER=                              # local | cloud (provider default otherwise)
+OLLAMA_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=llama3.1
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_API_KEY=                       # required for AI_PROVIDER=openai
+AI_TIMEOUT=60s
 ```
 
 ## Install a release
@@ -110,8 +120,8 @@ confirmation.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **108
-tests** across thirteen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **111
+tests** across fourteen specs:
 
 | Spec | Covers |
 |---|---|
@@ -124,6 +134,7 @@ tests** across thirteen specs:
 | `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now projection, blocked explanations, task attributes/full replacement, clear due/recurrence, execution session, materialized instances, goal next action |
+| `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, apply |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
@@ -231,7 +242,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 108 real-browser tests against the compiled binary
+make acceptance       # 111 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -321,6 +332,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
 | `GET` | `/api/v1/search?q&type&tag&limit` | full-text search (recall in store, ranking a domain rule) |
 | `GET` | `/api/v1/goals/{id}/next?limit` | derived next action per goal (goal depth) |
+| `GET` | `/api/v1/ai/status` | configured provider + privacy tier |
 | `GET` | `/api/v1/ai/context?tier=local\|cloud` | privacy-pruned prompt snapshot for an AI tier |
 | `POST` | `/api/v1/ai/proposals` | generate proposals from the pruned context (read-only) |
 | `POST` | `/api/v1/ai/proposals/apply` | validate + apply one proposal (`kind` = `task` \| `plan`) |
@@ -438,7 +450,15 @@ Providers are pluggable: the reference `Stub` adapter demonstrates the port
 deterministically; real Ollama/OpenAI clients implement the same interface.
 With no provider configured, generation fails closed with `ai_unavailable`
 (503); **applying** never depends on a provider. `GET /api/v1/ai/context?tier=`
-lets clients and audits preview the pruning before anything reaches a model.
+lets clients and audits preview the pruning before anything reaches a model;
+`GET /api/v1/ai/status` reports whether a provider is configured and its tier
+without exposing credentials.
+
+Providers are configured by env: `AI_PROVIDER=ollama` (local, `OLLAMA_URL`,
+`OLLAMA_MODEL`), `AI_PROVIDER=openai` (OpenAI-compatible, `OPENAI_BASE_URL`,
+`OPENAI_MODEL`, required `OPENAI_API_KEY`) or `AI_PROVIDER=stub` for
+deterministic demos/tests. `AI_TIER` can override the provider's default
+travel tier; `AI_TIMEOUT` bounds each request.
 
 ## Architecture
 
@@ -538,26 +558,18 @@ editor selection/command line, pinned positions, privacy locks and
 `gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests). Stage 26 (done):
 task workflow — `W` now projection with reasons/filters, `a` task attributes
 (full replacement), execution sessions/history, recurring instances, and goal
-next action (108 acceptance tests).
+next action (111 acceptance tests). Stage 27 (done): AI proposals — Ollama /
+OpenAI-compatible / stub providers, tier-pruned context preview and apply flow
+in the client.
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
 
-- [ ] **AI integration (next major step).** The backend is already
-      proposal-shaped and privacy-aware: `repository.AIClient`, tier-pruned
-      `/api/v1/ai/context`, read-only `/api/v1/ai/proposals` and a validated
-      apply path exist. What is still missing:
-  - [ ] a real provider adapter — local (Ollama / llama.cpp) and/or
-        cloud (OpenAI-compatible) — with env-based configuration, timeouts,
-        retries and an explicit tier declaration;
-  - [ ] a client UI for AI: request proposals for a goal, review them with
-        reasons, apply or reject one by one, and preview exactly which notes a
-        tier may see (privacy badges, `cloud-forbidden` clearly excluded);
-  - [ ] provider contract tests + an acceptance flow using the deterministic
-        `Stub` provider, and a hard rule that AI never writes state directly.
-
-  Today **no provider is configured**, so generation fails closed with
-  `ai_unavailable` (503); context preview and applying proposals already work.
+- [ ] **AI follow-ups (optional).** Stage 27 ships local Ollama, an
+      OpenAI-compatible provider and the deterministic stub, with tier-pruned
+      context preview and proposal apply. Future work could add streaming,
+      tool calls, token budgeting and more provider presets — while keeping
+      AI proposals read-only and human-applied.
 - [ ] **Code signing / notarization** — Apple Developer ID + Windows signing so
       Gatekeeper/SmartScreen warnings disappear.
 - [ ] **Backup / export** — one-click archive of `workoverlord.db` + `blobs/`,

@@ -138,6 +138,16 @@ test("capture README screenshots", async ({ page, request }) => {
   await expect(page.locator(".MuiModal-root")).toHaveCount(0);
   await page.getByTestId("status-mode").click();
 
+  // AI proposals (stub provider in the screenshot server).
+  await page.keyboard.press("I");
+  await expect(page.getByTestId("ai-dialog")).toBeVisible();
+  await page.getByTestId("ai-generate").click();
+  await expect(page.getByTestId("ai-task-proposal")).toBeVisible();
+  await shot(page, "ai.png");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".MuiModal-root")).toHaveCount(0);
+  await page.getByTestId("status-mode").click();
+
   // 3. Search overlay with the docs-tagged notes.
   await page.keyboard.press("Escape");
   await page.keyboard.press("/");

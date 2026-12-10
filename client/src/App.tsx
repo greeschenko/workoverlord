@@ -24,6 +24,7 @@ import { centerOn } from "./keyboard/navigate";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
+import { AIDialog } from "./ui/AIDialog";
 import { CommandBar } from "./ui/CommandBar";
 import { HelpDialog } from "./ui/HelpDialog";
 import { Lightbox } from "./ui/Lightbox";
@@ -91,6 +92,7 @@ export default function App() {
   const [taskEditFor, setTaskEditFor] = useState<string | null>(null);
   const [nowOpen, setNowOpen] = useState(false);
   const [nowGoalID, setNowGoalID] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -819,6 +821,8 @@ export default function App() {
     setNowOpen(true);
   }, []);
 
+  const openAI = useCallback(() => setAiOpen(true), []);
+
   const openGoalNext = useCallback((noteID: string) => {
     setNowGoalID(noteID);
     setNowOpen(true);
@@ -1036,6 +1040,7 @@ export default function App() {
       },
       onEditTask: startEditTask,
       onNow: openNow,
+      onAI: openAI,
       onNudge: nudge,
       onMoveMode: () => {},
       onZoom: zoomBy,
@@ -1103,6 +1108,7 @@ export default function App() {
     },
     editTask: () => startEditTask(selected),
     now: openNow,
+    ai: openAI,
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
     previewBody: () => startPreviewBody(selected),
@@ -1337,6 +1343,19 @@ export default function App() {
         goal={nowGoalID ? index?.notes.get(nowGoalID) ?? null : null}
         onPick={pickNow}
         onClose={() => setNowOpen(false)}
+      />
+      <AIDialog
+        open={aiOpen}
+        goal={
+          selected && index?.notes.get(parseNodeKey(selected).id)?.type === "goal"
+            ? index?.notes.get(parseNodeKey(selected).id) ?? null
+            : null
+        }
+        notes={index ? [...index.notes.values()] : []}
+        onApplied={() => {
+          void load();
+        }}
+        onClose={() => setAiOpen(false)}
       />
       <Suspense fallback={null}>
         <BodyEditorDialog

@@ -1,4 +1,7 @@
 import type {
+  AIContext,
+  AIProposeResult,
+  AIStatus,
   Attachment,
   CanvasNodeInput,
   Execution,
@@ -6,8 +9,10 @@ import type {
   GraphSnapshot,
   NowResult,
   Note,
+  PlanProposal,
   TaskAttributes,
   TaskInstance,
+  TaskProposal,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -192,6 +197,38 @@ export const api = {
 
   reopenExecution(id: string): Promise<Execution> {
     return request(`/executions/${encodeURIComponent(id)}/reopen`, { method: "POST" });
+  },
+
+  aiStatus(): Promise<AIStatus> {
+    return request("/ai/status");
+  },
+
+  aiContext(tier: "local" | "cloud"): Promise<AIContext> {
+    return request(`/ai/context?tier=${encodeURIComponent(tier)}`);
+  },
+
+  aiProposals(goal: string): Promise<AIProposeResult> {
+    return request("/ai/proposals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ goal }),
+    }).then((body) => (body as { proposals: AIProposeResult }).proposals);
+  },
+
+  applyTaskProposal(proposal: TaskProposal): Promise<Note> {
+    return request("/ai/proposals/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "task", ...proposal }),
+    }).then((body) => (body as { note: Note }).note);
+  },
+
+  applyPlanProposal(proposal: PlanProposal): Promise<Note> {
+    return request("/ai/proposals/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "plan", ...proposal }),
+    }).then((body) => (body as { note: Note }).note);
   },
 
   addRelation(from: string, to: string, kind: string): Promise<void> {
