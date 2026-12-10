@@ -134,18 +134,25 @@ func healthy(url string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-// openBrowser launches the default browser; on failure it logs the URL so the
-// user can open it manually (headless servers, minimal containers).
-func openBrowser(url string) {
-	var cmd *exec.Cmd
+// browserCommand builds the OS-specific command that opens url.
+func browserCommand(url string) *exec.Cmd {
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", url)
+		return exec.Command("open", url)
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	default:
-		cmd = exec.Command("xdg-open", url)
+		return exec.Command("xdg-open", url)
 	}
+}
+
+// openBrowser launches the default browser; on failure it logs the URL so the
+// user can open it manually (headless servers, minimal containers). The
+// launcher is detached from the server's process group, so Ctrl+C stops the
+// server but leaves the browser open.
+func openBrowser(url string) {
+	cmd := browserCommand(url)
+	detachBrowser(cmd)
 	if err := cmd.Start(); err != nil {
 		log.Printf("open %s in your browser (could not launch one: %v)", url, err)
 		return

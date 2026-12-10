@@ -54,7 +54,9 @@ make build                  # builds the SPA, embeds it, compiles ./bin/workover
 
 Or during development: `make run` (builds + starts, opens the browser).
 `http://127.0.0.1:8080` serves both the API and the UI. Launching a second
-copy detects the running instance and simply opens the browser again.
+copy detects the running instance and simply opens the browser again. Stopping
+the server (Ctrl+C) leaves the browser window open; only `--no-open` skips the
+launch entirely.
 
 Docker:
 
