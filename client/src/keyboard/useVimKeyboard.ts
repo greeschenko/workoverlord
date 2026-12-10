@@ -40,6 +40,8 @@ export interface VimHandlers {
     kind: "part_of" | "depends_on" | "related_to" | "derived_from",
   ) => void;
   onTogglePin: () => void;
+  onEditTask: (selected: string | null) => void;
+  onNow: () => void;
   onNudge: (direction: "h" | "j" | "k" | "l", step: number) => void;
   onMoveMode: (enabled: boolean) => void;
   onZoom: (factor: number) => void;
@@ -176,6 +178,12 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "toggle-pin":
           h.onTogglePin();
+          break;
+        case "edit-task":
+          h.onEditTask(ctx.selected);
+          break;
+        case "now-open":
+          h.onNow();
           break;
         case "nudge":
           h.onNudge(command.direction, command.step);

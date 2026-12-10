@@ -56,6 +56,11 @@ describe("vim engine — normal mode", () => {
     expect(run(["S"]).commands).toEqual([{ type: "toggle-pin" }]);
   });
 
+  test("a edits task attributes and W opens the now projection", () => {
+    expect(run(["a"]).commands).toEqual([{ type: "edit-task" }]);
+    expect(run(["W"]).commands).toEqual([{ type: "now-open" }]);
+  });
+
   test("g-prefixed relation shortcuts pick a kind", () => {
     expect(run(["g", "p"]).commands).toEqual([{ type: "relate-kind", kind: "part_of" }]);
     expect(run(["g", "d"]).commands).toEqual([{ type: "relate-kind", kind: "depends_on" }]);
@@ -63,9 +68,9 @@ describe("vim engine — normal mode", () => {
     expect(run(["g", "f"]).commands).toEqual([{ type: "relate-kind", kind: "derived_from" }]);
   });
 
-  test("Ctrl+a arranges; plain a does nothing", () => {
+  test("Ctrl+a arranges; plain a edits task attributes", () => {
     expect(run(["ctrl-a"]).commands).toEqual([{ type: "arrange" }]);
-    expect(run(["a"]).commands).toEqual([]);
+    expect(run(["a"]).commands).toEqual([{ type: "edit-task" }]);
   });
 
   test("f, R, Enter, Space and Escape map to commands", () => {

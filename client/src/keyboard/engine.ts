@@ -43,6 +43,8 @@ export type Command =
   | { type: "relate" }
   | { type: "relate-kind"; kind: "part_of" | "depends_on" | "related_to" | "derived_from" }
   | { type: "toggle-pin" }
+  | { type: "edit-task" }
+  | { type: "now-open" }
   | { type: "nudge"; direction: Direction; step: number }
   | { type: "move-mode"; enabled: boolean }
   | { type: "zoom-in" }
@@ -174,6 +176,10 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "undo" }] };
     case "S":
       return { state: reset(state), commands: [{ type: "toggle-pin" }] };
+    case "a":
+      return { state: reset(state), commands: [{ type: "edit-task" }] };
+    case "W":
+      return { state: reset(state), commands: [{ type: "now-open" }] };
     case ":":
       return { state: reset(state), commands: [{ type: "command-open" }] };
     case "V":

@@ -4,7 +4,7 @@ import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
 import { api } from "./api/client";
-import type { GraphSnapshot } from "./api/types";
+import type { GraphSnapshot, TaskAttributes } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { CanvasView } from "./canvas/CanvasView";
 import type { CommandContext } from "./commands/registry";
@@ -31,12 +31,14 @@ import type { PickerItem } from "./ui/ListPicker";
 import { MarkdownPreviewDialog } from "./ui/MarkdownPreviewDialog";
 import { MoveDialog } from "./ui/MoveDialog";
 import { NodeDrawer } from "./ui/NodeDrawer";
+import { NowDialog } from "./ui/NowDialog";
 import { PropertiesDialog } from "./ui/PropertiesDialog";
 import { RelateDialog, type RelatableKind } from "./ui/RelateDialog";
 import { RenameBar } from "./ui/RenameBar";
 import { SearchBar } from "./ui/SearchBar";
 import { StatusBar } from "./ui/StatusBar";
 import { TagsBar } from "./ui/TagsBar";
+import { TaskDialog } from "./ui/TaskDialog";
 import { allTags as collectTags } from "./model/tags";
 
 // CodeMirror only loads when the body editor opens, keeping the initial
@@ -86,6 +88,9 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [propertiesFor, setPropertiesFor] = useState<string | null>(null);
   const [bodyPreviewFor, setBodyPreviewFor] = useState<string | null>(null);
+  const [taskEditFor, setTaskEditFor] = useState<string | null>(null);
+  const [nowOpen, setNowOpen] = useState(false);
+  const [nowGoalID, setNowGoalID] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -740,6 +745,62 @@ export default function App() {
     [index],
   );
 
+  const startEditTask = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (id && index?.notes.get(id)?.task) setTaskEditFor(id);
+    },
+    [index],
+  );
+
+  const saveTask = useCallback(
+    async (task: TaskAttributes) => {
+      const id = taskEditFor;
+      if (!id) return;
+      const previous = index?.notes.get(id)?.task;
+      if (!previous) return;
+      setTaskEditFor(null);
+      setBusy(true);
+      try {
+        await api.replaceTask(id, task);
+        pushUndo({
+          label: "task",
+          undo: async () => {
+            await api.replaceTask(id, previous);
+          },
+        });
+        await load();
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [taskEditFor, index, load, pushUndo],
+  );
+
+  const openNow = useCallback(() => {
+    setNowGoalID(null);
+    setNowOpen(true);
+  }, []);
+
+  const openGoalNext = useCallback((noteID: string) => {
+    setNowGoalID(noteID);
+    setNowOpen(true);
+  }, []);
+
+  const pickNow = useCallback(
+    (noteID: string) => {
+      const key = noteNodeKey(noteID);
+      setNowOpen(false);
+      selectOnly(key);
+      setPanelOpen(true);
+      focusOn(key);
+    },
+    [selectOnly, focusOn],
+  );
+
   const changeType = useCallback(
     async (noteID: string, noteType: string) => {
       setPropertiesFor(null);
@@ -939,6 +1000,8 @@ export default function App() {
       onTogglePin: () => {
         void togglePin();
       },
+      onEditTask: startEditTask,
+      onNow: openNow,
       onNudge: nudge,
       onMoveMode: () => {},
       onZoom: zoomBy,
@@ -1004,6 +1067,8 @@ export default function App() {
     togglePin: () => {
       void togglePin();
     },
+    editTask: () => startEditTask(selected),
+    now: openNow,
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
     previewBody: () => startPreviewBody(selected),
@@ -1089,6 +1154,8 @@ export default function App() {
               onTogglePin: () => {
                 void togglePin();
               },
+              onTask: (noteID) => setTaskEditFor(noteID),
+              onGoalNext: (noteID) => openGoalNext(noteID),
               onRename: (noteID) => setRename({ id: noteID, value: index.notes.get(noteID)?.title ?? "" }),
               onEditBody: (noteID) => setBodyEdit({ id: noteID }),
               onEditTags: (noteID) =>
@@ -1221,6 +1288,20 @@ export default function App() {
         title={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.title ?? "Note" : "Note"}
         body={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.body ?? "" : ""}
         onClose={() => setBodyPreviewFor(null)}
+      />
+      <TaskDialog
+        open={!!taskEditFor}
+        note={taskEditFor ? index?.notes.get(taskEditFor) ?? null : null}
+        onSave={(task) => {
+          void saveTask(task);
+        }}
+        onClose={() => setTaskEditFor(null)}
+      />
+      <NowDialog
+        open={nowOpen}
+        goal={nowGoalID ? index?.notes.get(nowGoalID) ?? null : null}
+        onPick={pickNow}
+        onClose={() => setNowOpen(false)}
       />
       <Suspense fallback={null}>
         <BodyEditorDialog

@@ -52,3 +52,18 @@ func TestPatchTaskValidation(t *testing.T) {
 		t.Fatalf("invalid importance: expected 400 invalid_task, got %d %+v", rec.Code, resp)
 	}
 }
+
+func TestPutReplacesTaskAndCanClearOptionalFields(t *testing.T) {
+	h := newServer(t)
+	id, _ := createNote(t, h, `{"type":"task","title":"T","task":{"status":"pending","importance":3,"effort_min":30,"due_at":"2026-10-05T12:00:00Z"}}`)
+
+	rec, resp := do(t, h, "PUT", "/api/v1/notes/"+id+"/task", `{"status":"in_progress","importance":4,"effort_min":0}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: %d body=%s", rec.Code, rec.Body.String())
+	}
+	task := resp["task"].(map[string]any)
+	if task["status"] != "in_progress" || task["importance"] != float64(4) ||
+		task["effort_min"] != float64(0) || task["due_at"] != nil {
+		t.Fatalf("full replacement wrong: %+v", task)
+	}
+}

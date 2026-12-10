@@ -78,6 +78,21 @@ func (s *Server) updateNote(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, n)
 }
 
+// replaceTask applies wholesale task attributes (including clearing optional
+// fields): PUT /api/v1/notes/{id}/task.
+func (s *Server) replaceTask(w http.ResponseWriter, r *http.Request) {
+	var in domain.TaskAttributes
+	if err := decodeJSON(w, r, &in); err != nil {
+		return
+	}
+	n, err := s.svc.Notes.ReplaceTask(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
 func (s *Server) deleteNote(w http.ResponseWriter, r *http.Request) {
 	if err := s.svc.Notes.SoftDeleteNote(r.Context(), r.PathValue("id")); err != nil {
 		writeError(w, err)

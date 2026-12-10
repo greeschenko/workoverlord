@@ -129,7 +129,16 @@ test("capture README screenshots", async ({ page, request }) => {
   await expect(page.getByTestId("node-panel")).toContainText("ATTACHMENTS (1)");
   await shot(page, "overview.png");
 
-  // 2. Search overlay with the docs-tagged notes.
+  // 2. Scheduler projection.
+  await page.keyboard.press("W");
+  await expect(page.getByTestId("now-dialog")).toBeVisible();
+  await expect(page.getByTestId("now-candidate").first()).toBeVisible();
+  await shot(page, "now.png");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".MuiModal-root")).toHaveCount(0);
+  await page.getByTestId("status-mode").click();
+
+  // 3. Search overlay with the docs-tagged notes.
   await page.keyboard.press("Escape");
   await page.keyboard.press("/");
   await page.getByTestId("picker-input").fill("docs");
@@ -137,14 +146,14 @@ test("capture README screenshots", async ({ page, request }) => {
   await shot(page, "search.png");
   await page.keyboard.press("Escape");
 
-  // 3. Command palette with creation commands and shortcuts.
+  // 4. Command palette with creation commands and shortcuts.
   await page.keyboard.press(":");
   await page.getByTestId("picker-input").fill("new");
   await expect(page.getByTestId("picker-item").filter({ hasText: "New sibling note" })).toBeVisible();
   await shot(page, "palette.png");
   await page.keyboard.press("Escape");
 
-  // 4. Properties dialog for a task.
+  // 5. Properties dialog for a task.
   await selectBySearch(page, publish.title);
   await page.keyboard.press("P");
   await expect(page.getByTestId("picker-item").filter({ hasText: "privacy · local-ai" })).toBeVisible();
@@ -153,7 +162,7 @@ test("capture README screenshots", async ({ page, request }) => {
   await expect(page.locator(".MuiModal-root")).toHaveCount(0);
   await page.getByTestId("status-mode").click(); // release dialog focus before Vim keys
 
-  // 5. Markdown body editor with vim status.
+  // 6. Markdown body editor with vim status.
   await selectBySearch(page, docs.title);
   await page.keyboard.press("e");
   await expect(page.locator(".cm-content")).toBeVisible();

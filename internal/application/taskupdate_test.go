@@ -63,6 +63,35 @@ func TestUpdateNoteTaskCombinedWithFields(t *testing.T) {
 	}
 }
 
+func TestReplaceTaskClearsDueAndRecurrence(t *testing.T) {
+	svc, store := newApp(t)
+	ctx := context.Background()
+	due := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	n, _ := domain.NewNote("replace", domain.NoteTypeTask, "Replace me")
+	n.Task = &domain.TaskAttributes{
+		Status: domain.TaskStatusPending, Importance: 3, DueAt: &due,
+		Recurrence: &domain.Recurrence{Frequency: domain.FrequencyWeekly, Interval: 1},
+	}
+	if err := store.Create(ctx, n); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := svc.Notes.ReplaceTask(ctx, "replace", domain.TaskAttributes{
+		Status: domain.TaskStatusInProgress, Importance: 4, EffortMin: 0,
+	})
+	if err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	if got.Task.Status != domain.TaskStatusInProgress || got.Task.Importance != 4 ||
+		got.Task.EffortMin != 0 || got.Task.DueAt != nil || got.Task.Recurrence != nil {
+		t.Fatalf("full replacement must clear due/recurrence: %+v", got.Task)
+	}
+
+	if _, err := svc.Notes.ReplaceTask(ctx, "replace", domain.TaskAttributes{}); err == nil {
+		t.Fatal("zero attributes must be rejected by task validation")
+	}
+}
+
 func TestPromoteNoteMergesAllProvidedAttributes(t *testing.T) {
 	svc, store := newApp(t)
 	ctx := context.Background()

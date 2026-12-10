@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import type { Attachment, GraphSnapshot, Note } from "../src/api/types";
+import type { Attachment, GraphSnapshot, Note, TaskAttributes } from "../src/api/types";
 
 export interface Vec {
   x: number;
@@ -12,6 +12,7 @@ export interface NewNoteInput {
   body?: string;
   tags?: string[];
   privacy?: string;
+  task?: TaskAttributes;
 }
 
 export interface FileInput {
@@ -59,6 +60,7 @@ export async function createNote(
       body: input.body ?? "",
       tags: input.tags ?? [],
       ...(input.privacy ? { privacy: input.privacy } : {}),
+      ...(input.task ? { task: input.task } : {}),
     },
   });
   expect(res.status(), await res.text()).toBe(201);

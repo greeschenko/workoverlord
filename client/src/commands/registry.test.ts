@@ -23,6 +23,8 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     editTags: noop,
     relate: noop,
     togglePin: noop,
+    editTask: noop,
+    now: noop,
     help: noop,
     properties: noop,
     previewBody: noop,

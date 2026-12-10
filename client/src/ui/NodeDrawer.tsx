@@ -36,6 +36,8 @@ import {
 } from "../model/links";
 import { ListPicker, type PickerItem } from "./ListPicker";
 import { MarkdownBody } from "./MarkdownBody";
+import { TaskRuntime } from "./TaskRuntime";
+import { TaskSchedule } from "./TaskSchedule";
 
 export interface NodeActions {
   busy: boolean;
@@ -43,6 +45,8 @@ export interface NodeActions {
   onLink: (attachmentID: string, noteID: string) => void;
   onUnlink: (attachmentID: string, noteID: string) => void;
   onTogglePin: () => void;
+  onTask: (noteID: string) => void;
+  onGoalNext: (noteID: string) => void;
   onRename: (noteID: string) => void;
   onEditBody: (noteID: string) => void;
   onEditTags: (noteID: string) => void;
@@ -179,6 +183,9 @@ function NoteDetails({ note, index, pinned, actions }: { note: Note; index: Grap
         </Box>
       )}
 
+      {note.task && <TaskRuntime note={note} />}
+      {note.task && <TaskSchedule note={note} />}
+
       {note.body && (
         <Box
           sx={{
@@ -203,6 +210,25 @@ function NoteDetails({ note, index, pinned, actions }: { note: Note; index: Grap
         >
           {pinned ? "Unpin" : "Pin"}
         </Button>
+        {note.task && (
+          <Button
+            size="small"
+            disabled={actions.busy}
+            onClick={() => actions.onTask(note.id)}
+          >
+            Task
+          </Button>
+        )}
+        {note.type === "goal" && (
+          <Button
+            size="small"
+            disabled={actions.busy}
+            onClick={() => actions.onGoalNext(note.id)}
+            data-testid="goal-next"
+          >
+            Next action
+          </Button>
+        )}
         <Button
           size="small"
           startIcon={<EditIcon />}

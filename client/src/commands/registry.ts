@@ -24,6 +24,8 @@ export interface CommandContext {
   editTags: () => void;
   relate: () => void;
   togglePin: () => void;
+  editTask: () => void;
+  now: () => void;
   togglePanel: () => void;
   help: () => void;
   properties: () => void;
@@ -169,6 +171,21 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["stick", "freeze", "lock", "arrange", "layout"],
     needs: "selection",
     run: (ctx) => ctx.togglePin(),
+  },
+  {
+    id: "now",
+    label: "What should I do now?",
+    keys: "W",
+    keywords: ["schedule", "agenda", "next", "priority", "scheduler"],
+    run: (ctx) => ctx.now(),
+  },
+  {
+    id: "task-attributes",
+    label: "Edit task attributes",
+    keys: "a",
+    keywords: ["status", "importance", "effort", "due", "recurrence", "task"],
+    needs: "note",
+    run: (ctx) => ctx.editTask(),
   },
   {
     id: "properties",

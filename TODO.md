@@ -1043,6 +1043,26 @@ Purpose: close the issues found in the first full manual pass.
 - [x] Tests: 97 acceptance, 132 Vitest, Go suite; screenshots regenerated
 - [x] Verified: `make acceptance` 97/97, `tsc`, `go vet`, `gofmt`
 
+## Stage 26 — Task workflow UI ✅ done
+
+Purpose: surface the scheduler, task attributes, execution sessions, recurring
+instances and goal-next projection in the client.
+
+### Checklist
+
+- [x] `W` / palette: Now dialog over `/now` with scores, reasons, filters and
+      excluded list; selecting a candidate centres the note
+- [x] Goal panel → Next action over `/goals/{id}/next`
+- [x] `PUT /notes/{id}/task` full replacement (clears due/recurrence) with
+      instance resync; `a` task dialog for status/importance/effort/due/
+      recurrence
+- [x] Panel execution session: start, live elapsed, done/defer/cancel, reopen,
+      recent history
+- [x] Recurring task panel: materialize, list, complete/cancel instances
+- [x] Help/palette/README/API docs; Now screenshot + six-frame demo GIF
+- [x] Tests: 104 acceptance, 139 Vitest, Go replacement endpoint tests
+- [x] Verified: `make acceptance` 104/104, `tsc`, `go vet`, `gofmt`
+
 ## Backlog / decisions
 
 ### Resolved

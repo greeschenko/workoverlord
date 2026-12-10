@@ -1,4 +1,14 @@
-import type { Attachment, CanvasNodeInput, GraphSnapshot, Note } from "./types";
+import type {
+  Attachment,
+  CanvasNodeInput,
+  Execution,
+  GoalNextResult,
+  GraphSnapshot,
+  NowResult,
+  Note,
+  TaskAttributes,
+  TaskInstance,
+} from "./types";
 
 const BASE = "/api/v1";
 
@@ -107,6 +117,77 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type }),
     });
+  },
+
+  replaceTask(id: string, task: TaskAttributes): Promise<Note> {
+    return request(`/notes/${encodeURIComponent(id)}/task`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(task),
+    });
+  },
+
+  now(params: { limit?: number; tags?: string[]; availableMinutes?: number } = {}): Promise<NowResult> {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    if (params.tags && params.tags.length > 0) query.set("tags", params.tags.join(","));
+    if (params.availableMinutes !== undefined) {
+      query.set("available_minutes", String(params.availableMinutes));
+    }
+    const qs = query.toString();
+    return request(`/now${qs ? `?${qs}` : ""}`);
+  },
+
+  goalNext(id: string, limit?: number): Promise<GoalNextResult> {
+    const qs = limit !== undefined ? `?limit=${limit}` : "";
+    return request(`/goals/${encodeURIComponent(id)}/next${qs}`);
+  },
+
+  listInstances(noteID: string): Promise<TaskInstance[]> {
+    return request(`/notes/${encodeURIComponent(noteID)}/instances`).then(
+      (body) => (body as { instances: TaskInstance[] }).instances,
+    );
+  },
+
+  materializeInstances(noteID: string, horizon?: string): Promise<TaskInstance[]> {
+    const qs = horizon ? `?horizon=${encodeURIComponent(horizon)}` : "";
+    return request(`/notes/${encodeURIComponent(noteID)}/instances/materialize${qs}`, {
+      method: "POST",
+    }).then((body) => (body as { instances: TaskInstance[] }).instances);
+  },
+
+  completeInstance(id: string): Promise<TaskInstance> {
+    return request(`/instances/${encodeURIComponent(id)}/complete`, { method: "POST" });
+  },
+
+  cancelInstance(id: string): Promise<TaskInstance> {
+    return request(`/instances/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+  },
+
+  listExecutions(noteID: string): Promise<Execution[]> {
+    return request(`/notes/${encodeURIComponent(noteID)}/executions`).then(
+      (body) => (body as { executions: Execution[] }).executions,
+    );
+  },
+
+  startExecution(noteID: string): Promise<Execution> {
+    return request(`/notes/${encodeURIComponent(noteID)}/executions`, { method: "POST" });
+  },
+
+  endExecution(
+    noteID: string,
+    status: "done" | "cancelled" | "deferred",
+    effortMin: number,
+  ): Promise<Execution> {
+    return request(`/notes/${encodeURIComponent(noteID)}/executions/end`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, effort_min: effortMin }),
+    });
+  },
+
+  reopenExecution(id: string): Promise<Execution> {
+    return request(`/executions/${encodeURIComponent(id)}/reopen`, { method: "POST" });
   },
 
   addRelation(from: string, to: string, kind: string): Promise<void> {

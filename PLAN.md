@@ -668,6 +668,28 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 97/97, `tsc`, Vitest 132, Go tests/vet/gofmt,
   regenerated screenshots + animated tour.
 
+## Stage 26 — Task workflow UI ✅ (done)
+
+- **What now?** (`W`): a dialog over `GET /api/v1/now` renders ranked candidates
+  with score, type/status and humanized reasons; context-tag / available-minute
+  filters, refresh, and an expandable excluded list. Picking a candidate
+  selects and centres the note.
+- **Goal next action**: a goal's panel button opens the same projection over
+  `GET /api/v1/goals/{id}/next`.
+- **Task attributes** (`a`): status, importance, effort, due and recurrence via
+  a full-replacement endpoint (`PUT /api/v1/notes/{id}/task`) so optional fields
+  can be cleared; PATCH merge semantics remain unchanged for compatibility.
+- **Executions**: the task panel starts a session, shows a live elapsed timer,
+  finishes it as done/deferred/cancelled, reopens deferred sessions and lists
+  recent history. Execution stats then feed the scheduler ranking.
+- **Recurring tasks**: the panel materializes occurrences and lists/completes/
+  cancels recent instances.
+- **Keyboard/docs**: `W`, `a`, palette entries, HelpDialog; README/API and
+  screenshots (including a `now.png` tour frame).
+- **Tests**: 7 new Playwright scenarios (**104 total**), task form/scheduler
+  display unit tests (**139 Vitest**), Go tests for wholesale task replacement.
+- **Verified**: `make acceptance` 104/104, `tsc`, Vitest, Go tests/vet/gofmt.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

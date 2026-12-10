@@ -160,7 +160,36 @@ func (s *NoteService) UpdateNote(ctx context.Context, id string, in UpdateNoteIn
 	return n, nil
 }
 
-// SoftDeleteNote marks a note deleted; its relations survive.
+// ReplaceTask applies a wholesale new set of task attributes, including
+// clearing optional fields (due date, recurrence) that PATCH's merge semantics
+// cannot target. A recurrence/due change resyncs materialized instances.
+func (s *NoteService) ReplaceTask(ctx context.Context, id string, ta domain.TaskAttributes) (*domain.Note, error) {
+	n, err := s.store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if n.IsDeleted() {
+		return nil, fmt.Errorf("%w", domain.ErrNoteDeleted)
+	}
+	if n.Task == nil {
+		return nil, fmt.Errorf("%w", domain.ErrNotActionable)
+	}
+	oldRec, oldDue := n.Task.Recurrence, n.Task.DueAt
+	if err := n.UpdateTask(ta); err != nil {
+		return nil, err
+	}
+	if err := s.store.Update(ctx, n); err != nil {
+		return nil, err
+	}
+	if (oldRec != nil || n.Task.Recurrence != nil) &&
+		(!recurrencesEqual(oldRec, n.Task.Recurrence) || !dueTimesEqual(oldDue, n.Task.DueAt)) {
+		if err := s.resyncInstances(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	return n, nil
+}
+
 func (s *NoteService) SoftDeleteNote(ctx context.Context, id string) error {
 	return s.store.SoftDelete(ctx, id, s.now())
 }

@@ -48,6 +48,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ["i", "rename"],
       ["t", "edit tags"],
+      ["a", "task attributes (status, importance, effort, due, recurrence)"],
       ["e", "edit the markdown body"],
       ["p", "preview the formatted body"],
       ["o / O / Tab", "new sibling / root / child"],
@@ -57,6 +58,13 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["gp / gd / gr / gf", "relate part_of / depends_on / related_to / derived_from"],
       ["P", "note properties (type & privacy)"],
       ["u", "undo the last edit"],
+    ],
+  },
+  {
+    title: "Scheduler",
+    rows: [
+      ["W", "what should I do now?"],
+      ["goal → Next action", "ranked next actions for a goal"],
     ],
   },
   {

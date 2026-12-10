@@ -57,6 +57,60 @@ export interface AttachmentLink {
   created_at: string;
 }
 
+export interface Score {
+  importance: number;
+  urgency: number;
+  unblocks: number;
+  goal_relevance: number;
+  effort_fit: number;
+  total: number;
+}
+
+export interface NowCandidate {
+  note: Note;
+  score: Score;
+  reasons: string[];
+}
+
+export interface NowExcluded {
+  note: Note;
+  reason: string;
+}
+
+export interface NowResult {
+  candidates: NowCandidate[];
+  excluded: NowExcluded[];
+  generated_at: string;
+}
+
+export interface GoalNextResult {
+  goal: Note;
+  generated_at: string;
+  candidates: NowCandidate[];
+  excluded: NowExcluded[];
+}
+
+export interface TaskInstance {
+  id: string;
+  note_id: string;
+  due_at: string;
+  status: string;
+  override: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Execution {
+  id: string;
+  note_id: string;
+  status: "open" | "done" | "cancelled" | "deferred";
+  effort_min: number;
+  started_at: string;
+  ended_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export type CanvasNodeKind = "note" | "attachment";
 
 export interface CanvasNode {

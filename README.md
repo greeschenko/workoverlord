@@ -23,18 +23,18 @@
 <p align="center">
   <img src="docs/screenshots/demo.gif" width="920" alt="WorkOverlord demo: mind map with the detail panel, search, command palette, properties and the markdown body editor">
 </p>
-<p align="center"><em>Demo data: overview → search → command palette → properties → body editor.</em></p>
+<p align="center"><em>Demo data: overview → what now → search → command palette → properties → body editor.</em></p>
 
 <details>
 <summary>Static screenshots</summary>
 
-| Overview | Search |
+| Overview | What should I do now? |
 |:--:|:--:|
-| <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and the detail panel showing tags, relations and attachments"> | <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> |
-| **Command palette** | **Properties** |
-| <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> | <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> |
-| **Body editor** | |
-| <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> | |
+| <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and the detail panel showing tags, relations, attachments and a work session"> | <img src="docs/screenshots/now.png" width="620" alt="Scheduler overlay ranking actionable tasks with reasons and scores"> |
+| **Search** | **Command palette** |
+| <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> | <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> |
+| **Properties** | **Body editor** |
+| <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> | <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> |
 
 </details>
 
@@ -110,8 +110,8 @@ confirmation.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **97
-tests** across twelve specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **104
+tests** across thirteen specs:
 
 | Spec | Covers |
 |---|---|
@@ -123,6 +123,7 @@ tests** across twelve specs:
 | `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, panel-aware centring, whole-map vs subtree arrange |
 | `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
+| `task-workflow` | `W` now projection, blocked explanations, task attributes/full replacement, clear due/recurrence, execution session, materialized instances, goal next action |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
@@ -210,6 +211,14 @@ attachment rows with **Preview** (lightbox with wheel zoom and pan) and
 nodes stay where you put them through `Ctrl+a` (whole map or subtree arrange)
 and show a pin marker. Attachments remain untouched by undo.
 
+Task workflow: `W` opens **What should I do now?** — the ranked `/now`
+projection with scores and reasons, optional context-tag/available-minutes
+filters, and an excluded list; choosing a candidate selects and centres it.
+`a` edits a task's status, importance, effort, due date and recurrence via a
+full replacement (so optional fields can be cleared). The panel can start/finish
+an execution session, show its history, materialize/complete recurring
+occurrences, and — on a goal — ask for its next ranked action.
+
 Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every **enabled**
 action with its shortcut, filtered by name or keyword, `Ctrl+j`/`Ctrl+k` or
 `↑`/`↓`/`Tab` to choose, `Ctrl+o` or `Enter` to run. The body editor understands
@@ -220,7 +229,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 97 real-browser tests against the compiled binary
+make acceptance       # 104 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -280,6 +289,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `DELETE` | `/api/v1/notes/{id}` | soft delete (relations survive) |
 | `POST` | `/api/v1/notes/{id}/restore` | undo a soft delete (id + relations live again) |
 | `PUT` | `/api/v1/notes/{id}/type` | convert the note type (task transitions guarded) |
+| `PUT` | `/api/v1/notes/{id}/task` | replace task attributes wholesale (can clear due/recurrence) |
 | `POST` | `/api/v1/notes/{id}/promote` | info → task |
 | `POST` | `/api/v1/notes/{id}/demote` | task → info (guarded) |
 | `PUT` | `/api/v1/relations` | add edge (validated) |
@@ -523,7 +533,10 @@ tour, and an explicit AI-integration TODO. Stage 25 (done): manual-testing
 fixes — background click clears, visible-start navigation, one-line search
 with scrolling, markdown in the panel and node footer type/tags, high-contrast
 editor selection/command line, pinned positions, privacy locks and
-`gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests).
+`gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests). Stage 26 (done):
+task workflow — `W` now projection with reasons/filters, `a` task attributes
+(full replacement), execution sessions/history, recurring instances, and goal
+next action (104 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
