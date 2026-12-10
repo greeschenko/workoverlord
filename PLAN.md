@@ -686,9 +686,9 @@ green with its own TDD red phase before the next begins.
   cancels recent instances.
 - **Keyboard/docs**: `W`, `a`, palette entries, HelpDialog; README/API and
   screenshots (including a `now.png` tour frame).
-- **Tests**: 7 new Playwright scenarios (**104 total**), task form/scheduler
+- **Tests**: 9 new Playwright scenarios (**106 total**), task form/scheduler
   display unit tests (**139 Vitest**), Go tests for wholesale task replacement.
-- **Verified**: `make acceptance` 104/104, `tsc`, Vitest, Go tests/vet/gofmt.
+- **Verified**: `make acceptance` 106/106, `tsc`, Vitest, Go tests/vet/gofmt.
 
 ## Cross-cutting concerns (deferred until needed)
 

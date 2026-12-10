@@ -748,7 +748,13 @@ export default function App() {
   const startEditTask = useCallback(
     (selectedKey: string | null) => {
       const id = noteIDFromKey(selectedKey);
-      if (id && index?.notes.get(id)?.task) setTaskEditFor(id);
+      const note = id ? index?.notes.get(id) : undefined;
+      if (!note) return;
+      // Attributes belong to task notes. On any other note, make `a` useful by
+      // opening the type picker (press P also works) instead of silently doing
+      // nothing.
+      if (note.task && id) setTaskEditFor(id);
+      else setPropertiesFor(note.id);
     },
     [index],
   );

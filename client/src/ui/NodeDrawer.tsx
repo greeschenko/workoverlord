@@ -215,8 +215,9 @@ function NoteDetails({ note, index, pinned, actions }: { note: Note; index: Grap
             size="small"
             disabled={actions.busy}
             onClick={() => actions.onTask(note.id)}
+            data-testid="task-edit"
           >
-            Task
+            Task attrs
           </Button>
         )}
         {note.type === "goal" && (

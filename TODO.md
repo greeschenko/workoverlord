@@ -1060,8 +1060,8 @@ instances and goal-next projection in the client.
       recent history
 - [x] Recurring task panel: materialize, list, complete/cancel instances
 - [x] Help/palette/README/API docs; Now screenshot + six-frame demo GIF
-- [x] Tests: 104 acceptance, 139 Vitest, Go replacement endpoint tests
-- [x] Verified: `make acceptance` 104/104, `tsc`, `go vet`, `gofmt`
+- [x] Tests: 106 acceptance, 139 Vitest, Go replacement endpoint tests
+- [x] Verified: `make acceptance` 106/106, `tsc`, `go vet`, `gofmt`
 
 ## Backlog / decisions
 

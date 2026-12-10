@@ -147,6 +147,22 @@ test.describe("task workflow: now, attributes, executions, schedule, goal next",
     await page.keyboard.press("Escape");
   });
 
+  test("a on a non-task opens the type picker instead of doing nothing", async ({ page }) => {
+    await openApp(page);
+    await selectBySearch(page, goal.title);
+    await page.keyboard.press("a");
+    await expect(page.getByText(`Properties — ${goal.title}`)).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
+  test("the panel Task attrs button opens the editor", async ({ page }) => {
+    await openApp(page);
+    await selectBySearch(page, editable.title);
+    await page.getByTestId("task-edit").click();
+    await expect(page.getByTestId("task-dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+  });
+
   test("a edits task attributes through a full replacement", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, editable.title);

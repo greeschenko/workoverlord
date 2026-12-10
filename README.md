@@ -110,7 +110,7 @@ confirmation.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **104
+(the embedded SPA, a throwaway database, port 8791). The suite is now **106
 tests** across thirteen specs:
 
 | Spec | Covers |
@@ -229,7 +229,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 104 real-browser tests against the compiled binary
+make acceptance       # 106 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -536,7 +536,7 @@ editor selection/command line, pinned positions, privacy locks and
 `gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests). Stage 26 (done):
 task workflow — `W` now projection with reasons/filters, `a` task attributes
 (full replacement), execution sessions/history, recurring instances, and goal
-next action (104 acceptance tests).
+next action (106 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
