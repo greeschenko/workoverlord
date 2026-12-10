@@ -717,6 +717,27 @@ green with its own TDD red phase before the next begins.
   demo GIF.
 - **Verified**: `make acceptance` 111/111, `tsc`, Vitest 139, Go tests/vet/gofmt.
 
+## Stage 28 — One-click backup ✅ (done)
+
+- **Consistent archive**: `GET /api/v1/admin/backup` streams a `.tar.gz`
+  containing `workoverlord.db` (taken with SQLite `VACUUM INTO`, WAL-safe),
+  every content-addressed blob under `blobs/`, and a `manifest.json`
+  (format/created_at/blob_count).
+- **Ports**: `repository.DatabaseBackup` is optional; the SQLite adapter
+  implements it, memory stores do not. The application `BackupService` streams
+  the archive without mutating state.
+- **UI**: toolbar **Backup** button and `B` shortcut trigger a browser download
+  with a timestamped filename; Help/README document it.
+- **Restore**: documented stop-server → extract → run with `DB_PATH`/`BLOB_DIR`;
+  the previous data directory is kept until verified. No destructive in-app
+  import endpoint.
+- **Security**: localhost-by-default app; the archive endpoint is unauthenticated
+  like the rest of the local app, and README warns to put auth in front when
+  exposing `ADDR`.
+- **Tests**: Go archive test (SQLite header, manifest, blob bytes), Playwright
+  download tests for toolbar and `B`, full acceptance **113**.
+- **Verified**: `make acceptance` 113/113, `tsc`, Vitest 139, Go tests/vet/gofmt.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

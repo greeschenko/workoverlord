@@ -60,6 +60,7 @@ func NewHandler(svc *application.Services) http.Handler {
 	// Maintenance: explicit blob GC (purge tombstones past grace, delete
 	// unreferenced blobs). Manual trigger by design — no background ticker.
 	mux.HandleFunc("POST /api/v1/admin/gc", s.adminGC)
+	mux.HandleFunc("GET /api/v1/admin/backup", s.adminBackup)
 
 	// Task instances (materialized occurrences of a task template).
 	mux.HandleFunc("POST /api/v1/notes/{id}/instances/materialize", s.materializeInstances)

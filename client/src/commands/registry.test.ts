@@ -26,6 +26,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     editTask: noop,
     now: noop,
     ai: noop,
+    backup: noop,
     help: noop,
     properties: noop,
     previewBody: noop,

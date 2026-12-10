@@ -117,11 +117,42 @@ code-signed yet, so macOS Gatekeeper may require
 `xattr -d com.apple.quarantine <binary>` and Windows SmartScreen may ask for
 confirmation.
 
+## Backup & restore
+
+Download a backup from the toolbar **Backup** button, with `B`, or directly:
+
+```sh
+curl -OJ http://127.0.0.1:8080/api/v1/admin/backup
+```
+
+The `.tar.gz` contains a **consistent SQLite snapshot** (`VACUUM INTO`, WAL-safe),
+every content-addressed blob and a `manifest.json`:
+
+```
+workoverlord.db
+blobs/<sha256>
+manifest.json
+```
+
+To restore, stop the server first and extract into a clean data directory:
+
+```sh
+mkdir -p ~/workoverlord-restore
+tar -xzf workoverlord-backup-*.tar.gz -C ~/workoverlord-restore
+DB_PATH=~/workoverlord-restore/workoverlord.db \
+BLOB_DIR=~/workoverlord-restore/blobs \
+./workoverlord --no-open
+```
+
+Keep the previous data directory until the restored instance is verified. The
+backup endpoint has no authentication (the app binds to localhost by default);
+if you expose `ADDR=0.0.0.0:8080`, put a reverse proxy with auth in front.
+
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **111
-tests** across fourteen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **113
+tests** across fifteen specs:
 
 | Spec | Covers |
 |---|---|
@@ -135,6 +166,7 @@ tests** across fourteen specs:
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now projection, blocked explanations, task attributes/full replacement, clear due/recurrence, execution session, materialized instances, goal next action |
 | `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, apply |
+| `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
@@ -242,7 +274,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 111 real-browser tests against the compiled binary
+make acceptance       # 113 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -321,6 +353,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (bytes freed later by GC) |
 | `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
+| `GET` | `/api/v1/admin/backup` | download a consistent DB + blobs backup (`.tar.gz`) |
 | `POST` | `/api/v1/notes/{id}/instances/materialize?horizon` | materialize a template's occurrences (write path) |
 | `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
 | `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
@@ -560,7 +593,8 @@ task workflow — `W` now projection with reasons/filters, `a` task attributes
 (full replacement), execution sessions/history, recurring instances, and goal
 next action (111 acceptance tests). Stage 27 (done): AI proposals — Ollama /
 OpenAI-compatible / stub providers, tier-pruned context preview and apply flow
-in the client.
+in the client. Stage 28 (done): one-click consistent backup download (DB +
+blobs + manifest) with documented restore.
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
@@ -572,7 +606,7 @@ See **TODO / Next** below and `PLAN.md` for the full backlog.
       AI proposals read-only and human-applied.
 - [ ] **Code signing / notarization** — Apple Developer ID + Windows signing so
       Gatekeeper/SmartScreen warnings disappear.
-- [ ] **Backup / export** — one-click archive of `workoverlord.db` + `blobs/`,
-      and a portable export (Markdown/JSON) with import.
+- [ ] **Portable export** — Markdown/JSON export with import (raw DB backup is
+      already shipped in Stage 28).
 - [ ] **Packaging** — `.deb`/`.rpm`, Homebrew tap, Scoop/winget, and a desktop
       wrapper (Tauri) over the same API.

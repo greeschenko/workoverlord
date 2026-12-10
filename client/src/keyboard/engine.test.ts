@@ -60,6 +60,7 @@ describe("vim engine — normal mode", () => {
     expect(run(["a"]).commands).toEqual([{ type: "edit-task" }]);
     expect(run(["W"]).commands).toEqual([{ type: "now-open" }]);
     expect(run(["I"]).commands).toEqual([{ type: "ai-open" }]);
+    expect(run(["B"]).commands).toEqual([{ type: "backup" }]);
   });
 
   test("g-prefixed relation shortcuts pick a kind", () => {

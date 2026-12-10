@@ -823,6 +823,17 @@ export default function App() {
 
   const openAI = useCallback(() => setAiOpen(true), []);
 
+  const downloadBackup = useCallback(() => {
+    const link = document.createElement("a");
+    link.href = "/api/v1/admin/backup";
+    link.download = "";
+    link.rel = "noopener";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }, []);
+
   const openGoalNext = useCallback((noteID: string) => {
     setNowGoalID(noteID);
     setNowOpen(true);
@@ -1041,6 +1052,7 @@ export default function App() {
       onEditTask: startEditTask,
       onNow: openNow,
       onAI: openAI,
+      onBackup: downloadBackup,
       onNudge: nudge,
       onMoveMode: () => {},
       onZoom: zoomBy,
@@ -1109,6 +1121,7 @@ export default function App() {
     editTask: () => startEditTask(selected),
     now: openNow,
     ai: openAI,
+    backup: downloadBackup,
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
     previewBody: () => startPreviewBody(selected),
@@ -1147,6 +1160,7 @@ export default function App() {
         onReload={() => {
           void load();
         }}
+        onBackup={downloadBackup}
       />
       {(loading || busy) && <LinearProgress sx={{ height: 2 }} />}
       <Box sx={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>

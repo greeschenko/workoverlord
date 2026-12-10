@@ -27,6 +27,7 @@ export interface CommandContext {
   editTask: () => void;
   now: () => void;
   ai: () => void;
+  backup: () => void;
   togglePanel: () => void;
   help: () => void;
   properties: () => void;
@@ -186,6 +187,13 @@ export const COMMANDS: AppCommand[] = [
     keys: "I",
     keywords: ["ai", "ollama", "openai", "proposal", "assistant"],
     run: (ctx) => ctx.ai(),
+  },
+  {
+    id: "backup",
+    label: "Download backup",
+    keys: "B",
+    keywords: ["backup", "archive", "export", "data", "restore"],
+    run: (ctx) => ctx.backup(),
   },
   {
     id: "task-attributes",

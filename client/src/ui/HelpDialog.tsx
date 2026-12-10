@@ -75,6 +75,12 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     ],
   },
   {
+    title: "Data",
+    rows: [
+      ["B", "download a backup archive (database + attachments)"],
+    ],
+  },
+  {
     title: "Selection & position",
     rows: [
       ["V", "select the current subtree"],

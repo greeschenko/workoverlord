@@ -10,6 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,7 +25,8 @@ import (
 
 // Store is the SQLite adapter implementing repository.Store.
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 var _ repository.Store = (*Store)(nil)
@@ -46,7 +50,35 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate sqlite: %w", err)
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, path: path}, nil
+}
+
+func (s *Store) BackupDatabase(ctx context.Context, w io.Writer) error {
+	dir := filepath.Dir(s.path)
+	if s.path == ":memory:" || dir == "." || dir == "" {
+		dir = os.TempDir()
+	}
+	f, err := os.CreateTemp(dir, ".workoverlord-backup-*.db")
+	if err != nil {
+		return fmt.Errorf("backup: temp file: %w", err)
+	}
+	tmp := f.Name()
+	_ = f.Close()
+	_ = os.Remove(tmp) // VACUUM INTO refuses an existing target.
+	defer os.Remove(tmp)
+
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, tmp); err != nil {
+		return fmt.Errorf("backup: vacuum into: %w", err)
+	}
+	src, err := os.Open(tmp)
+	if err != nil {
+		return fmt.Errorf("backup: open snapshot: %w", err)
+	}
+	defer src.Close()
+	if _, err := io.Copy(w, src); err != nil {
+		return fmt.Errorf("backup: copy snapshot: %w", err)
+	}
+	return nil
 }
 
 // migrate creates missing tables and adds columns introduced after the first

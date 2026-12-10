@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import SaveAltIcon from "@mui/icons-material/SaveAlt";
 
 interface Props {
   etag?: string;
@@ -15,9 +16,10 @@ interface Props {
   onArrange: () => void;
   onFit: () => void;
   onReload: () => void;
+  onBackup: () => void;
 }
 
-export function AppToolbar({ etag, busy, onArrange, onFit, onReload }: Props) {
+export function AppToolbar({ etag, busy, onArrange, onFit, onReload, onBackup }: Props) {
   return (
     <AppBar
       position="static"
@@ -39,6 +41,16 @@ export function AppToolbar({ etag, busy, onArrange, onFit, onReload }: Props) {
         <Button startIcon={<CenterFocusStrongIcon />} onClick={onFit} disabled={busy}>
           Fit
         </Button>
+        <Tooltip title="Download a backup of the database and attachments">
+          <Button
+            startIcon={<SaveAltIcon />}
+            onClick={onBackup}
+            disabled={busy}
+            data-testid="backup"
+          >
+            Backup
+          </Button>
+        </Tooltip>
         <Tooltip title="Reload snapshot">
           <span>
             <IconButton size="small" onClick={onReload} disabled={busy}>

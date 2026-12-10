@@ -1081,6 +1081,28 @@ models, while keeping AI read-only and human-applied.
 - [x] Verified: `make acceptance` 111/111, `tsc`, Vitest 139,
       `go test`/`vet`/`gofmt`
 
+## Stage 28 — One-click backup ✅ done
+
+Purpose: let a user take a trustworthy copy of all local state before upgrades,
+restores, AI experiments or machine moves.
+
+### Checklist
+
+- [x] `repository.DatabaseBackup` optional port; SQLite `VACUUM INTO` snapshot
+- [x] `GET /api/v1/admin/backup` streams `.tar.gz` with DB, blobs and manifest
+- [x] Toolbar Backup button + `B` shortcut + Help/README
+- [x] Restore instructions (stop, extract, run with explicit DB/BLOB paths)
+- [x] Go archive test + Playwright download tests
+- [x] Verified: `make acceptance` 113/113, `tsc`, Vitest 139,
+      `go test`/`vet`/`gofmt`
+
+### Decisions (locked)
+
+- Backups use the DB's consistent snapshot mechanism, never a raw file copy.
+- Restore is a documented offline operation; no destructive import endpoint.
+- The archive has no auth, matching the localhost-first app; front it with a
+  proxy when exposing the server.
+
 ## Backlog / decisions
 
 ### Resolved
