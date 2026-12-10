@@ -679,6 +679,8 @@ green with its own TDD red phase before the next begins.
 - **Task attributes** (`a`): status, importance, effort, due and recurrence via
   a full-replacement endpoint (`PUT /api/v1/notes/{id}/task`) so optional fields
   can be cleared; PATCH merge semantics remain unchanged for compatibility.
+  The dialog also offers **Convert to info** (with confirmation and the same
+  children/dependents guard as demote) and undo restores the task attributes.
 - **Executions**: the task panel starts a session, shows a live elapsed timer,
   finishes it as done/deferred/cancelled, reopens deferred sessions and lists
   recent history. Execution stats then feed the scheduler ranking.
@@ -686,9 +688,9 @@ green with its own TDD red phase before the next begins.
   cancels recent instances.
 - **Keyboard/docs**: `W`, `a`, palette entries, HelpDialog; README/API and
   screenshots (including a `now.png` tour frame).
-- **Tests**: 9 new Playwright scenarios (**106 total**), task form/scheduler
+- **Tests**: 11 new Playwright scenarios (**108 total**), task form/scheduler
   display unit tests (**139 Vitest**), Go tests for wholesale task replacement.
-- **Verified**: `make acceptance` 106/106, `tsc`, Vitest, Go tests/vet/gofmt.
+- **Verified**: `make acceptance` 108/108, `tsc`, Vitest, Go tests/vet/gofmt.
 
 ## Cross-cutting concerns (deferred until needed)
 

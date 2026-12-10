@@ -8,6 +8,7 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
 import type { Note, TaskAttributes } from "../api/types";
 import { formToTask, taskToForm, type TaskFormState } from "../tasks/taskForm";
 
@@ -15,6 +16,8 @@ interface Props {
   open: boolean;
   note: Note | null;
   onSave: (task: TaskAttributes) => void;
+  /** Demote task → info; resolves to an error message or null on success. */
+  onRemoveTask: () => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -28,14 +31,18 @@ const FREQUENCIES = [
 
 // Task attributes are replaced wholesale, unlike PATCH's merge semantics: this
 // is what lets the form clear a due date or remove a recurrence rule.
-export function TaskDialog({ open, note, onSave, onClose }: Props) {
+export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props) {
   const [form, setForm] = useState<TaskFormState>(() => taskToForm(undefined));
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setForm(taskToForm(note?.task));
     setError(null);
+    setConfirming(false);
+    setRemoving(false);
   }, [open, note?.id, note?.task]);
 
   const update = <K extends keyof TaskFormState>(key: K, value: TaskFormState[K]) => {
@@ -50,6 +57,17 @@ export function TaskDialog({ open, note, onSave, onClose }: Props) {
     }
     setError(null);
     onSave(result.task);
+    onClose();
+  };
+
+  const removeTaskType = async () => {
+    setRemoving(true);
+    const message = await onRemoveTask();
+    setRemoving(false);
+    if (message) {
+      setError(message);
+      return;
+    }
     onClose();
   };
 
@@ -133,11 +151,42 @@ export function TaskDialog({ open, note, onSave, onClose }: Props) {
           </Alert>
         )}
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={submit} data-testid="task-save">
-          Save
-        </Button>
+      <DialogActions sx={{ gap: 1 }}>
+        {confirming ? (
+          <>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+              Status, importance, effort, due and recurrence will be dropped. Relations stay.
+            </Typography>
+            <Button onClick={() => setConfirming(false)} disabled={removing}>
+              Keep task
+            </Button>
+            <Button
+              color="error"
+              variant="contained"
+              onClick={() => void removeTaskType()}
+              disabled={removing}
+              data-testid="task-demote-confirm"
+            >
+              Convert to info
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              color="error"
+              onClick={() => setConfirming(true)}
+              disabled={removing}
+              data-testid="task-demote"
+            >
+              Convert to info
+            </Button>
+            <Box sx={{ flex: 1 }} />
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="contained" onClick={submit} data-testid="task-save">
+              Save
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   );

@@ -786,6 +786,34 @@ export default function App() {
     [taskEditFor, index, load, pushUndo],
   );
 
+  const removeTaskType = useCallback(async (): Promise<string | null> => {
+    const id = taskEditFor;
+    if (!id) return "No task selected.";
+    const previous = index?.notes.get(id)?.task;
+    if (!previous) return "This note is not a task.";
+    setBusy(true);
+    try {
+      await api.demoteNote(id);
+      pushUndo({
+        label: "convert to info",
+        undo: async () => {
+          await api.convertType(id, "task");
+          await api.replaceTask(id, previous);
+        },
+      });
+      await load();
+      setError(null);
+      return null;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return /children or dependents/i.test(message)
+        ? `${message}. Move or remove its children/dependents first.`
+        : message;
+    } finally {
+      setBusy(false);
+    }
+  }, [taskEditFor, index, load, pushUndo]);
+
   const openNow = useCallback(() => {
     setNowGoalID(null);
     setNowOpen(true);
@@ -1301,6 +1329,7 @@ export default function App() {
         onSave={(task) => {
           void saveTask(task);
         }}
+        onRemoveTask={removeTaskType}
         onClose={() => setTaskEditFor(null)}
       />
       <NowDialog

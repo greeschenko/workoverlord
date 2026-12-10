@@ -127,6 +127,10 @@ export const api = {
     });
   },
 
+  demoteNote(id: string): Promise<Note> {
+    return request(`/notes/${encodeURIComponent(id)}/demote`, { method: "POST" });
+  },
+
   now(params: { limit?: number; tags?: string[]; availableMinutes?: number } = {}): Promise<NowResult> {
     const query = new URLSearchParams();
     if (params.limit !== undefined) query.set("limit", String(params.limit));

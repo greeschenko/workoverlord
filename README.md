@@ -110,7 +110,7 @@ confirmation.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **106
+(the embedded SPA, a throwaway database, port 8791). The suite is now **108
 tests** across thirteen specs:
 
 | Spec | Covers |
@@ -215,9 +215,11 @@ Task workflow: `W` opens **What should I do now?** — the ranked `/now`
 projection with scores and reasons, optional context-tag/available-minutes
 filters, and an excluded list; choosing a candidate selects and centres it.
 `a` edits a task's status, importance, effort, due date and recurrence via a
-full replacement (so optional fields can be cleared). The panel can start/finish
-an execution session, show its history, materialize/complete recurring
-occurrences, and — on a goal — ask for its next ranked action.
+full replacement (so optional fields can be cleared); the same dialog has
+**Convert to info** to drop the task type (blocked while children/dependents
+exist). The panel can start/finish an execution session, show its history,
+materialize/complete recurring occurrences, and — on a goal — ask for its next
+ranked action.
 
 Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every **enabled**
 action with its shortcut, filtered by name or keyword, `Ctrl+j`/`Ctrl+k` or
@@ -229,7 +231,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 106 real-browser tests against the compiled binary
+make acceptance       # 108 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -536,7 +538,7 @@ editor selection/command line, pinned positions, privacy locks and
 `gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests). Stage 26 (done):
 task workflow — `W` now projection with reasons/filters, `a` task attributes
 (full replacement), execution sessions/history, recurring instances, and goal
-next action (106 acceptance tests).
+next action (108 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

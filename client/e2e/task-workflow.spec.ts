@@ -18,6 +18,8 @@ let editable: Note;
 let executed: Note;
 let recurring: Note;
 let clearable: Note;
+let demotable: Note;
+let stuck: Note;
 let goal: Note;
 let goalChild: Note;
 
@@ -97,6 +99,18 @@ test.describe("task workflow: now, attributes, executions, schedule, goal next",
         recurrence: { frequency: "weekly", interval: 1 },
       },
     });
+    demotable = await createNote(api, {
+      title: `${P} demotable task`,
+      type: "task",
+      task: { status: "in_progress", importance: 4, effort_min: 30 },
+    });
+    stuck = await createNote(api, {
+      title: `${P} stuck task`,
+      type: "task",
+      task: { status: "pending", importance: 3, effort_min: 10 },
+    });
+    const stuckChild = await createNote(api, { title: `${P} stuck child` });
+    await addRelation(api, stuckChild.id, stuck.id, "part_of");
 
     goal = await createNote(api, { title: `${P} goal`, type: "goal" });
     goalChild = await createNote(api, {
@@ -108,7 +122,7 @@ test.describe("task workflow: now, attributes, executions, schedule, goal next",
 
     await setPositions(
       api,
-      [ready, blocked, blocker, editable, executed, recurring, clearable, goal, goalChild].map((note, i) => ({
+      [ready, blocked, blocker, editable, executed, recurring, clearable, demotable, stuck, goal, goalChild].map((note, i) => ({
         id: note.id,
         x: (i % 4) * 320 - 480,
         y: Math.floor(i / 4) * 280,
@@ -200,6 +214,46 @@ test.describe("task workflow: now, attributes, executions, schedule, goal next",
         return task?.due_at === undefined && task?.recurrence === undefined;
       })
       .toBe(true);
+  });
+
+  test("Convert to info drops task attributes and undo restores them", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, demotable.title);
+    await page.keyboard.press("a");
+    await expect(page.getByTestId("task-dialog")).toBeVisible();
+
+    await page.getByTestId("task-demote").click();
+    await expect(page.getByTestId("task-demote-confirm")).toBeVisible();
+    await page.getByTestId("task-demote-confirm").click();
+    await expect(page.getByTestId("task-dialog")).toHaveCount(0);
+
+    await expect
+      .poll(async () => {
+        const note = await stored(api, demotable.id);
+        return `${note.type}:${note.task === undefined}`;
+      })
+      .toBe("info:true");
+    await expect(page.getByTestId("panel-type")).toHaveText("type: info");
+
+    await page.keyboard.press("u");
+    await expect
+      .poll(async () => {
+        const note = await stored(api, demotable.id);
+        return `${note.type}:${note.task?.status}:${note.task?.importance}:${note.task?.effort_min}`;
+      })
+      .toBe("task:in_progress:4:30");
+  });
+
+  test("Convert to info is blocked while the task has children", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, stuck.title);
+    await page.keyboard.press("a");
+    await page.getByTestId("task-demote").click();
+    await page.getByTestId("task-demote-confirm").click();
+
+    await expect(page.getByTestId("task-error")).toContainText(/children|dependents|demot/i);
+    await expect(page.getByTestId("task-dialog")).toBeVisible();
+    expect((await stored(api, stuck.id)).type).toBe("task");
   });
 
   test("a task execution can be started and finished from the panel", async ({ page, api }) => {
