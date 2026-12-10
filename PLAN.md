@@ -738,6 +738,23 @@ green with its own TDD red phase before the next begins.
   download tests for toolbar and `B`, full acceptance **113**.
 - **Verified**: `make acceptance` 113/113, `tsc`, Vitest 139, Go tests/vet/gofmt.
 
+## Stage 29 — CI/release hygiene ✅ (done)
+
+- **Actions**: upgraded to the current majors — `checkout@v7`,
+  `setup-go@v7`, `setup-node@v7`, `upload-artifact@v7`,
+  `download-artifact@v8` (all Node 24 based, no more Node 20 deprecation
+  annotations).
+- **Release smoke test**: after `gh release create`, the publish job downloads
+  the published `linux-amd64` asset plus `SHA256SUMS`, verifies the checksum,
+  runs `--version`, and asserts it equals the tag. A broken release now fails
+  the workflow itself.
+- **Dependabot**: weekly Go modules, client npm and GitHub Actions updates.
+- **Backlog cleanup**: stale “real AI providers” entries marked resolved
+  (Stage 27); remaining work explicitly lists portable export/import, signing,
+  packaging and AI follow-ups.
+- **Verified**: actionlint clean, CI green on the new action majors, release
+  `v0.5.1` published through the smoke-tested workflow.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

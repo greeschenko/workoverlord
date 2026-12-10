@@ -594,7 +594,8 @@ task workflow — `W` now projection with reasons/filters, `a` task attributes
 next action (111 acceptance tests). Stage 27 (done): AI proposals — Ollama /
 OpenAI-compatible / stub providers, tier-pruned context preview and apply flow
 in the client. Stage 28 (done): one-click consistent backup download (DB +
-blobs + manifest) with documented restore.
+blobs + manifest) with documented restore. Stage 29 (done): CI/release
+hygiene — current action majors, Dependabot and a published-asset smoke test.
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

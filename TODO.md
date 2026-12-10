@@ -1103,6 +1103,20 @@ restores, AI experiments or machine moves.
 - The archive has no auth, matching the localhost-first app; front it with a
   proxy when exposing the server.
 
+## Stage 29 — CI/release hygiene ✅ done
+
+Purpose: remove toolchain warnings, keep dependency updates flowing and make
+sure a published release is actually usable.
+
+### Checklist
+
+- [x] Actions upgraded: checkout v7, setup-go v7, setup-node v7,
+      upload-artifact v7, download-artifact v8
+- [x] Release smoke test: published linux asset + SHA256SUMS + `--version`
+- [x] Dependabot for gomod, npm and GitHub Actions
+- [x] Stale AI-provider entries resolved in the backlog
+- [x] actionlint clean; CI green; `v0.5.1` release smoke-tested
+
 ## Backlog / decisions
 
 ### Resolved
@@ -1126,20 +1140,26 @@ restores, AI experiments or machine moves.
       own tier** (where data physically travels); deleted notes are pruned
       unconditionally. `GET /api/v1/ai/context?tier=` exposes the pruning.
 - [x] **AI provider port**: `repository.AIClient` (local or cloud, swappable);
-      the deterministic `internal/ai.Stub` is the reference adapter. Real
-      Ollama/OpenAI clients can implement the same interface later. No
-      provider configured → generation fails closed; applying never depends
-      on a provider.
+      the deterministic `internal/ai.Stub` is the reference adapter. Stage 27
+      added real Ollama and OpenAI-compatible adapters, env configuration and
+      the proposal UI. No provider configured → generation fails closed;
+      applying never depends on a provider.
 
 ### Possible future stages (not scheduled yet)
 
-- [ ] **Real AI providers** — Ollama (local) + OpenAI (cloud) adapters behind
-      `repository.AIClient`, env-configured, JSON-schema-guided proposal
-      extraction (completes Stage 5 end-to-end)
+- [x] **Real AI providers** — shipped in Stage 27: Ollama (local),
+      OpenAI-compatible (cloud) and deterministic stub behind
+      `repository.AIClient`, env-configured, with tier-pruned context and
+      proposal review/apply UI.
+- [ ] **Portable Markdown/JSON export + import** — human-readable archive and
+      conflict-aware restore (raw DB backup is already shipped in Stage 28).
 - [ ] **gRPC alongside HTTP** if a client needs it — same application services,
       new delivery facade
 - [ ] **Storage evolution review** (Postgres / graph) — through ports only
 - [ ] **Desktop client (Tauri) graph view** (Canvas/WebGPU)
+- [ ] **Code signing / notarization** and native packages
+- [ ] **AI follow-ups** — streaming, token budgeting, provider presets,
+      proposal dismiss/undo
 - [x] **Blob GC + EXIF/GPS media scrub** — shipped as Stage 8 (`domain.
       GarbageCollect` + admin endpoint + upload-time `media.Scrub`; attachments
       can enter AI context without carrying GPS)
