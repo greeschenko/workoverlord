@@ -61,11 +61,11 @@ test.describe("pinned positions survive arrange", () => {
     const movedB = await positionOf(api, b.id);
     expect(Math.hypot(movedB.x - POS.b.x, movedB.y - POS.b.y)).toBeGreaterThan(1);
 
-    await clickWorld(page, POS.a);
-    await expectTitle(page, a.title);
+    await selectBySearch(page, a.title);
     await page.keyboard.press("S");
     await expect.poll(() => pinnedOf(api, a.id)).toBe(false);
-    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape"); // close panel
+    await page.keyboard.press("Escape"); // clear selection
     await page.keyboard.press("Control+a");
     await expect
       .poll(async () => {

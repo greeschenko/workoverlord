@@ -13,11 +13,11 @@ export interface MdRun {
 }
 
 export type MdBlock =
-  | { type: "heading"; level: number; runs: MdRun[] }
-  | { type: "paragraph"; runs: MdRun[] }
-  | { type: "list"; ordered: boolean; runs: MdRun[] }
-  | { type: "quote"; runs: MdRun[] }
-  | { type: "code"; text: string };
+  | { type: "heading"; level: number; runs: MdRun[]; blankBefore?: number }
+  | { type: "paragraph"; runs: MdRun[]; blankBefore?: number }
+  | { type: "list"; ordered: boolean; runs: MdRun[]; blankBefore?: number }
+  | { type: "quote"; runs: MdRun[]; blankBefore?: number }
+  | { type: "code"; text: string; blankBefore?: number };
 
 const INLINE =
   /(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
@@ -50,13 +50,17 @@ export function parseMarkdown(source: string): MdBlock[] {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
   const blocks: MdBlock[] = [];
   let code: string[] | null = null;
+  let codeBlankBefore = 0;
+  let blankBefore = 0;
 
   for (const line of lines) {
     if (line.trimStart().startsWith("```")) {
       if (code === null) {
         code = [];
+        codeBlankBefore = blankBefore;
+        blankBefore = 0;
       } else {
-        blocks.push({ type: "code", text: code.join("\n") });
+        blocks.push({ type: "code", text: code.join("\n"), blankBefore: codeBlankBefore });
         code = null;
       }
       continue;
@@ -65,16 +69,26 @@ export function parseMarkdown(source: string): MdBlock[] {
       code.push(line);
       continue;
     }
-    if (!line.trim()) continue;
+    if (!line.trim()) {
+      blankBefore++;
+      continue;
+    }
 
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      blocks.push({ type: "heading", level: heading[1].length, runs: parseInline(heading[2]) });
+      blocks.push({
+        type: "heading",
+        level: heading[1].length,
+        runs: parseInline(heading[2]),
+        blankBefore,
+      });
+      blankBefore = 0;
       continue;
     }
     const quote = /^>\s?(.*)$/.exec(line);
     if (quote) {
-      blocks.push({ type: "quote", runs: parseInline(quote[1]) });
+      blocks.push({ type: "quote", runs: parseInline(quote[1]), blankBefore });
+      blankBefore = 0;
       continue;
     }
     const list = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line);
@@ -83,12 +97,17 @@ export function parseMarkdown(source: string): MdBlock[] {
         type: "list",
         ordered: /\d/.test(list[1]),
         runs: parseInline(list[2]),
+        blankBefore,
       });
+      blankBefore = 0;
       continue;
     }
-    blocks.push({ type: "paragraph", runs: parseInline(line.trim()) });
+    blocks.push({ type: "paragraph", runs: parseInline(line.trim()), blankBefore });
+    blankBefore = 0;
   }
-  if (code !== null) blocks.push({ type: "code", text: code.join("\n") });
+  if (code !== null) {
+    blocks.push({ type: "code", text: code.join("\n"), blankBefore: codeBlankBefore });
+  }
   return blocks;
 }
 

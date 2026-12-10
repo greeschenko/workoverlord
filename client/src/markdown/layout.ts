@@ -13,6 +13,8 @@ export interface MdTextRun {
 export interface MdTextLine {
   runs: MdTextRun[];
   height: number;
+  /** Extra space before the first line of a new markdown block. */
+  gapBefore?: number;
 }
 
 export interface MdLayout {
@@ -138,6 +140,8 @@ export function layoutMarkdown(
       truncated = true;
       break;
     }
+    const start = lines.length;
+    const gap = Math.min(block.blankBefore ?? 0, 2) * 16;
     switch (block.type) {
       case "heading":
         wrapWords(words(block.runs), 19, {
@@ -174,6 +178,11 @@ export function layoutMarkdown(
       case "paragraph":
         wrapWords(words(block.runs), 16);
         break;
+    }
+    // A blank line in the source is a real vertical gap; it applies only to
+    // the first line of the following block and never consumes maxLines.
+    if (start > 0 && lines.length > start && gap > 0) {
+      lines[start].gapBefore = gap;
     }
   }
 

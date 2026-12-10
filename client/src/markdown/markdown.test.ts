@@ -28,6 +28,18 @@ describe("parseMarkdown", () => {
     const runs = blocks[1].type === "paragraph" ? blocks[1].runs : [];
     expect(runs.find((r) => r.link)?.text).toBe("site");
   });
+
+  test("records blank lines between blocks, not inside fenced code", () => {
+    expect(parseMarkdown("a\nb").map((b) => b.blankBefore ?? 0)).toEqual([0, 0]);
+    expect(parseMarkdown("a\n\nb").map((b) => b.blankBefore ?? 0)).toEqual([0, 1]);
+    expect(parseMarkdown("a\n\n\nb").map((b) => b.blankBefore ?? 0)).toEqual([0, 2]);
+
+    const blocks = parseMarkdown("a\n\n```\nx\n\ny\n```\n\nb");
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "code", "paragraph"]);
+    expect(blocks[1].type === "code" ? blocks[1].text : "").toBe("x\n\ny");
+    expect(blocks[1].blankBefore).toBe(1);
+    expect(blocks[2].blankBefore).toBe(1);
+  });
 });
 
 describe("renderMarkdownHtml", () => {

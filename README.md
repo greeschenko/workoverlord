@@ -173,7 +173,8 @@ matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
 `Esc`) applies to the `:` palette, move and link pickers.
 
 Notes render their markdown body directly on the map (up to 10 formatted lines:
-headings, bold/italic, inline code, lists, quotes, code); the detail panel and
+headings, bold/italic, inline code, lists, quotes, code; blank source lines stay
+visible as paragraph gaps); the detail panel and
 `p` — or the panel's **Preview** button, when the body is not empty — show the
 same formatted body (the panel inline, `p` in a read-only dialog). Type/status
 and tags live in the node footer; a lock badge marks non-public privacy.

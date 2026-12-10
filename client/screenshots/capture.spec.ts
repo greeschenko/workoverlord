@@ -58,7 +58,7 @@ test("capture README screenshots", async ({ page, request }) => {
     title: "Write README & screenshots",
     type: "task",
     tags: ["docs", "release"],
-    body: "## README\n- install & release notes\n- deterministic demo data\n- animated tour",
+    body: "## README\n\nRelease notes and demo screenshots.\n\n- install & release notes\n- deterministic demo data\n- animated tour",
   });
   const compile = await createNote(request, {
     title: "Cross-compile six targets",

@@ -1034,12 +1034,13 @@ Purpose: close the issues found in the first full manual pass.
       without clearing
 - [x] First `hjkl` starts from the nearest visible node (panel-aware)
 - [x] Search rows: one line, title left, type/tags right; active row auto-scrolls
-- [x] Node footer: type/status + tags; privacy lock badge; panel markdown
+- [x] Node footer: type/status + tags; privacy lock badge; panel markdown;
+      blank source lines preserved as paragraph gaps on the canvas
 - [x] Editor command/search line light; selection bright blue + white text
 - [x] Pinned positions end-to-end: domain, SQLite migration, memory adapter,
       HTTP, graph snapshot, `S`, panel button, node marker, arrange skip
 - [x] Relation shortcuts `gp`/`gd`/`gr`/`gf` + help text
-- [x] Tests: 97 acceptance, 129 Vitest, Go suite; screenshots regenerated
+- [x] Tests: 97 acceptance, 132 Vitest, Go suite; screenshots regenerated
 - [x] Verified: `make acceptance` 97/97, `tsc`, `go vet`, `gofmt`
 
 ## Backlog / decisions

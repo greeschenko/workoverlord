@@ -654,7 +654,7 @@ green with its own TDD red phase before the next begins.
 - **Rendering**: type/status and tags moved to the node footer (tags on their
   own line); non-public privacy draws a lock (amber local-ai, red
   cloud-forbidden); the detail panel renders formatted markdown instead of a
-  raw `<pre>`.
+  raw `<pre>`; blank source lines are preserved as paragraph gaps on the map.
 - **Editor**: the vim command/search line is light; selected text gets a bright
   blue background and white glyphs.
 - **Pinned positions**: `canvas_nodes.pinned` (SQLite migration, memory
@@ -665,7 +665,7 @@ green with its own TDD red phase before the next begins.
 - **Tests**: unit coverage for navigation, engine commands, picker tags,
   privacy badges and pinned layout; acceptance additions for every item
   (**97 tests**).
-- **Verified**: `make acceptance` 97/97, `tsc`, Vitest 129, Go tests/vet/gofmt,
+- **Verified**: `make acceptance` 97/97, `tsc`, Vitest 132, Go tests/vet/gofmt,
   regenerated screenshots + animated tour.
 
 ## Cross-cutting concerns (deferred until needed)

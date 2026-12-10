@@ -106,7 +106,10 @@ function noteHeight(layout: MdLayout | null, note?: Note): number {
   if (!layout || layout.lines.length === 0) {
     return Math.max(NOTE_H, BODY_TOP + footer);
   }
-  const text = layout.lines.reduce((sum, line) => sum + line.height, 0);
+  const text = layout.lines.reduce(
+    (sum, line) => sum + line.height + (line.gapBefore ?? 0),
+    0,
+  );
   return Math.max(NOTE_H, BODY_TOP + text + (layout.truncated ? 12 : 4) + footer);
 }
 
@@ -327,6 +330,7 @@ function drawNoteContent(
   if (layout) {
     let y = r.y + BODY_TOP + 7;
     for (const line of layout.lines) {
+      y += line.gapBefore ?? 0;
       let x = r.x + 12;
       ctx.textAlign = "left";
       for (const run of line.runs) {
