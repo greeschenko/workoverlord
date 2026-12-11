@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -54,6 +54,10 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
   const [applying, setApplying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const rowRefs = useRef(new Map<string, HTMLElement>());
 
   const byID = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
 
@@ -78,6 +82,8 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
     setNotice(null);
     try {
       setProposals(await api.aiProposals(goalText));
+      setActive(0);
+      setExpandedKey(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -132,6 +138,82 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
   };
 
   const configured = status?.configured === true;
+
+  const items = useMemo(() => {
+    if (!proposals) return [];
+    return [
+      ...proposals.tasks.map((proposal, index) => ({
+        key: `task:${proposal.note_id}:${proposal.id ?? index}`,
+        kind: "task" as const,
+        task: proposal,
+        plan: undefined,
+      })),
+      ...proposals.plans.map((proposal, index) => ({
+        key: `plan:${proposal.id ?? index}`,
+        kind: "plan" as const,
+        task: undefined,
+        plan: proposal,
+      })),
+    ];
+  }, [proposals]);
+
+  useEffect(() => {
+    if (items.length === 0) return;
+    setActive((current) => Math.min(current, items.length - 1));
+  }, [items.length]);
+
+  useEffect(() => {
+    if (!open || loading || generating || items.length === 0) return;
+    listRef.current?.focus();
+  }, [open, loading, generating, items.length]);
+
+  useEffect(() => {
+    const item = items[active];
+    const row = item ? rowRefs.current.get(item.key) : null;
+    const list = listRef.current;
+    if (!row || !list) return;
+    const r = row.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    if (r.top < l.top) list.scrollTop -= l.top - r.top;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
+  }, [active, items]);
+
+  const applyItem = (item: (typeof items)[number] | undefined) => {
+    if (!item || applying !== null) return;
+    if (item.kind === "task" && item.task) void applyTask(item.task);
+    else if (item.plan) void applyPlan(item.plan);
+  };
+
+  const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (items.length === 0) return;
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((current) => (current + 1) % items.length);
+      setExpandedKey(null);
+    } else if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((current) => (current - 1 + items.length) % items.length);
+      setExpandedKey(null);
+    } else if (event.key === "g") {
+      event.preventDefault();
+      setActive(0);
+      setExpandedKey(null);
+    } else if (event.key === "G") {
+      event.preventDefault();
+      setActive(items.length - 1);
+      setExpandedKey(null);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const item = items[active];
+      if (!item) return;
+      if (expandedKey !== item.key) setExpandedKey(item.key);
+      else applyItem(item);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      if (expandedKey) setExpandedKey(null);
+      else onClose();
+    }
+  };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" data-testid="ai-dialog">
@@ -208,7 +290,15 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
               </Box>
             )}
             {proposals && (
-              <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1 }}>
+              <Box
+                ref={listRef}
+                tabIndex={0}
+                role="listbox"
+                aria-label="AI proposals"
+                data-testid="ai-list"
+                onKeyDown={onListKeyDown}
+                sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1, outline: "none" }}
+              >
                 {proposals.tasks.length === 0 && proposals.plans.length === 0 && (
                   <Typography variant="body2" color="text.secondary" data-testid="ai-empty">
                     No proposals returned.
@@ -216,11 +306,25 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
                 )}
                 {proposals.tasks.map((proposal, index) => {
                   const key = `task:${proposal.note_id}:${proposal.id ?? index}`;
+                  const isActive = items[active]?.key === key;
+                  const expanded = expandedKey === key;
                   return (
                     <Box
                       key={key}
+                      ref={(el: HTMLElement | null) => {
+                        if (el) rowRefs.current.set(key, el);
+                        else rowRefs.current.delete(key);
+                      }}
+                      role="option"
+                      aria-selected={isActive}
                       data-testid="ai-task-proposal"
-                      sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1 }}
+                      onMouseEnter={() => setActive(items.findIndex((item) => item.key === key))}
+                      sx={{
+                        border: 1,
+                        borderColor: isActive ? "primary.main" : "divider",
+                        borderRadius: 1,
+                        p: 1,
+                      }}
                     >
                       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>
@@ -235,12 +339,20 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
                           Apply
                         </Button>
                       </Box>
-                      <Typography variant="caption" color="text.secondary">
-                        {taskDelta(proposal)}
-                      </Typography>
-                      {proposal.reason && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                          {proposal.reason}
+                      {expanded ? (
+                        <>
+                          <Typography variant="caption" color="text.secondary">
+                            {taskDelta(proposal)}
+                          </Typography>
+                          {proposal.reason && (
+                            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                              {proposal.reason}
+                            </Typography>
+                          )}
+                        </>
+                      ) : (
+                        <Typography variant="caption" color="text.disabled">
+                          Enter for details
                         </Typography>
                       )}
                     </Box>
@@ -248,11 +360,25 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
                 })}
                 {proposals.plans.map((proposal, index) => {
                   const key = `plan:${proposal.id ?? index}`;
+                  const isActive = items[active]?.key === key;
+                  const expanded = expandedKey === key;
                   return (
                     <Box
                       key={key}
+                      ref={(el: HTMLElement | null) => {
+                        if (el) rowRefs.current.set(key, el);
+                        else rowRefs.current.delete(key);
+                      }}
+                      role="option"
+                      aria-selected={isActive}
                       data-testid="ai-plan-proposal"
-                      sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1 }}
+                      onMouseEnter={() => setActive(items.findIndex((item) => item.key === key))}
+                      sx={{
+                        border: 1,
+                        borderColor: isActive ? "primary.main" : "divider",
+                        borderRadius: 1,
+                        p: 1,
+                      }}
                     >
                       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>
@@ -267,11 +393,17 @@ export function AIDialog({ open, goal, notes, onApplied, onClose }: Props) {
                           Apply
                         </Button>
                       </Box>
-                      <Typography variant="caption" color="text.secondary">
-                        {proposal.type ?? "info"}
-                        {proposal.parent_id ? ` · under ${noteLabel(byID, proposal.parent_id)}` : ""}
-                        {proposal.reason ? ` · ${proposal.reason}` : ""}
-                      </Typography>
+                      {expanded ? (
+                        <Typography variant="caption" color="text.secondary">
+                          {proposal.type ?? "info"}
+                          {proposal.parent_id ? ` · under ${noteLabel(byID, proposal.parent_id)}` : ""}
+                          {proposal.reason ? ` · ${proposal.reason}` : ""}
+                        </Typography>
+                      ) : (
+                        <Typography variant="caption" color="text.disabled">
+                          Enter for details
+                        </Typography>
+                      )}
                     </Box>
                   );
                 })}

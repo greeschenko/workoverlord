@@ -44,6 +44,9 @@ export interface VimHandlers {
   onNow: () => void;
   onAI: () => void;
   onBackup: () => void;
+  onConvertInfo: (selected: string | null) => void;
+  onGoalNext: (selected: string | null) => void;
+  onExecution: (mode: "toggle" | "defer" | "cancel") => void;
   onNudge: (direction: "h" | "j" | "k" | "l", step: number) => void;
   onMoveMode: (enabled: boolean) => void;
   onZoom: (factor: number) => void;
@@ -192,6 +195,21 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "backup":
           h.onBackup();
+          break;
+        case "convert-to-info":
+          h.onConvertInfo(ctx.selected);
+          break;
+        case "goal-next":
+          h.onGoalNext(ctx.selected);
+          break;
+        case "execution-toggle":
+          h.onExecution("toggle");
+          break;
+        case "execution-defer":
+          h.onExecution("defer");
+          break;
+        case "execution-cancel":
+          h.onExecution("cancel");
           break;
         case "nudge":
           h.onNudge(command.direction, command.step);

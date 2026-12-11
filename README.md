@@ -151,7 +151,7 @@ if you expose `ADDR=0.0.0.0:8080`, put a reverse proxy with auth in front.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **113
+(the embedded SPA, a throwaway database, port 8791). The suite is now **119
 tests** across fifteen specs:
 
 | Spec | Covers |
@@ -164,8 +164,8 @@ tests** across fifteen specs:
 | `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, panel-aware centring, whole-map vs subtree arrange |
 | `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
-| `task-workflow` | `W` now projection, blocked explanations, task attributes/full replacement, clear due/recurrence, execution session, materialized instances, goal next action |
-| `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, apply |
+| `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
+| `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, keyboard details-then-apply flow |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
@@ -211,7 +211,10 @@ arrow keys pan. `Space` (or a double-click) toggles the detail panel, which is
 an overlay and never resizes the canvas; clicking the background (without
 dragging) closes the panel and clears the selection, while a background drag
 pans and keeps it — `Esc` keeps its two-step close/clear. `?` opens the
-full keyboard cheatsheet.
+full keyboard cheatsheet. Execution is keyboard-first too: `x` starts an open
+session or finishes it, `X` defers it and `C` cancels it; `gi` converts the
+selected task to info behind a confirmation and `gn` opens the selected goal's
+ranked next action.
 `/` opens the search overlay: an autocomplete list (title · type · #tags) where
 `Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the panel and centres
 the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
@@ -258,11 +261,17 @@ Task workflow: `W` opens **What should I do now?** — the ranked `/now`
 projection with scores and reasons, optional context-tag/available-minutes
 filters, and an excluded list; choosing a candidate selects and centres it.
 `a` edits a task's status, importance, effort, due date and recurrence via a
-full replacement (so optional fields can be cleared); the same dialog has
+full replacement (so optional fields can be cleared); the form opens in a
+keyboard normal mode: `j`/`k` move rows, `h`/`l` adjust values, `H`/`L` take
+large steps, `Enter` focuses the due field, `Ctrl+Enter` saves, `t`/`T`/`w`/`c`
+set today/tomorrow/+7 days/clear on the due row, and `gi` demotes with a
+confirmation. Every field stays tabbable and clickable. The same dialog has
 **Convert to info** to drop the task type (blocked while children/dependents
 exist). The panel can start/finish an execution session, show its history,
 materialize/complete recurring occurrences, and — on a goal — ask for its next
-ranked action.
+ranked action. The `W` now list, AI proposal list, confirmation dialog and file
+lightbox are keyboard-complete as well (`j`/`k`, `Enter`, `Esc`; the lightbox
+pans with `h/j/k/l` and zooms with `+`/`-`/`0`).
 
 Discovery: `:` (or `Ctrl/Cmd+P`) opens the command palette — every **enabled**
 action with its shortcut, filtered by name or keyword, `Ctrl+j`/`Ctrl+k` or
@@ -274,7 +283,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 113 real-browser tests against the compiled binary
+make acceptance       # 119 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -596,6 +605,9 @@ OpenAI-compatible / stub providers, tier-pruned context preview and apply flow
 in the client. Stage 28 (done): one-click consistent backup download (DB +
 blobs + manifest) with documented restore. Stage 29 (done): CI/release
 hygiene — current action majors, Dependabot and a published-asset smoke test.
+Stage 30 (done): keyboard completeness — `x/X/C` execution actions, `gi`/`gn`,
+keyboard-ranked `W` and AI lists, a keyboard task form with masked due input,
+and lightbox pan/zoom keys (119 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

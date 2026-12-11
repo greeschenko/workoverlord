@@ -3,6 +3,7 @@ import {
   elapsedMinutes,
   formToTask,
   formatElapsed,
+  maskDateTimeInput,
   reasonLabel,
   scorePercent,
   taskToForm,
@@ -61,8 +62,20 @@ describe("task form conversion", () => {
   });
 });
 
-describe("scheduler display helpers", () => {
-  test("formats elapsed time and rounds effort up to at least a minute", () => {
+describe("due input mask", () => {
+  test("formats digits as YYYY-MM-DDTHH:MM and ignores extras", () => {
+    expect(maskDateTimeInput("")).toBe("");
+    expect(maskDateTimeInput("2026")).toBe("2026");
+    expect(maskDateTimeInput("202612")).toBe("2026-12");
+    expect(maskDateTimeInput("20261210")).toBe("2026-12-10");
+    expect(maskDateTimeInput("2026121009")).toBe("2026-12-10T09");
+    expect(maskDateTimeInput("202612100930")).toBe("2026-12-10T09:30");
+    expect(maskDateTimeInput("2026/12/10 09:30")).toBe("2026-12-10T09:30");
+    expect(maskDateTimeInput("2026121009309999")).toBe("2026-12-10T09:30");
+  });
+});
+
+describe("scheduler display helpers", () => {  test("formats elapsed time and rounds effort up to at least a minute", () => {
     const start = "2026-12-10T10:00:00Z";
     expect(formatElapsed(start, Date.parse("2026-12-10T10:00:05Z"))).toBe("0:05");
     expect(formatElapsed(start, Date.parse("2026-12-10T11:02:03Z"))).toBe("1:02:03");

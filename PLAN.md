@@ -755,6 +755,30 @@ green with its own TDD red phase before the next begins.
 - **Verified**: actionlint clean, CI green on the new action majors, release
   `v0.5.1` published through the smoke-tested workflow.
 
+## Stage 30 — Keyboard completeness ✅ (done)
+
+- **Execution actions**: `x` starts an open work session or finishes it, `X`
+  defers and `C` cancels; `executionVersion` refreshes the panel history
+  without reloading the graph. `gi` demotes a selected task to info behind a
+  reusable asynchronous `ConfirmDialog` (with undo), `gn` opens the selected
+  goal's ranked next action.
+- **Ranked lists**: `W` now and AI proposals are real listboxes focused on open
+  — `j`/`k` (or arrows) move, `g`/`G` jump, `Enter` picks/applies, `Esc`
+  closes. AI proposals require `Enter` for details and a second `Enter` to
+  apply, so a read-only preview always precedes a write.
+- **Task form**: form-normal mode (`j`/`k` rows, `h`/`l` values, `H`/`L` larger
+  steps, `Ctrl+Enter` save, local `gi` confirmation), masked due input
+  (`YYYY-MM-DDTHH:MM`) with `t`/`T`/`w`/`c` quick actions. Native fields remain
+  tabbable/clickable as an accessibility fallback.
+- **Lightbox**: `h`/`j`/`k`/`l` pan the image, `+`/`-` zoom and `0` resets.
+- **Help/palette**: every new key is discoverable in the cheatsheet and the
+  command registry.
+- **Tests**: new acceptance coverage for the now list, task form keys, masked
+  due, `gi` + undo, `x/X/C` lifecycle and the two-Enter AI flow; Vitest engine
+  and registry tests. Full acceptance **119**, Vitest **142**.
+- **Verified**: `make acceptance` 119/119, `tsc`, Vitest 142, Go
+  tests/vet/gofmt.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

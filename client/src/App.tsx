@@ -26,6 +26,7 @@ import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/sel
 import { AppToolbar } from "./ui/AppToolbar";
 import { AIDialog } from "./ui/AIDialog";
 import { CommandBar } from "./ui/CommandBar";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
 import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
@@ -41,6 +42,7 @@ import { StatusBar } from "./ui/StatusBar";
 import { TagsBar } from "./ui/TagsBar";
 import { TaskDialog } from "./ui/TaskDialog";
 import { allTags as collectTags } from "./model/tags";
+import { elapsedMinutes } from "./tasks/taskForm";
 
 // CodeMirror only loads when the body editor opens, keeping the initial
 // bundle small.
@@ -93,6 +95,8 @@ export default function App() {
   const [nowOpen, setNowOpen] = useState(false);
   const [nowGoalID, setNowGoalID] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [confirmConvertFor, setConfirmConvertFor] = useState<string | null>(null);
+  const [executionVersion, setExecutionVersion] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -788,33 +792,84 @@ export default function App() {
     [taskEditFor, index, load, pushUndo],
   );
 
+  const demoteTask = useCallback(
+    async (id: string): Promise<string | null> => {
+      const previous = index?.notes.get(id)?.task;
+      if (!previous) return "This note is not a task.";
+      setBusy(true);
+      try {
+        await api.demoteNote(id);
+        pushUndo({
+          label: "convert to info",
+          undo: async () => {
+            await api.convertType(id, "task");
+            await api.replaceTask(id, previous);
+          },
+        });
+        await load();
+        setError(null);
+        return null;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return /children or dependents/i.test(message)
+          ? `${message}. Move or remove its children/dependents first.`
+          : message;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [index, load, pushUndo],
+  );
+
   const removeTaskType = useCallback(async (): Promise<string | null> => {
-    const id = taskEditFor;
-    if (!id) return "No task selected.";
-    const previous = index?.notes.get(id)?.task;
-    if (!previous) return "This note is not a task.";
-    setBusy(true);
-    try {
-      await api.demoteNote(id);
-      pushUndo({
-        label: "convert to info",
-        undo: async () => {
-          await api.convertType(id, "task");
-          await api.replaceTask(id, previous);
-        },
-      });
-      await load();
-      setError(null);
-      return null;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      return /children or dependents/i.test(message)
-        ? `${message}. Move or remove its children/dependents first.`
-        : message;
-    } finally {
-      setBusy(false);
-    }
-  }, [taskEditFor, index, load, pushUndo]);
+    if (!taskEditFor) return "No task selected.";
+    return demoteTask(taskEditFor);
+  }, [taskEditFor, demoteTask]);
+
+  const startConvertInfo = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (!id || !index?.notes.get(id)?.task) {
+        setError("Only task notes can be converted to info.");
+        return;
+      }
+      setConfirmConvertFor(id);
+    },
+    [index],
+  );
+
+  const runExecution = useCallback(
+    async (mode: "toggle" | "defer" | "cancel") => {
+      const id = noteIDFromKey(selected);
+      if (!id) return;
+      if (!index?.notes.get(id)?.task) {
+        setError("Execution sessions are only available for tasks.");
+        return;
+      }
+      setBusy(true);
+      try {
+        const history = await api.listExecutions(id);
+        const open = history.find((execution) => execution.status === "open");
+        if (mode === "toggle" && !open) {
+          await api.startExecution(id);
+        } else if (!open) {
+          setError("This task has no open work session.");
+          return;
+        } else {
+          const status =
+            mode === "toggle" ? "done" : mode === "defer" ? "deferred" : "cancelled";
+          await api.endExecution(id, status, elapsedMinutes(open.started_at));
+        }
+        setExecutionVersion((version) => version + 1);
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [selected, index],
+  );
 
   const openNow = useCallback(() => {
     setNowGoalID(null);
@@ -838,6 +893,18 @@ export default function App() {
     setNowGoalID(noteID);
     setNowOpen(true);
   }, []);
+
+  const goalNextFromSelection = useCallback(
+    (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      if (!id || index?.notes.get(id)?.type !== "goal") {
+        setError("Select a goal note first.");
+        return;
+      }
+      openGoalNext(id);
+    },
+    [index, openGoalNext],
+  );
 
   const pickNow = useCallback(
     (noteID: string) => {
@@ -1053,6 +1120,11 @@ export default function App() {
       onNow: openNow,
       onAI: openAI,
       onBackup: downloadBackup,
+      onConvertInfo: startConvertInfo,
+      onGoalNext: goalNextFromSelection,
+      onExecution: (mode) => {
+        void runExecution(mode);
+      },
       onNudge: nudge,
       onMoveMode: () => {},
       onZoom: zoomBy,
@@ -1122,6 +1194,11 @@ export default function App() {
     now: openNow,
     ai: openAI,
     backup: downloadBackup,
+    convertInfo: () => startConvertInfo(selected),
+    goalNext: () => goalNextFromSelection(selected),
+    execution: (mode) => {
+      void runExecution(mode);
+    },
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
     previewBody: () => startPreviewBody(selected),
@@ -1193,6 +1270,7 @@ export default function App() {
             index={index}
             selected={selected}
             pinned={selected ? pinned.has(selected) : false}
+            executionVersion={executionVersion}
             onClose={() => setPanelOpen(false)}
             actions={{
               busy,
@@ -1370,6 +1448,18 @@ export default function App() {
           void load();
         }}
         onClose={() => setAiOpen(false)}
+      />
+      <ConfirmDialog
+        open={!!confirmConvertFor}
+        title="Convert task to info"
+        message="Status, importance, effort, due and recurrence will be dropped. Relations and history stay."
+        confirmLabel="Convert to info"
+        onConfirm={() =>
+          confirmConvertFor
+            ? demoteTask(confirmConvertFor)
+            : Promise.resolve("No task selected.")
+        }
+        onClose={() => setConfirmConvertFor(null)}
       />
       <Suspense fallback={null}>
         <BodyEditorDialog

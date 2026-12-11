@@ -28,6 +28,9 @@ export interface CommandContext {
   now: () => void;
   ai: () => void;
   backup: () => void;
+  convertInfo: () => void;
+  goalNext: () => void;
+  execution: (mode: "toggle" | "defer" | "cancel") => void;
   togglePanel: () => void;
   help: () => void;
   properties: () => void;
@@ -202,6 +205,46 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["status", "importance", "effort", "due", "recurrence", "task"],
     needs: "note",
     run: (ctx) => ctx.editTask(),
+  },
+  {
+    id: "task-to-info",
+    label: "Convert task to info",
+    keys: "gi",
+    keywords: ["demote", "task", "info", "convert"],
+    needs: "note",
+    run: (ctx) => ctx.convertInfo(),
+  },
+  {
+    id: "goal-next",
+    label: "Next action for goal",
+    keys: "gn",
+    keywords: ["goal", "next", "scheduler", "action"],
+    needs: "note",
+    run: (ctx) => ctx.goalNext(),
+  },
+  {
+    id: "execution-toggle",
+    label: "Start/finish work session",
+    keys: "x",
+    keywords: ["execution", "session", "timer", "done", "start"],
+    needs: "note",
+    run: (ctx) => ctx.execution("toggle"),
+  },
+  {
+    id: "execution-defer",
+    label: "Defer work session",
+    keys: "X",
+    keywords: ["execution", "session", "defer", "pause"],
+    needs: "note",
+    run: (ctx) => ctx.execution("defer"),
+  },
+  {
+    id: "execution-cancel",
+    label: "Cancel work session",
+    keys: "C",
+    keywords: ["execution", "session", "cancel"],
+    needs: "note",
+    run: (ctx) => ctx.execution("cancel"),
   },
   {
     id: "properties",

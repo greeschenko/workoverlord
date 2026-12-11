@@ -42,6 +42,11 @@ export type Command =
   | { type: "edit-tags" }
   | { type: "relate" }
   | { type: "relate-kind"; kind: "part_of" | "depends_on" | "related_to" | "derived_from" }
+  | { type: "convert-to-info" }
+  | { type: "goal-next" }
+  | { type: "execution-toggle" }
+  | { type: "execution-defer" }
+  | { type: "execution-cancel" }
   | { type: "toggle-pin" }
   | { type: "edit-task" }
   | { type: "now-open" }
@@ -108,6 +113,12 @@ export function reduce(state: EngineState, key: string): ReduceResult {
     }
     if (key === "f") {
       return { state: reset(state), commands: [{ type: "relate-kind", kind: "derived_from" }] };
+    }
+    if (key === "i") {
+      return { state: reset(state), commands: [{ type: "convert-to-info" }] };
+    }
+    if (key === "n") {
+      return { state: reset(state), commands: [{ type: "goal-next" }] };
     }
     return { state: reset(state), commands: [] };
   }
@@ -180,6 +191,12 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "toggle-pin" }] };
     case "a":
       return { state: reset(state), commands: [{ type: "edit-task" }] };
+    case "x":
+      return { state: reset(state), commands: [{ type: "execution-toggle" }] };
+    case "X":
+      return { state: reset(state), commands: [{ type: "execution-defer" }] };
+    case "C":
+      return { state: reset(state), commands: [{ type: "execution-cancel" }] };
     case "W":
       return { state: reset(state), commands: [{ type: "now-open" }] };
     case "I":

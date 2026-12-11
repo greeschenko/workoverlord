@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -10,7 +10,14 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import type { Note, TaskAttributes } from "../api/types";
-import { formToTask, taskToForm, type TaskFormState } from "../tasks/taskForm";
+import { isEditableTarget } from "../keyboard/editable";
+import {
+  formToTask,
+  maskDateTimeInput,
+  taskToForm,
+  toLocalDateTime,
+  type TaskFormState,
+} from "../tasks/taskForm";
 
 interface Props {
   open: boolean;
@@ -29,13 +36,27 @@ const FREQUENCIES = [
   { value: "monthly", label: "monthly" },
 ] as const;
 
+const ROWS = ["status", "importance", "effort", "due", "recurrence", "interval"] as const;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 // Task attributes are replaced wholesale, unlike PATCH's merge semantics: this
 // is what lets the form clear a due date or remove a recurrence rule.
+//
+// The dialog has a lightweight form-normal mode: j/k move rows, h/l adjust,
+// H/L use larger steps, Enter focuses/edits, Ctrl+Enter saves, and gi converts
+// the task to info. Native fields remain tabbable/clickable as a fallback.
 export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props) {
   const [form, setForm] = useState<TaskFormState>(() => taskToForm(undefined));
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [activeRow, setActiveRow] = useState(0);
+  const dueRef = useRef<HTMLInputElement | null>(null);
+  const formRef = useRef<HTMLDivElement | null>(null);
+  const gPending = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -43,6 +64,10 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
     setError(null);
     setConfirming(false);
     setRemoving(false);
+    setActiveRow(0);
+    gPending.current = false;
+    // Form normal mode owns the keyboard; fields remain reachable with Tab.
+    window.setTimeout(() => formRef.current?.focus(), 0);
   }, [open, note?.id, note?.task]);
 
   const update = <K extends keyof TaskFormState>(key: K, value: TaskFormState[K]) => {
@@ -71,19 +96,127 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
     onClose();
   };
 
+  const shiftDue = (days: number, clear = false) => {
+    if (clear) {
+      update("due", "");
+      return;
+    }
+    let base = form.due ? new Date(form.due) : new Date();
+    if (Number.isNaN(base.getTime())) base = new Date();
+    if (!form.due) base.setHours(9, 0, 0, 0);
+    base.setDate(base.getDate() + days);
+    update("due", toLocalDateTime(base.toISOString()));
+  };
+
+  const adjust = (delta: number, big = false) => {
+    const row = ROWS[activeRow];
+    switch (row) {
+      case "status": {
+        const index = STATUSES.indexOf(form.status as (typeof STATUSES)[number]);
+        update("status", STATUSES[(index + Math.sign(delta) + STATUSES.length) % STATUSES.length]);
+        break;
+      }
+      case "importance":
+        update("importance", clamp(form.importance + Math.sign(delta), 1, 5));
+        break;
+      case "effort":
+        update("effortMin", Math.max(0, form.effortMin + delta * (big ? 60 : 15)));
+        break;
+      case "due":
+        shiftDue(delta * (big ? 7 : 1));
+        break;
+      case "recurrence": {
+        const index = FREQUENCIES.findIndex((f) => f.value === form.frequency);
+        const next = (index + Math.sign(delta) + FREQUENCIES.length) % FREQUENCIES.length;
+        update("frequency", FREQUENCIES[next].value);
+        break;
+      }
+      case "interval":
+        update("interval", Math.max(1, form.interval + delta * (big ? 5 : 1)));
+        break;
+    }
+  };
+
+  const onFormKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.ctrlKey && event.key === "Enter") {
+      event.preventDefault();
+      submit();
+      return;
+    }
+    if (confirming) return;
+    // Native fields own their keys; Tab/click into a field must not be
+    // intercepted by form-normal shortcuts.
+    if (isEditableTarget(event.target)) return;
+
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      gPending.current = false;
+      setActiveRow((row) => (row + 1) % ROWS.length);
+    } else if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      gPending.current = false;
+      setActiveRow((row) => (row - 1 + ROWS.length) % ROWS.length);
+    } else if (event.key === "h" || event.key === "l") {
+      event.preventDefault();
+      adjust(event.key === "h" ? -1 : 1);
+    } else if (event.key === "H" || event.key === "L") {
+      event.preventDefault();
+      adjust(event.key === "H" ? -1 : 1, true);
+    } else if (event.key === "Enter" && ROWS[activeRow] === "due") {
+      event.preventDefault();
+      dueRef.current?.focus();
+    } else if (ROWS[activeRow] === "due" && (event.key === "t" || event.key === "T" || event.key === "w" || event.key === "c")) {
+      event.preventDefault();
+      if (event.key === "t") shiftDue(0);
+      else if (event.key === "T") shiftDue(1);
+      else if (event.key === "w") shiftDue(7);
+      else shiftDue(0, true);
+    } else if (event.key === "g") {
+      event.preventDefault();
+      gPending.current = true;
+    } else if (event.key === "i" && gPending.current) {
+      event.preventDefault();
+      gPending.current = false;
+      setConfirming(true);
+    } else {
+      gPending.current = false;
+    }
+  };
+
+  const rowSx = (index: number) => ({
+    "& .MuiOutlinedInput-root": {
+      borderColor: activeRow === index ? "primary.main" : undefined,
+    },
+  });
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" data-testid="task-dialog">
       <DialogTitle sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         Task — {note?.title ?? "note"}
       </DialogTitle>
       <DialogContent dividers>
-        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, pt: 0.5 }}>
+        <Box
+          ref={formRef}
+          tabIndex={0}
+          role="group"
+          aria-label="Task attributes"
+          onKeyDown={onFormKeyDown}
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 2,
+            pt: 0.5,
+            outline: "none",
+          }}
+        >
           <TextField
             select
             size="small"
             label="status"
             value={form.status}
             onChange={(e) => update("status", e.target.value)}
+            onFocus={() => setActiveRow(0)}
+            sx={rowSx(0)}
             slotProps={{ htmlInput: { "data-testid": "task-status" } }}
           >
             {STATUSES.map((status) => (
@@ -98,6 +231,8 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
             type="number"
             value={form.importance}
             onChange={(e) => update("importance", Number(e.target.value))}
+            onFocus={() => setActiveRow(1)}
+            sx={rowSx(1)}
             slotProps={{
               htmlInput: { min: 1, max: 5, "data-testid": "task-importance" },
             }}
@@ -108,17 +243,25 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
             type="number"
             value={form.effortMin}
             onChange={(e) => update("effortMin", Number(e.target.value))}
+            onFocus={() => setActiveRow(2)}
+            sx={rowSx(2)}
             slotProps={{ htmlInput: { min: 0, "data-testid": "task-effort" } }}
           />
           <TextField
+            inputRef={dueRef}
             size="small"
-            label="due"
-            type="datetime-local"
+            label="due (YYYY-MM-DD HH:MM)"
+            placeholder="YYYY-MM-DDTHH:MM"
             value={form.due}
-            onChange={(e) => update("due", e.target.value)}
+            onChange={(e) => update("due", maskDateTimeInput(e.target.value))}
+            onFocus={() => setActiveRow(3)}
+            sx={rowSx(3)}
             slotProps={{
               inputLabel: { shrink: true },
-              htmlInput: { "data-testid": "task-due" },
+              htmlInput: {
+                "data-testid": "task-due",
+                onFocus: (event: React.FocusEvent<HTMLInputElement>) => event.target.select(),
+              },
             }}
           />
           <TextField
@@ -127,6 +270,8 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
             label="recurrence"
             value={form.frequency}
             onChange={(e) => update("frequency", e.target.value as TaskFormState["frequency"])}
+            onFocus={() => setActiveRow(4)}
+            sx={rowSx(4)}
             slotProps={{ htmlInput: { "data-testid": "task-frequency" } }}
           >
             {FREQUENCIES.map((f) => (
@@ -142,9 +287,14 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
             disabled={form.frequency === ""}
             value={form.interval}
             onChange={(e) => update("interval", Number(e.target.value))}
+            onFocus={() => setActiveRow(5)}
+            sx={rowSx(5)}
             slotProps={{ htmlInput: { min: 1, "data-testid": "task-interval" } }}
           />
         </Box>
+        <Typography variant="caption" color="text.disabled" sx={{ display: "block", mt: 1 }}>
+          j/k row · h/l adjust · H/L large · Enter due · Ctrl+Enter save · gi convert
+        </Typography>
         {error && (
           <Alert severity="error" sx={{ mt: 2 }} data-testid="task-error">
             {error}

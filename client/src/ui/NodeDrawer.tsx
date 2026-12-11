@@ -65,6 +65,7 @@ interface Props {
   index: GraphIndex;
   selected: string | null;
   pinned: boolean;
+  executionVersion: number;
   onClose: () => void;
   actions: NodeActions;
 }
@@ -76,7 +77,7 @@ interface Props {
 // The panel is persistent and non-modal on purpose: Vim navigation keeps
 // working while it is open, and only the picker dialogs take ownership of the
 // keyboard.
-export function NodeDrawer({ index, selected, pinned, onClose, actions }: Props) {
+export function NodeDrawer({ index, selected, pinned, executionVersion, onClose, actions }: Props) {
   const ref = selected ? parseNodeKey(selected) : null;
   const note = ref?.kind === "note" ? index.notes.get(ref.id) : undefined;
   const attachment = ref?.kind === "attachment" ? index.attachments.get(ref.id) : undefined;
@@ -115,13 +116,13 @@ export function NodeDrawer({ index, selected, pinned, onClose, actions }: Props)
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>
-      {note && <NoteDetails note={note} index={index} pinned={pinned} actions={actions} />}
+      {note && <NoteDetails note={note} index={index} pinned={pinned} executionVersion={executionVersion} actions={actions} />}
       {attachment && <AttachmentDetails attachment={attachment} index={index} pinned={pinned} actions={actions} />}
     </Box>
   );
 }
 
-function NoteDetails({ note, index, pinned, actions }: { note: Note; index: GraphIndex; pinned: boolean; actions: NodeActions }) {
+function NoteDetails({ note, index, pinned, executionVersion, actions }: { note: Note; index: GraphIndex; pinned: boolean; executionVersion: number; actions: NodeActions }) {
   const [picking, setPicking] = useState(false);
   const attachments = index.attachmentsByNote.get(note.id) ?? [];
   const candidates = attachmentsLinkableTo(index, note.id);
@@ -183,7 +184,7 @@ function NoteDetails({ note, index, pinned, actions }: { note: Note; index: Grap
         </Box>
       )}
 
-      {note.task && <TaskRuntime note={note} />}
+      {note.task && <TaskRuntime note={note} refreshKey={executionVersion} />}
       {note.task && <TaskSchedule note={note} />}
 
       {note.body && (

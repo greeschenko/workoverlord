@@ -64,7 +64,9 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     title: "Scheduler",
     rows: [
       ["W", "what should I do now?"],
-      ["goal → Next action", "ranked next actions for a goal"],
+      ["x / X / C", "start or finish / defer / cancel work session"],
+      ["gn", "next action for the selected goal"],
+      ["gi", "convert task to info"],
     ],
   },
   {

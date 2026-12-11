@@ -19,6 +19,19 @@ export function toLocalDateTime(iso?: string): string {
   return local.toISOString().slice(0, 16);
 }
 
+// Keeps the due field in one shape while typing: digits only, grouped as
+// YYYY-MM-DDTHH:MM. Paste-friendly too, since separators are discarded.
+export function maskDateTimeInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 12);
+  if (digits.length <= 4) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  if (digits.length <= 8) return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
+  if (digits.length <= 10) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}T${digits.slice(8)}`;
+  }
+  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}T${digits.slice(8, 10)}:${digits.slice(10)}`;
+}
+
 export function taskToForm(task: TaskAttributes | undefined): TaskFormState {
   return {
     status: task?.status ?? "pending",

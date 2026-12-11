@@ -98,4 +98,18 @@ test.describe("AI proposals (stub provider)", () => {
     await page.getByTestId("ai-generate").click();
     await expect(page.getByTestId("ai-task-proposal")).toBeVisible();
   });
+
+  test("AI proposals are keyboard-navigable: Enter details, Enter apply", async ({ page }) => {
+    await openApp(page);
+    await page.keyboard.press("I");
+    await page.getByTestId("ai-generate").click();
+    const list = page.getByTestId("ai-list");
+    await expect(list).toBeVisible();
+    await expect(list).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("ai-task-proposal").first()).toContainText("importance →");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("ai-notice")).toContainText("Applied");
+  });
 });

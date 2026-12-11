@@ -10,11 +10,13 @@ import { elapsedMinutes, formatElapsed } from "../tasks/taskForm";
 
 interface Props {
   note: Note;
+  /** Bumped by global keyboard actions so the section refetches history. */
+  refreshKey?: number;
 }
 
 // Execution history is note-level and mutable, so this section owns its own
 // fetch/refresh instead of waiting for a graph snapshot reload.
-export function TaskRuntime({ note }: Props) {
+export function TaskRuntime({ note, refreshKey = 0 }: Props) {
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +33,7 @@ export function TaskRuntime({ note }: Props) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const open = executions.find((ex) => ex.status === "open") ?? null;
   useEffect(() => {

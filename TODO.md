@@ -1117,6 +1117,31 @@ sure a published release is actually usable.
 - [x] Stale AI-provider entries resolved in the backlog
 - [x] actionlint clean; CI green; `v0.5.1` release smoke-tested
 
+## Stage 30 — Keyboard completeness ✅ done
+
+Purpose: make every important action usable keyboard-first in Vim style, with
+Tab/click retained as an accessibility fallback.
+
+### Checklist
+
+- [x] Execution keys: `x` start/finish, `X` defer, `C` cancel
+- [x] `gi` converts task → info with confirmation + undo; `gn` opens goal next
+- [x] `W` now and AI proposal lists: `j`/`k`, `g`/`G`, `Enter`, `Esc`
+- [x] AI proposals: first `Enter` expands details, second applies
+- [x] Task form normal mode: rows/values/large steps, `Ctrl+Enter`, local `gi`
+- [x] Masked due `YYYY-MM-DDTHH:MM` with `t`/`T`/`w`/`c`
+- [x] Lightbox `h/j/k/l` pan and `+`/`-`/`0` zoom
+- [x] Help dialog + command registry updated
+- [x] Verified: `make acceptance` 119/119, `tsc`, Vitest 142,
+      `go test`/`vet`/`gofmt`
+
+### Decisions (locked)
+
+- Modals own the keyboard; editable fields keep their own keys, and the form
+  normal mode starts only after the dialog opens.
+- No new dependencies: listbox/row navigation is local React state.
+- The AI goal/instruction form is deliberately unchanged in this stage.
+
 ## Backlog / decisions
 
 ### Resolved

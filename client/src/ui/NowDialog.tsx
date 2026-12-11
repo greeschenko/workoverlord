@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -32,6 +32,9 @@ export function NowDialog({ open, goal, onPick, onClose }: Props) {
   const [tags, setTags] = useState("");
   const [minutes, setMinutes] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const rowRefs = useRef(new Map<number, HTMLElement>());
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +58,10 @@ export function NowDialog({ open, goal, onPick, onClose }: Props) {
         });
     request
       .then((next) => {
-        if (alive) setResult(next);
+        if (alive) {
+          setResult(next);
+          setActive(0);
+        }
       })
       .catch((err) => {
         if (alive) setError(err instanceof Error ? err.message : String(err));
@@ -69,6 +75,53 @@ export function NowDialog({ open, goal, onPick, onClose }: Props) {
     // Tags/minutes are applied explicitly with Refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, goal?.id, refreshKey]);
+
+  const candidates = result?.candidates ?? [];
+
+  // Once a result exists, the list owns the keyboard (filters stay reachable
+  // with Tab). This is what makes W usable without a mouse.
+  useEffect(() => {
+    if (!open || loading || candidates.length === 0) return;
+    listRef.current?.focus();
+  }, [open, loading, candidates.length]);
+
+  useEffect(() => {
+    const row = rowRefs.current.get(active);
+    const list = listRef.current;
+    if (!row || !list) return;
+    const r = row.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    if (r.top < l.top) list.scrollTop -= l.top - r.top;
+    else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom;
+  }, [active, candidates.length]);
+
+  const move = (delta: number) => {
+    if (candidates.length === 0) return;
+    setActive((current) => (current + delta + candidates.length) % candidates.length);
+  };
+
+  const onListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      move(1);
+    } else if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      move(-1);
+    } else if (event.key === "g") {
+      event.preventDefault();
+      setActive(0);
+    } else if (event.key === "G") {
+      event.preventDefault();
+      setActive(Math.max(0, candidates.length - 1));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const candidate = candidates[active];
+      if (candidate) onPick(candidate.note.id);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+    }
+  };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" data-testid="now-dialog">
@@ -113,11 +166,26 @@ export function NowDialog({ open, goal, onPick, onClose }: Props) {
           </Typography>
         )}
         {!loading && result && result.candidates.length > 0 && (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+          <Box
+            ref={listRef}
+            tabIndex={0}
+            role="listbox"
+            aria-label="Ranked tasks"
+            onKeyDown={onListKeyDown}
+            data-testid="now-list"
+            sx={{ display: "flex", flexDirection: "column", gap: 0.75, outline: "none" }}
+          >
             {result.candidates.map((candidate, index) => (
               <Box
                 key={candidate.note.id}
                 data-testid="now-candidate"
+                role="option"
+                aria-selected={index === active}
+                ref={(el: HTMLElement | null) => {
+                  if (el) rowRefs.current.set(index, el);
+                  else rowRefs.current.delete(index);
+                }}
+                onMouseEnter={() => setActive(index)}
                 onClick={() => onPick(candidate.note.id)}
                 sx={{
                   display: "flex",
@@ -126,7 +194,9 @@ export function NowDialog({ open, goal, onPick, onClose }: Props) {
                   p: 1,
                   borderRadius: 1,
                   cursor: "pointer",
-                  bgcolor: index === 0 ? "action.hover" : "transparent",
+                  bgcolor: index === active ? "action.selected" : "transparent",
+                  border: 1,
+                  borderColor: index === active ? "primary.main" : "transparent",
                   "&:hover": { bgcolor: "action.hover" },
                 }}
               >
@@ -134,7 +204,7 @@ export function NowDialog({ open, goal, onPick, onClose }: Props) {
                   {index + 1}
                 </Typography>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="body2" noWrap sx={{ fontWeight: index === 0 ? 700 : 500 }}>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: index === active ? 700 : 500 }}>
                     {candidate.note.title}
                   </Typography>
                   <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", mt: 0.25 }}>

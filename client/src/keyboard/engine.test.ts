@@ -70,6 +70,17 @@ describe("vim engine — normal mode", () => {
     expect(run(["g", "f"]).commands).toEqual([{ type: "relate-kind", kind: "derived_from" }]);
   });
 
+  test("g i converts a task to info and g n asks for the goal's next action", () => {
+    expect(run(["g", "i"]).commands).toEqual([{ type: "convert-to-info" }]);
+    expect(run(["g", "n"]).commands).toEqual([{ type: "goal-next" }]);
+  });
+
+  test("execution shortcuts", () => {
+    expect(run(["x"]).commands).toEqual([{ type: "execution-toggle" }]);
+    expect(run(["X"]).commands).toEqual([{ type: "execution-defer" }]);
+    expect(run(["C"]).commands).toEqual([{ type: "execution-cancel" }]);
+  });
+
   test("Ctrl+a arranges; plain a edits task attributes", () => {
     expect(run(["ctrl-a"]).commands).toEqual([{ type: "arrange" }]);
     expect(run(["a"]).commands).toEqual([{ type: "edit-task" }]);
@@ -89,7 +100,7 @@ describe("vim engine — normal mode", () => {
   });
 
   test("unknown keys produce nothing", () => {
-    expect(run(["x", "q", "~"]).commands).toEqual([]);
+    expect(run(["q", "~", "%"]).commands).toEqual([]);
   });
 
   test("/ opens search, n/N step matches", () => {

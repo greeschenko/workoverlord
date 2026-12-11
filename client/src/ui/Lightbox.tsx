@@ -39,6 +39,31 @@ export function Lightbox({ attachment, onClose }: Props) {
     return () => el.removeEventListener("wheel", onWheel);
   }, [attachment]);
 
+  useEffect(() => {
+    if (!attachment) return;
+    const isImage = attachment.mime.startsWith("image/");
+    if (!isImage) return;
+    const onKey = (event: KeyboardEvent) => {
+      let handled = true;
+      if (event.key === "h") setView((v) => ({ ...v, x: v.x - 40 }));
+      else if (event.key === "l") setView((v) => ({ ...v, x: v.x + 40 }));
+      else if (event.key === "j") setView((v) => ({ ...v, y: v.y + 40 }));
+      else if (event.key === "k") setView((v) => ({ ...v, y: v.y - 40 }));
+      else if (event.key === "+" || event.key === "=") {
+        setView((v) => ({ ...v, scale: Math.min(8, v.scale * 1.25) }));
+      } else if (event.key === "-") {
+        setView((v) => ({ ...v, scale: Math.max(0.2, v.scale / 1.25) }));
+      } else if (event.key === "0") {
+        setView({ scale: 1, x: 0, y: 0 });
+      } else {
+        handled = false;
+      }
+      if (handled) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [attachment]);
+
   if (!attachment) return null;
 
   const url = api.attachmentURL(attachment.id);
