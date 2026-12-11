@@ -23,6 +23,10 @@ type AttachmentFilter struct {
 type AttachmentRepository interface {
 	// CreateAttachment stores a new attachment.
 	CreateAttachment(ctx context.Context, a *domain.Attachment) error
+	// UpdateAttachment overwrites an attachment's metadata (link preview
+	// refresh, drawing edit). The blob bytes are content-addressed and may be
+	// replaced by a new key; old blobs become GC candidates.
+	UpdateAttachment(ctx context.Context, a *domain.Attachment) error
 	// GetAttachment returns an attachment by id, including soft-deleted
 	// ones. Returns domain.ErrNotFound when absent.
 	GetAttachment(ctx context.Context, id string) (*domain.Attachment, error)

@@ -34,9 +34,19 @@ export interface Relation {
   kind: string;
 }
 
+export type AttachmentKind = "file" | "link" | "drawing";
+export type LinkProvider = "youtube" | "maps" | "generic";
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+  zoom?: number;
+}
+
 export interface Attachment {
   id: string;
   note_id: string;
+  kind?: AttachmentKind;
   filename: string;
   mime: string;
   size: number;
@@ -46,6 +56,16 @@ export interface Attachment {
   scrubbed: boolean;
   width: number;
   height: number;
+  url?: string;
+  provider?: LinkProvider;
+  title?: string;
+  description?: string;
+  site_name?: string;
+  preview_key?: string;
+  preview_mime?: string;
+  geo?: GeoPoint;
+  source_key?: string;
+  source_mime?: string;
   created_at: string;
   updated_at: string;
   deleted_at?: string;

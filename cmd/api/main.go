@@ -22,6 +22,8 @@ import (
 	"workoverlord/internal/ai"
 	"workoverlord/internal/application"
 	httpapi "workoverlord/internal/delivery/http"
+	"workoverlord/internal/linkpreview"
+	"workoverlord/internal/repository"
 	"workoverlord/internal/storage/disk"
 	"workoverlord/internal/storage/sqlite"
 )
@@ -91,10 +93,23 @@ func main() {
 		log.Printf("ai: %s provider (%s tier)", provider.Name(), provider.Tier())
 	}
 
+	var previewer repository.LinkPreviewer
+	switch cfg.LinkPreview {
+	case "off", "none":
+		log.Printf("link previews: disabled")
+	case "stub":
+		previewer = linkpreview.Stub{}
+		log.Printf("link previews: stub")
+	default:
+		previewer = linkpreview.New()
+		log.Printf("link previews: enabled (SSRF-safe fetcher)")
+	}
+
 	svc := application.New(store, blobs,
 		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
 		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
-		application.WithAIClient(provider))
+		application.WithAIClient(provider),
+		application.WithLinkPreviewer(previewer))
 	srv := &http.Server{
 		Handler:           httpapi.NewHandler(svc),
 		ReadHeaderTimeout: 5 * time.Second,

@@ -1171,6 +1171,38 @@ the SQLite database, and make conflicts explicit instead of silent.
 - `mode=merge` is the default; `mode=overwrite` is explicit and affects notes
   and canvas positions only.
 
+## Stage 32 — Rich attachments: links, maps, drawings ✅ done
+
+Purpose: make attachments first-class beyond local files — external links with
+previews, map locations, and in-app drawings — while keeping one lifecycle
+(privacy, soft delete, canvas nodes, export/import).
+
+### Checklist
+
+- [x] `Attachment.Kind`: file | link | drawing; link metadata + preview key;
+      drawing PNG + editable strokes source; SQLite `meta` migration
+- [x] `UpdateAttachment` port + memory/SQLite adapters + conformance tests
+- [x] SSRF-safe link previewer (OpenGraph, size/redirect limits, raster-only
+      previews); `LINK_PREVIEW=on|off|stub`; cloud-forbidden never fetches
+- [x] YouTube card + click-to-load `youtube-nocookie`; generic link cards
+- [x] Local Google/OSM coordinate parsing; click-to-load OSM map; Google Maps
+      link; separate pin node on canvas
+- [x] Keep-style drawing dialog: pen/marker/eraser, colors, sizes, undo/redo,
+      clear; PNG preview + strokes JSON; create and edit
+- [x] Panel UI: Add link / Draw, link detail card, drawing edit, refresh
+- [x] Export/import carries preview/source blobs; GC retains them
+- [x] Active content (HTML/SVG/XML) downloads instead of executing
+- [x] Verified: `make acceptance` 124/124, `tsc`, Vitest 145,
+      `go test`/`vet`/`gofmt`
+
+### Decisions (locked)
+
+- One attachment aggregate and one canvas node kind; no parallel “resource”
+  model.
+- Previews are explicit add/refresh actions, never read-path fetches.
+- Maps use coordinates + OSM on demand; no offline tiles or route/GPX work.
+- PDF and EPUB are out of this stage.
+
 ## Backlog / decisions
 
 ### Resolved
@@ -1212,7 +1244,9 @@ the SQLite database, and make conflicts explicit instead of silent.
       new delivery facade
 - [ ] **Storage evolution review** (Postgres / graph) — through ports only
 - [ ] **Desktop client (Tauri) graph view** (Canvas/WebGPU)
-- [ ] **Code signing / notarization** and native packages
+- [ ] **PDF viewer** — local sandboxed preview (low risk, next candidate)
+- [ ] **EPUB/e-books** — deferred concept; reader vs metadata-only is open
+- [ ] **Code signing / notarization**; packaging intentionally low priority
 - [ ] **AI follow-ups** — streaming, token budgeting, provider presets,
       proposal dismiss/undo
 - [x] **Blob GC + EXIF/GPS media scrub** — shipped as Stage 8 (`domain.

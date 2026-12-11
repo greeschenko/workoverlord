@@ -18,7 +18,7 @@ export default defineConfig({
     command:
       "rm -f /tmp/wo-e2e.db*; rm -rf /tmp/wo-e2e-blobs; cd .. && " +
       `ADDR=127.0.0.1:${PORT} DB_PATH=/tmp/wo-e2e.db BLOB_DIR=/tmp/wo-e2e-blobs ` +
-      `AI_PROVIDER=stub AI_TIER=local ./bin/workoverlord --no-open`,
+      `AI_PROVIDER=stub AI_TIER=local LINK_PREVIEW=stub ./bin/workoverlord --no-open`,
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: false,
     timeout: 30_000,

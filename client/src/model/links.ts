@@ -55,3 +55,47 @@ export function linkableNotesForAttachment(index: GraphIndex, attachmentID: stri
     .filter((n) => !have.has(n.id))
     .sort((a, b) => a.title.localeCompare(b.title));
 }
+
+// Video/map helpers for rich link cards. Pure URL transformations: the client
+// only constructs an embed URL after the user explicitly clicks, so opening a
+// note never contacts a third party by itself.
+
+export function youtubeVideoID(rawURL: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(rawURL);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (host === "youtu.be") {
+    return u.pathname.split("/").filter(Boolean)[0] ?? null;
+  }
+  if (!host.endsWith("youtube.com") && !host.endsWith("youtube-nocookie.com")) return null;
+  if (u.searchParams.get("v")) return u.searchParams.get("v");
+  const match = u.pathname.match(/\/(?:embed|shorts|live)\/([^/?#]+)/);
+  return match?.[1] ?? null;
+}
+
+export function youtubeEmbedURL(rawURL: string): string | null {
+  const id = youtubeVideoID(rawURL);
+  return id ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` : null;
+}
+
+export function osmEmbedURL(geo: { lat: number; lng: number; zoom?: number }): string {
+  const span = geo.zoom && geo.zoom > 0 ? Math.min(0.5, 2 ** (16 - geo.zoom) * 0.01) : 0.02;
+  const west = Math.max(-180, geo.lng - span);
+  const east = Math.min(180, geo.lng + span);
+  const south = Math.max(-90, geo.lat - span);
+  const north = Math.min(90, geo.lat + span);
+  const bbox = [west, south, east, north].join(",");
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${geo.lat},${geo.lng}`;
+}
+
+export function googleMapsURL(geo: { lat: number; lng: number }): string {
+  return `https://www.google.com/maps/search/?api=1&query=${geo.lat},${geo.lng}`;
+}
+
+export function linkLabel(attachment: Attachment): string {
+  return attachment.title?.trim() || attachment.site_name || attachment.url || attachment.filename;
+}

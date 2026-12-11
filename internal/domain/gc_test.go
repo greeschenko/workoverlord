@@ -175,3 +175,14 @@ func TestGarbageCollectDeterministicOrder(t *testing.T) {
 		t.Fatalf("free keys must be sorted: got %v want %v", plan.FreeKeys, want)
 	}
 }
+
+func TestGarbageCollectKeepsPreviewAndSourceBlobs(t *testing.T) {
+	rows := []*Attachment{
+		{ID: "link", Kind: AttachmentKindLink, PreviewKey: "preview"},
+		{ID: "draw", Kind: AttachmentKindDrawing, StorageKey: "png", SourceKey: "strokes"},
+	}
+	plan := GarbageCollect(rows, []string{"preview", "png", "strokes", "orphan"}, nil)
+	if len(plan.FreeKeys) != 1 || plan.FreeKeys[0] != "orphan" {
+		t.Fatalf("preview/source blobs must be retained: %+v", plan.FreeKeys)
+	}
+}

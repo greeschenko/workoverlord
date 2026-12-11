@@ -167,29 +167,31 @@ func (s *ExportService) WriteMarkdown(ctx context.Context, w io.Writer) error {
 
 	written := map[string]bool{}
 	for _, a := range bundle.Attachments {
-		if written[a.StorageKey] {
-			continue
+		for _, key := range attachmentBlobKeys(a) {
+			if written[key] {
+				continue
+			}
+			rc, _, err := s.blobs.Open(ctx, key)
+			if err != nil {
+				return fmt.Errorf("export: open blob %s: %w", key, err)
+			}
+			entry, err := zw.CreateHeader(&zip.FileHeader{
+				Name:   "blobs/" + key,
+				Method: zip.Store, // media is already compressed
+			})
+			if err != nil {
+				rc.Close()
+				return err
+			}
+			if _, err := io.Copy(entry, rc); err != nil {
+				rc.Close()
+				return fmt.Errorf("export: copy blob %s: %w", key, err)
+			}
+			if err := rc.Close(); err != nil {
+				return err
+			}
+			written[key] = true
 		}
-		rc, _, err := s.blobs.Open(ctx, a.StorageKey)
-		if err != nil {
-			return fmt.Errorf("export: open blob %s: %w", a.StorageKey, err)
-		}
-		entry, err := zw.CreateHeader(&zip.FileHeader{
-			Name:   "blobs/" + a.StorageKey,
-			Method: zip.Store, // media is already compressed
-		})
-		if err != nil {
-			rc.Close()
-			return err
-		}
-		if _, err := io.Copy(entry, rc); err != nil {
-			rc.Close()
-			return fmt.Errorf("export: copy blob %s: %w", a.StorageKey, err)
-		}
-		if err := rc.Close(); err != nil {
-			return err
-		}
-		written[a.StorageKey] = true
 	}
 	return zw.Close()
 }
@@ -483,26 +485,37 @@ func (s *ExportService) planAttachments(
 			return nil, nil, err
 		}
 
+		keys := attachmentBlobKeys(a)
 		if payload.blobs != nil {
-			if payload.blobs["blobs/"+a.StorageKey] == nil {
-				return nil, nil, invalidImport("attachment %s is missing blob %s", a.ID, a.StorageKey)
+			for _, key := range keys {
+				if payload.blobs["blobs/"+key] == nil {
+					return nil, nil, invalidImport("attachment %s is missing blob %s", a.ID, key)
+				}
 			}
 			attachmentIDs[a.ID] = true
 			plan = append(plan, a)
 			continue
 		}
 
-		// JSON import: only restore metadata when the bytes already exist.
-		// Missing blobs would create rows whose content endpoint 404s.
-		if _, size, err := s.blobs.Open(ctx, a.StorageKey); err == nil {
-			_ = size
-			attachmentIDs[a.ID] = true
-			plan = append(plan, a)
-		} else if errors.Is(err, domain.ErrNotFound) {
-			result.AttachmentsSkipped++
-		} else {
-			return nil, nil, err
+		// JSON import: only restore metadata when every blob already exists.
+		// Missing bytes would create rows whose content/preview endpoints 404.
+		missing := false
+		for _, key := range keys {
+			if _, size, err := s.blobs.Open(ctx, key); err == nil {
+				_ = size
+			} else if errors.Is(err, domain.ErrNotFound) {
+				missing = true
+				break
+			} else {
+				return nil, nil, err
+			}
 		}
+		if missing {
+			result.AttachmentsSkipped++
+			continue
+		}
+		attachmentIDs[a.ID] = true
+		plan = append(plan, a)
 	}
 	return plan, attachmentIDs, nil
 }
@@ -612,32 +625,37 @@ func (s *ExportService) writeBlobs(
 		return nil
 	}
 	for _, a := range plan {
-		if _, size, err := s.blobs.Open(ctx, a.StorageKey); err == nil {
-			_ = size
-			continue
-		} else if !errors.Is(err, domain.ErrNotFound) {
-			return err
+		for _, want := range attachmentBlobKeys(a) {
+			if _, size, err := s.blobs.Open(ctx, want); err == nil {
+				_ = size
+				continue
+			} else if !errors.Is(err, domain.ErrNotFound) {
+				return err
+			}
+			file := payload.blobs["blobs/"+want]
+			if file == nil {
+				return invalidImport("attachment %s is missing blob %s", a.ID, want)
+			}
+			rc, err := file.Open()
+			if err != nil {
+				return invalidImport("open blob %s: %v", want, err)
+			}
+			key, size, putErr := s.blobs.Put(ctx, rc)
+			closeErr := rc.Close()
+			if putErr != nil {
+				return fmt.Errorf("import: store blob %s: %w", want, putErr)
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			if key != want {
+				return invalidImport("blob %s does not match its checksum", want)
+			}
+			if want == a.StorageKey && a.Size > 0 && size != a.Size {
+				return invalidImport("blob %s does not match its size", want)
+			}
+			result.BlobsWritten++
 		}
-		file := payload.blobs["blobs/"+a.StorageKey]
-		if file == nil {
-			return invalidImport("attachment %s is missing blob %s", a.ID, a.StorageKey)
-		}
-		rc, err := file.Open()
-		if err != nil {
-			return invalidImport("open blob %s: %v", a.StorageKey, err)
-		}
-		key, size, putErr := s.blobs.Put(ctx, rc)
-		closeErr := rc.Close()
-		if putErr != nil {
-			return fmt.Errorf("import: store blob %s: %w", a.StorageKey, putErr)
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		if key != a.StorageKey || (a.Size > 0 && size != a.Size) {
-			return invalidImport("blob %s does not match its checksum/size", a.StorageKey)
-		}
-		result.BlobsWritten++
 	}
 	return nil
 }
@@ -764,6 +782,19 @@ func safeSegment(s string) string {
 		return "note"
 	}
 	return b.String()
+}
+
+func attachmentBlobKeys(a *domain.Attachment) []string {
+	if a == nil {
+		return nil
+	}
+	keys := make([]string, 0, 3)
+	for _, key := range []string{a.StorageKey, a.PreviewKey, a.SourceKey} {
+		if key != "" {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 func invalidImport(format string, args ...any) error {

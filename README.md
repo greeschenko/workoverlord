@@ -82,6 +82,7 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_API_KEY=                       # required for AI_PROVIDER=openai
 AI_TIMEOUT=60s
+LINK_PREVIEW=on                       # on | off | stub
 ```
 
 ## Install a release
@@ -197,8 +198,8 @@ reverse proxy with auth in front when exposing `ADDR` beyond localhost.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **121
-tests** across sixteen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **124
+tests** across seventeen specs:
 
 | Spec | Covers |
 |---|---|
@@ -214,6 +215,7 @@ tests** across sixteen specs:
 | `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, keyboard details-then-apply flow |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
+| `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
@@ -247,7 +249,11 @@ double-click (or `Space`) to open the detail panel showing notes, file nodes,
 attachments and task metadata. Attach files by **dropping them onto a note**,
 **pasting from the clipboard** with a note selected, or the panel's **Attach
 file** button; **Link existing** reuses a stored file on another note and
-**Link to note** does the same from the file node (both unlinkable).
+**Link to note** does the same from the file node (both unlinkable). The
+panel's **Add link** button stores a YouTube/Maps/generic URL as a link node
+with a cached OpenGraph preview; **Draw** opens a Google-Keep-style pad and
+saves an editable drawing node. Link and map cards never load a third-party
+iframe until you press Play/Show map.
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
@@ -330,7 +336,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 121 real-browser tests against the compiled binary
+make acceptance       # 124 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -403,6 +409,12 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments (owned + linked) |
 | `POST` | `/api/v1/attachments/{id}/links` | reuse a stored attachment on another note |
+| `POST` | `/api/v1/notes/{id}/links` | add an external link attachment (YouTube/Maps/generic) |
+| `POST` | `/api/v1/attachments/{id}/refresh` | refetch a link's metadata + preview |
+| `GET` | `/api/v1/attachments/{id}/preview` | stream the cached link preview image |
+| `POST` | `/api/v1/notes/{id}/drawings` | create a drawing (`image` + `source` multipart) |
+| `PUT` | `/api/v1/attachments/{id}/drawing` | replace a drawing's PNG + strokes |
+| `GET` | `/api/v1/attachments/{id}/source` | stream a drawing's editable strokes JSON |
 | `DELETE` | `/api/v1/attachments/{id}/links/{noteID}` | remove a reuse link (idempotent) |
 | `GET` | `/api/v1/canvas/nodes` | stored mind-map positions (`pinned` included) |
 | `PUT` | `/api/v1/canvas/nodes` | bulk upsert positions + `pinned` (one write per drag) |
@@ -439,14 +451,32 @@ dropped, the new schedule is materialized). Sending `task` to a non-task note
 is rejected (`invalid_task`). The merge rule lives in the domain
 (`MergeTaskAttributes`) and is shared by `promote`.
 
-**Media attachments:** uploaded bytes are stored **content-addressed** (a file's
-SHA-256 is its key), so the same file attached to several notes is stored once.
+**Attachments:** there are three kinds behind one aggregate and one canvas
+node type:
+
+- `file` — uploaded bytes, stored **content-addressed** (a file's SHA-256 is
+  its key), so the same file attached to several notes is stored once.
+- `link` — an external URL plus cached title/description/site/OpenGraph image;
+  YouTube and both Google/OSM maps are recognized, map URLs also yield
+  coordinates. Previews are fetched once on add/refresh, never on open, and a
+  `cloud-forbidden` note never triggers a fetch.
+- `drawing` — a rendered PNG plus the editable strokes JSON (Google-Keep-style
+  pen/marker/eraser, colors, sizes, undo/redo); the PNG is the map preview and
+  the source can be reopened for true editing.
+
 Blob bytes live on disk (see `BLOB_DIR`), never in SQLite; metadata (filename,
 MIME, size, checksum, privacy, `scrubbed`) lives with the note. Content
 responses support `Range` requests → `206 Partial Content`, so video/audio
-seek and resume work on mobile. An attachment inherits its note's
-`PrivacyScope` at upload time; a soft-deleted attachment's bytes are never
-served.
+seek and resume work on mobile. Active content (HTML/SVG/XML) is forced to
+download instead of rendering in the app's origin. An attachment inherits its
+note's `PrivacyScope` at upload time; a soft-deleted attachment's bytes are
+never served.
+
+**Link previews:** `LINK_PREVIEW=on` (default) fetches OpenGraph metadata and a
+raster preview image with an SSRF-safe client (no loopback/private targets,
+redirect and size limits, no script execution); `off` stores URL-only cards;
+`stub` is the deterministic provider used by acceptance tests. The app never
+embeds a YouTube or map iframe until you explicitly click Play/Show map.
 
 **Media scrub (privacy at rest):** uploads in formats we can walk safely —
 JPEG, PNG, WebP, sniffed by magic bytes — are scrubbed *before* they reach the
@@ -560,6 +590,7 @@ repository         ← ports (interfaces)
 storage/sqlite     ← adapter (pure-Go SQLite, CGO-free, swappable)
 storage/disk       ← blob adapter (content-addressed files for media)
 storage/memory     ← in-memory adapters (tests, reference)
+linkpreview        ← SSRF-safe OpenGraph previewer (infrastructure adapter)
 ```
 
 DDD layering with strict dependency direction; storage is behind ports so the
@@ -656,7 +687,9 @@ Stage 30 (done): keyboard completeness — `x/X/C` execution actions, `gi`/`gn`,
 keyboard-ranked `W` and AI lists, a keyboard task form with masked due input,
 and lightbox pan/zoom keys (119 acceptance tests). Stage 31 (done): portable
 Markdown/JSON export + conflict-aware import, including a human-readable zip
-with note bodies and attachment blobs (121 acceptance tests).
+with note bodies and attachment blobs (121 acceptance tests). Stage 32 (done):
+typed attachments — web link cards with cached previews, map coordinates with
+click-to-load OSM, and Keep-style editable drawings (124 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

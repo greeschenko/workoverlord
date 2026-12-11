@@ -12,8 +12,12 @@ import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import AddLinkIcon from "@mui/icons-material/AddLink";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import CloseIcon from "@mui/icons-material/Close";
+import GestureIcon from "@mui/icons-material/Gesture";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import LinkIcon from "@mui/icons-material/Link";
@@ -31,8 +35,12 @@ import type { GraphIndex } from "../model/graph";
 import { attachmentRef, nodeKey, parseNodeKey } from "../model/graph";
 import {
   attachmentsLinkableTo,
+  googleMapsURL,
+  linkLabel,
   linkableNotesForAttachment,
   notesUsingAttachment,
+  osmEmbedURL,
+  youtubeEmbedURL,
 } from "../model/links";
 import { ListPicker, type PickerItem } from "./ListPicker";
 import { MarkdownBody } from "./MarkdownBody";
@@ -56,6 +64,10 @@ export interface NodeActions {
   onRelate: (noteID: string) => void;
   onRemoveRelation: (fromID: string, toID: string, kind: string) => void;
   onPreview: (attachmentID: string) => void;
+  onAddLink: (noteID: string) => void;
+  onAddDrawing: (noteID: string) => void;
+  onEditDrawing: (attachmentID: string) => void;
+  onRefreshLink: (attachmentID: string) => void;
   onFocus: (key: string) => void;
   onProperties: (noteID: string) => void;
   onPreviewBody: (noteID: string) => void;
@@ -388,6 +400,26 @@ function NoteDetails({ note, index, pinned, executionVersion, actions }: { note:
         >
           Link existing
         </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<AddLinkIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onAddLink(note.id)}
+          data-testid="add-link"
+        >
+          Add link
+        </Button>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<GestureIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onAddDrawing(note.id)}
+          data-testid="add-drawing"
+        >
+          Draw
+        </Button>
       </Box>
 
       <Typography variant="caption" color="text.secondary">
@@ -403,16 +435,59 @@ function NoteDetails({ note, index, pinned, executionVersion, actions }: { note:
             <ListItem key={a.id} disableGutters sx={{ gap: 1 }}>
               <AttachmentIcon attachment={a} />
               <ListItemText
-                primary={a.filename}
-                secondary={`${formatBytes(a.size)}${a.width ? ` · ${a.width}×${a.height}` : ""}${
-                  a.note_id !== note.id ? " · linked" : ""
-                }`}
+                primary={attachmentKind(a) === "link" ? linkLabel(a) : a.filename}
+                secondary={
+                  attachmentKind(a) === "link"
+                    ? `${a.provider ?? "link"}${a.site_name ? ` · ${a.site_name}` : ""}`
+                    : `${formatBytes(a.size)}${a.width ? ` · ${a.width}×${a.height}` : ""}${
+                        a.note_id !== note.id ? " · linked" : ""
+                      }`
+                }
               />
-              <Tooltip title="Preview">
-                <IconButton size="small" aria-label="preview" onClick={() => actions.onPreview(a.id)}>
-                  <VisibilityIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
+              {attachmentKind(a) === "link" ? (
+                <>
+                  <Tooltip title="Open in browser">
+                    <IconButton
+                      size="small"
+                      aria-label="open link"
+                      onClick={() => window.open(a.url, "_blank", "noopener,noreferrer")}
+                    >
+                      <OpenInNewIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Refresh preview">
+                    <span>
+                      <IconButton
+                        size="small"
+                        aria-label="refresh link"
+                        disabled={actions.busy}
+                        onClick={() => actions.onRefreshLink(a.id)}
+                      >
+                        <RefreshIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </>
+              ) : attachmentKind(a) === "drawing" ? (
+                <Tooltip title="Edit drawing">
+                  <span>
+                    <IconButton
+                      size="small"
+                      aria-label="edit drawing"
+                      disabled={actions.busy}
+                      onClick={() => actions.onEditDrawing(a.id)}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              ) : (
+                <Tooltip title="Preview">
+                  <IconButton size="small" aria-label="preview" onClick={() => actions.onPreview(a.id)}>
+                    <VisibilityIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
               <Tooltip title="Focus on map">
                 <IconButton
                   size="small"
@@ -474,25 +549,49 @@ function AttachmentDetails({
   const [picking, setPicking] = useState(false);
   const usage = notesUsingAttachment(index, attachment.id);
   const candidates = linkableNotesForAttachment(index, attachment.id);
+  const kind = attachmentKind(attachment);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-      {attachment.mime.startsWith("image/") && (
-        <Box
-          component="img"
-          src={api.attachmentURL(attachment.id)}
-          alt={attachment.filename}
-          sx={{ width: "100%", borderRadius: 1, bgcolor: "background.default" }}
-        />
+      {kind === "link" ? (
+        <LinkDetails attachment={attachment} actions={actions} />
+      ) : (
+        <>
+          {attachment.mime.startsWith("image/") && (
+            <Box
+              component="img"
+              src={api.attachmentURL(attachment.id)}
+              alt={attachment.filename}
+              sx={{ width: "100%", borderRadius: 1, bgcolor: "background.default" }}
+            />
+          )}
+          {kind === "drawing" && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<EditIcon />}
+              disabled={actions.busy}
+              onClick={() => actions.onEditDrawing(attachment.id)}
+              data-testid="edit-drawing"
+            >
+              Edit drawing
+            </Button>
+          )}
+        </>
       )}
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 0.5 }}>
+        <Meta label="kind" value={kind} />
         <Meta label="mime" value={attachment.mime} />
-        <Meta label="size" value={formatBytes(attachment.size)} />
+        {kind !== "link" && <Meta label="size" value={formatBytes(attachment.size)} />}
+        {kind === "link" && <Meta label="provider" value={attachment.provider ?? "link"} />}
         <Meta
           label="pixels"
           value={attachment.width ? `${attachment.width}×${attachment.height}` : "—"}
         />
-        <Meta label="scrubbed" value={attachment.scrubbed ? "yes" : "no"} />
+        {kind !== "link" && <Meta label="scrubbed" value={attachment.scrubbed ? "yes" : "no"} />}
+        {kind === "link" && attachment.geo && (
+          <Meta label="location" value={`${attachment.geo.lat.toFixed(4)}, ${attachment.geo.lng.toFixed(4)}`} />
+        )}
       </Box>
 
       <Button
@@ -528,17 +627,6 @@ function AttachmentDetails({
         {usage.linked.map((n) => (
           <ListItem key={n.id} disableGutters sx={{ gap: 1 }}>
             <ListItemText primary={n.title} secondary={`${n.type} · linked`} />
-            <Tooltip title="Remove this link">
-              <span>
-                <IconButton
-                  size="small"
-                  disabled={actions.busy}
-                  onClick={() => actions.onUnlink(attachment.id, n.id)}
-                >
-                  <LinkOffIcon fontSize="small" />
-                </IconButton>
-              </span>
-            </Tooltip>
           </ListItem>
         ))}
       </List>
@@ -558,6 +646,93 @@ function AttachmentDetails({
           secondary: n.type,
         }))}
       />
+    </Box>
+  );
+}
+
+function LinkDetails({ attachment, actions }: { attachment: Attachment; actions: NodeActions }) {
+  const [embed, setEmbed] = useState<"none" | "video" | "map">("none");
+  const video = attachment.provider === "youtube" ? youtubeEmbedURL(attachment.url ?? "") : null;
+  const openExternal = () => window.open(attachment.url, "_blank", "noopener,noreferrer");
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      {attachment.preview_key && (
+        <Box
+          component="img"
+          src={api.previewURL(attachment.id)}
+          alt={linkLabel(attachment)}
+          sx={{ width: "100%", borderRadius: 1, bgcolor: "background.default", maxHeight: 220, objectFit: "cover" }}
+        />
+      )}
+      <Typography variant="subtitle2" data-testid="link-card-title">
+        {linkLabel(attachment)}
+      </Typography>
+      {attachment.description && (
+        <Typography variant="body2" color="text.secondary">
+          {attachment.description}
+        </Typography>
+      )}
+      <Typography variant="caption" color="text.secondary" sx={{ wordBreak: "break-all" }}>
+        {attachment.url}
+      </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+        {video && (
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setEmbed(embed === "video" ? "none" : "video")}
+            data-testid="link-play"
+          >
+            {embed === "video" ? "Hide video" : "Play"}
+          </Button>
+        )}
+        {attachment.provider === "maps" && attachment.geo && (
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setEmbed(embed === "map" ? "none" : "map")}
+            data-testid="link-map"
+          >
+            {embed === "map" ? "Hide map" : "Show map"}
+          </Button>
+        )}
+        <Button size="small" startIcon={<OpenInNewIcon />} onClick={openExternal}>
+          Open
+        </Button>
+        <Button
+          size="small"
+          startIcon={<RefreshIcon />}
+          disabled={actions.busy}
+          onClick={() => actions.onRefreshLink(attachment.id)}
+        >
+          Refresh
+        </Button>
+        {attachment.provider === "maps" && attachment.geo && (
+          <Button size="small" onClick={() => window.open(googleMapsURL(attachment.geo!), "_blank", "noopener,noreferrer")}>
+            Google Maps
+          </Button>
+        )}
+      </Box>
+      {embed === "video" && video && (
+        <Box
+          component="iframe"
+          title={linkLabel(attachment)}
+          src={video}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          referrerPolicy="no-referrer"
+          sx={{ width: "100%", aspectRatio: "16 / 9", border: 0, borderRadius: 1 }}
+        />
+      )}
+      {embed === "map" && attachment.geo && (
+        <Box
+          component="iframe"
+          title="OpenStreetMap location"
+          src={osmEmbedURL(attachment.geo)}
+          referrerPolicy="no-referrer"
+          sx={{ width: "100%", aspectRatio: "4 / 3", border: 0, borderRadius: 1 }}
+        />
+      )}
     </Box>
   );
 }
@@ -596,7 +771,18 @@ function PickerDialog({
 }
 
 function AttachmentIcon({ attachment }: { attachment: Attachment }) {
-  if (attachment.mime.startsWith("image/")) {
+  const kind = attachmentKind(attachment);
+  if (kind === "link" && attachment.preview_key) {
+    return (
+      <Box
+        component="img"
+        src={api.previewURL(attachment.id)}
+        alt=""
+        sx={{ width: 40, height: 40, objectFit: "cover", borderRadius: 1 }}
+      />
+    );
+  }
+  if (kind !== "link" && attachment.mime.startsWith("image/")) {
     return (
       <Box
         component="img"
@@ -617,11 +803,16 @@ function AttachmentIcon({ attachment }: { attachment: Attachment }) {
         placeItems: "center",
         fontSize: 10,
         color: "text.secondary",
+        textTransform: "uppercase",
       }}
     >
-      {attachment.mime.split("/")[1]?.slice(0, 4).toUpperCase() ?? "FILE"}
+      {kind === "link" ? (attachment.provider ?? "LINK").slice(0, 4) : kind === "drawing" ? "DRAW" : (attachment.mime.split("/")[1]?.slice(0, 4) ?? "FILE")}
     </Box>
   );
+}
+
+function attachmentKind(attachment: Attachment): "file" | "link" | "drawing" {
+  return attachment.kind ?? "file";
 }
 
 function ownerLabel(index: GraphIndex, attachment: Attachment): string {

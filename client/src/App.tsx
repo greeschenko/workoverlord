@@ -28,7 +28,9 @@ import { AIDialog } from "./ui/AIDialog";
 import { CommandBar } from "./ui/CommandBar";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
+import { DrawingDialog } from "./ui/DrawingDialog";
 import { ImportDialog } from "./ui/ImportDialog";
+import { LinkDialog } from "./ui/LinkDialog";
 import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
 import { MarkdownPreviewDialog } from "./ui/MarkdownPreviewDialog";
@@ -98,6 +100,8 @@ export default function App() {
   const [nowGoalID, setNowGoalID] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [linkForNote, setLinkForNote] = useState<string | null>(null);
+  const [drawingFor, setDrawingFor] = useState<{ noteID: string; attachmentID?: string } | null>(null);
   const [confirmConvertFor, setConfirmConvertFor] = useState<string | null>(null);
   const [executionVersion, setExecutionVersion] = useState(0);
 
@@ -898,6 +902,22 @@ export default function App() {
     link.remove();
   }, []);
 
+  const refreshLinkPreview = useCallback(
+    async (attachmentID: string) => {
+      setBusy(true);
+      try {
+        await api.refreshLink(attachmentID);
+        await load();
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+
   const downloadExport = useCallback((format: "markdown" | "json") => {
     const link = document.createElement("a");
     link.href = api.exportURL(format);
@@ -1325,6 +1345,15 @@ export default function App() {
                 void removeRelation(fromID, toID, kind);
               },
               onPreview: (attachmentID) => setPreviewID(attachmentID),
+              onAddLink: (noteID) => setLinkForNote(noteID),
+              onAddDrawing: (noteID) => setDrawingFor({ noteID }),
+              onEditDrawing: (attachmentID) => {
+                const attachment = index?.attachments.get(attachmentID);
+                if (attachment) setDrawingFor({ noteID: attachment.note_id, attachmentID });
+              },
+              onRefreshLink: (attachmentID) => {
+                void refreshLinkPreview(attachmentID);
+              },
               onFocus: (key) => focusOn(key),
               onProperties: (noteID) => setPropertiesFor(noteID),
               onPreviewBody: (noteID) => setBodyPreviewFor(noteID),
@@ -1473,6 +1502,33 @@ export default function App() {
           void load();
         }}
         onClose={() => setAiOpen(false)}
+      />
+      <LinkDialog
+        open={!!linkForNote}
+        noteID={linkForNote}
+        onAdded={(attachment) => {
+          void load().then(() => {
+            const key = nodeKey(attachmentRef(attachment.id));
+            selectOnly(key);
+            setPanelOpen(true);
+          });
+        }}
+        onClose={() => setLinkForNote(null)}
+      />
+      <DrawingDialog
+        open={!!drawingFor}
+        noteID={drawingFor?.noteID ?? null}
+        attachment={
+          drawingFor?.attachmentID ? index?.attachments.get(drawingFor.attachmentID) ?? null : null
+        }
+        onSaved={(saved) => {
+          void load().then(() => {
+            const key = nodeKey(attachmentRef(saved.id));
+            selectOnly(key);
+            setPanelOpen(true);
+          });
+        }}
+        onClose={() => setDrawingFor(null)}
       />
       <ImportDialog
         open={importOpen}

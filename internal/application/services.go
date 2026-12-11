@@ -66,6 +66,13 @@ func WithClock(now func() time.Time) Option {
 	}
 }
 
+// WithLinkPreviewer attaches the external link metadata fetcher. Nil leaves
+// links metadata-only (URL + provider detection); preview failures never block
+// creation.
+func WithLinkPreviewer(previewer repository.LinkPreviewer) Option {
+	return func(s *Services) { s.Attachments.previews = previewer }
+}
+
 // WithAIClient attaches an AI provider (local or cloud) to the proposal flow.
 // A nil argument leaves no provider configured — Generate then fails closed
 // with domain.ErrAIUnavailable; applying proposals still works, because Apply

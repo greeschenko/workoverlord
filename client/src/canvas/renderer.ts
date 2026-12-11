@@ -280,7 +280,8 @@ function drawNode(
     ctx.font = "11px Inter, system-ui, sans-serif";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#c9d4e5";
-    ctx.fillText(clip(ctx, n.attachment?.filename ?? "file", r.w - 14), r.x + 7, r.y + r.h - 12);
+    const label = n.attachment?.title ?? n.attachment?.filename ?? "file";
+    ctx.fillText(clip(ctx, label, r.w - 14), r.x + 7, r.y + r.h - 12);
     const privacy = n.attachment ? privacyBadge(n.attachment.privacy) : null;
     if (privacy) drawLock(ctx, r.x + r.w - 15, r.y + 15, privacy.color);
     if (pinned) drawPin(ctx, r.x + 15, r.y + 15, "#e0af68");
@@ -415,7 +416,15 @@ function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, color: str
 function drawFileGlyph(ctx: CanvasRenderingContext2D, n: RenderNode, r: Rect): void {
   const name = n.attachment?.filename ?? "file";
   const dot = name.lastIndexOf(".");
-  const ext = dot >= 0 ? name.slice(dot + 1, dot + 5).toUpperCase() : "FILE";
+  const kind = n.attachment?.kind ?? "file";
+  const ext =
+    kind === "link"
+      ? (n.attachment?.provider ?? "link").toUpperCase().slice(0, 4)
+      : kind === "drawing"
+        ? "DRAW"
+        : dot >= 0
+          ? name.slice(dot + 1, dot + 5).toUpperCase()
+          : "FILE";
   ctx.font = "600 20px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

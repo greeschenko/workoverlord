@@ -100,6 +100,8 @@ func mapError(err error) (int, string, string) {
 		return http.StatusConflict, "import_conflict", err.Error()
 	case errors.Is(err, domain.ErrInvalidExport):
 		return http.StatusBadRequest, "invalid_export", err.Error()
+	case errors.Is(err, domain.ErrPreviewUnavailable):
+		return http.StatusConflict, "preview_unavailable", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

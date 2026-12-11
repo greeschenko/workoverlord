@@ -43,4 +43,5 @@ var (
 	ErrInvalidImport      = errors.New("invalid import")
 	ErrImportConflict     = errors.New("import conflict")
 	ErrInvalidExport      = errors.New("invalid export format")
+	ErrPreviewUnavailable = errors.New("link preview is unavailable")
 )

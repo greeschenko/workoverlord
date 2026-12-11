@@ -269,6 +269,10 @@ func cloneAttachment(a *domain.Attachment) *domain.Attachment {
 		d := *a.DeletedAt
 		c.DeletedAt = &d
 	}
+	if a.Geo != nil {
+		g := *a.Geo
+		c.Geo = &g
+	}
 	return &c
 }
 
@@ -277,6 +281,16 @@ func (s *Store) CreateAttachment(_ context.Context, a *domain.Attachment) error 
 	defer s.mu.Unlock()
 	if _, ok := s.attachments[a.ID]; ok {
 		return fmt.Errorf("attachment %s already exists", a.ID)
+	}
+	s.attachments[a.ID] = cloneAttachment(a)
+	return nil
+}
+
+func (s *Store) UpdateAttachment(_ context.Context, a *domain.Attachment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.attachments[a.ID]; !ok {
+		return fmt.Errorf("%w: %s", domain.ErrNotFound, a.ID)
 	}
 	s.attachments[a.ID] = cloneAttachment(a)
 	return nil

@@ -13,6 +13,7 @@ import (
 
 	"workoverlord/internal/domain"
 	"workoverlord/internal/repository"
+	"workoverlord/internal/storage/memory"
 )
 
 type exportFixture struct {
@@ -421,5 +422,85 @@ func writeZipEntry(t *testing.T, zw *zip.Writer, name string, data []byte) {
 	}
 	if _, err := w.Write(data); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMarkdownArchiveCarriesPreviewAndDrawingSource(t *testing.T) {
+	store := memory.New()
+	blobs := memory.NewBlobStore()
+	svc := New(store, blobs)
+	ctx := context.Background()
+	note, _ := domain.NewNote("rich-note", domain.NoteTypeInfo, "Rich")
+	if err := store.Create(ctx, note); err != nil {
+		t.Fatal(err)
+	}
+
+	previewKey, _, err := blobs.Put(ctx, strings.NewReader("preview-image"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pngKey, size, err := blobs.Put(ctx, strings.NewReader("png-bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceKey, _, err := blobs.Put(ctx, strings.NewReader(`{"version":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	link, err := domain.NewLinkAttachment("rich-link", note.ID, domain.LinkProviderYouTube,
+		"https://youtu.be/abc", "Video", "", "YouTube", domain.PrivacyPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link.PreviewKey = previewKey
+	link.PreviewMIME = "image/png"
+	if err := store.CreateAttachment(ctx, link); err != nil {
+		t.Fatal(err)
+	}
+	drawing, err := domain.NewDrawingAttachment("rich-draw", note.ID, "drawing.png", size, pngKey, sourceKey, domain.PrivacyPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateAttachment(ctx, drawing); err != nil {
+		t.Fatal(err)
+	}
+
+	archive := exportMarkdown(t, svc, ctx)
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, f := range zr.File {
+		names[f.Name] = true
+	}
+	for _, key := range []string{previewKey, pngKey, sourceKey} {
+		if !names["blobs/"+key] {
+			t.Fatalf("missing blob %s in archive: %v", key, names)
+		}
+	}
+
+	targetStore := memory.New()
+	target := New(targetStore, memory.NewBlobStore())
+	if _, err := target.Export.Import(ctx, archive, ImportMerge); err != nil {
+		t.Fatal(err)
+	}
+	gotLink, err := targetStore.GetAttachment(ctx, "rich-link")
+	if err != nil || gotLink.PreviewKey != previewKey || gotLink.Provider != domain.LinkProviderYouTube {
+		t.Fatalf("link not restored: %+v err=%v", gotLink, err)
+	}
+	gotDraw, err := targetStore.GetAttachment(ctx, "rich-draw")
+	if err != nil || gotDraw.SourceKey != sourceKey || gotDraw.StorageKey != pngKey {
+		t.Fatalf("drawing not restored: %+v err=%v", gotDraw, err)
+	}
+	_, rc, err := target.Attachments.Source(ctx, "rich-draw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(data) != `{"version":1}` {
+		t.Fatalf("drawing source bytes: %q", data)
 	}
 }

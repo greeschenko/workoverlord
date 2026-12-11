@@ -176,3 +176,75 @@ func TestAttachmentScrubbedFlag(t *testing.T) {
 		t.Fatalf("scrubbed flag must not affect validity: %v", err)
 	}
 }
+
+func TestLinkAttachment(t *testing.T) {
+	a, err := NewLinkAttachment("link-1", "note-1", "youtube", "https://www.youtube.com/watch?v=abc123", "A video", "desc", "YouTube", PrivacyLocalAI)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if a.Kind != AttachmentKindLink || a.URL == "" || a.Provider != LinkProviderYouTube {
+		t.Fatalf("link fields not set: %+v", a)
+	}
+	if a.Checksum != "" || a.StorageKey != "" || a.Size != 0 {
+		t.Fatalf("link must not carry blob fields: %+v", a)
+	}
+	if err := a.Validate(); err != nil {
+		t.Fatalf("valid link rejected: %v", err)
+	}
+	a.PreviewKey = validSHA
+	a.PreviewMIME = "image/jpeg"
+	if err := a.Validate(); err != nil {
+		t.Fatalf("link preview rejected: %v", err)
+	}
+	a.PreviewMIME = ""
+	if err := a.Validate(); !errors.Is(err, ErrInvalidAttachment) {
+		t.Fatalf("preview key without MIME must be rejected, got %v", err)
+	}
+}
+
+func TestLinkAttachmentRejectsBadURLAndGeo(t *testing.T) {
+	for _, raw := range []string{"", "javascript:alert(1)", "file:///etc/passwd", "ftp://example.com", "https://"} {
+		if _, err := NewLinkAttachment("link-1", "note-1", "generic", raw, "", "", "", PrivacyPublic); err == nil {
+			t.Fatalf("URL %q must be rejected", raw)
+		}
+	}
+	a, err := NewLinkAttachment("maps-1", "note-1", "maps", "https://www.google.com/maps/@50.45,30.52,15z", "Kyiv", "", "Google Maps", PrivacyPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Geo = &GeoPoint{Lat: 50.45, Lng: 30.52, Zoom: 15}
+	if err := a.Validate(); err != nil {
+		t.Fatalf("valid geo rejected: %v", err)
+	}
+	a.Geo.Lat = 100
+	if err := a.Validate(); !errors.Is(err, ErrInvalidAttachment) {
+		t.Fatalf("bad latitude must be rejected, got %v", err)
+	}
+	a.Geo = &GeoPoint{Lat: 0, Lng: 0, Zoom: 99}
+	if err := a.Validate(); !errors.Is(err, ErrInvalidAttachment) {
+		t.Fatalf("bad zoom must be rejected, got %v", err)
+	}
+}
+
+func TestDrawingAttachment(t *testing.T) {
+	sourceKey := strings.Repeat("a", 64)
+	a, err := NewDrawingAttachment("draw-1", "note-1", "drawing.png", 2048, validSHA, sourceKey, PrivacyPublic)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if a.Kind != AttachmentKindDrawing || a.MIME != "image/png" || a.SourceKey != sourceKey {
+		t.Fatalf("drawing fields not set: %+v", a)
+	}
+	if err := a.Validate(); err != nil {
+		t.Fatalf("valid drawing rejected: %v", err)
+	}
+	a.SourceKey = "not-a-key"
+	if err := a.Validate(); !errors.Is(err, ErrInvalidAttachment) {
+		t.Fatalf("bad source key must be rejected, got %v", err)
+	}
+	a.SourceKey = ""
+	a.SourceMIME = ""
+	if err := a.Validate(); err != nil {
+		t.Fatalf("flattened drawing without source must stay valid: %v", err)
+	}
+}

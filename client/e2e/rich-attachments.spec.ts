@@ -1,0 +1,102 @@
+import { expect, test } from "./fixtures";
+import {
+  cleanupPrefix,
+  createNote,
+  graph,
+  openApp,
+  runPrefix,
+  selectBySearch,
+} from "./helpers";
+import type { Attachment } from "../src/api/types";
+
+const P = runPrefix("Rich");
+
+async function attached(api: Parameters<typeof graph>[0], noteID: string): Promise<Attachment[]> {
+  const snapshot = await graph(api);
+  return snapshot.attachments.filter((a) => a.note_id === noteID);
+}
+
+test.describe("rich attachments: links, maps, drawings", () => {
+  test.beforeAll(async ({ api }) => {
+    await createNote(api, { title: `${P} links`, body: "link target" });
+  });
+
+  test.afterAll(async ({ api }) => {
+    await cleanupPrefix(api, P);
+  });
+
+  test("a YouTube link becomes a node with a click-to-load player", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, `${P} links`);
+    await page.getByTestId("add-link").click();
+    await page.getByTestId("link-url").fill("https://www.youtube.com/watch?v=abc123");
+    await page.getByTestId("link-add").click();
+
+    await expect(page.getByTestId("node-panel")).toContainText("Preview of youtube.com");
+    const snapshot = await graph(api);
+    const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
+    const link = (await attached(api, note.id)).find((a) => a.kind === "link")!;
+    expect(link.provider).toBe("youtube");
+    expect(link.preview_key).toBeTruthy();
+
+    // No iframe until the user explicitly asks for it.
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await page.getByTestId("link-play").click();
+    const frame = page.locator("iframe");
+    await expect(frame).toHaveCount(1);
+    await expect(frame).toHaveAttribute("src", /youtube-nocookie\.com\/embed\/abc123/);
+  });
+
+  test("a map link extracts coordinates and loads OSM only on demand", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, `${P} links`);
+    await page.getByTestId("add-link").click();
+    await page.getByTestId("link-url").fill("https://www.google.com/maps/@50.45,30.52,15z");
+    await page.getByTestId("link-add").click();
+
+    await expect(page.getByTestId("node-panel")).toContainText("50.4500, 30.5200");
+    const snapshot = await graph(api);
+    const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
+    const map = (await attached(api, note.id)).find((a) => a.provider === "maps")!;
+    expect(map.geo).toMatchObject({ lat: 50.45, lng: 30.52, zoom: 15 });
+
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await page.getByTestId("link-map").click();
+    await expect(page.locator("iframe")).toHaveAttribute("src", /openstreetmap\.org\/export\/embed/);
+  });
+
+  test("a drawing round-trips strokes and can be edited", async ({ page, api }) => {
+    await openApp(page);
+    await selectBySearch(page, `${P} links`);
+    await page.getByTestId("add-drawing").click();
+    await expect(page.getByTestId("drawing-dialog")).toBeVisible();
+
+    const canvas = page.getByTestId("drawing-canvas");
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, { steps: 6 });
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3, { steps: 6 });
+    await page.mouse.up();
+    await page.getByTestId("drawing-save").click();
+    await expect(page.getByTestId("drawing-dialog")).toHaveCount(0);
+
+    const snapshot = await graph(api);
+    const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
+    const drawing = (await attached(api, note.id)).find((a) => a.kind === "drawing")!;
+    expect(drawing.source_key).toBeTruthy();
+    expect(drawing.mime).toBe("image/png");
+
+    await page.getByTestId("edit-drawing").click();
+    await expect(page.getByTestId("drawing-dialog")).toBeVisible();
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.7, { steps: 5 });
+    await page.mouse.up();
+    await page.getByTestId("drawing-save").click();
+    await expect(page.getByTestId("drawing-dialog")).toHaveCount(0);
+
+    const after = (await attached(api, note.id)).find((a) => a.kind === "drawing")!;
+    expect(after.source_key).not.toBe(drawing.source_key);
+  });
+});

@@ -1,3 +1,4 @@
+import type { DrawingDocument } from "../drawing/types";
 import type {
   AIContext,
   AIProposeResult,
@@ -72,6 +73,46 @@ export const api = {
 
   attachmentURL(id: string): string {
     return `${BASE}/attachments/${id}/content`;
+  },
+
+  previewURL(id: string): string {
+    return `${BASE}/attachments/${id}/preview`;
+  },
+
+  createLink(noteID: string, url: string, title?: string): Promise<Attachment> {
+    return request(`/notes/${encodeURIComponent(noteID)}/links`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, ...(title ? { title } : {}) }),
+    });
+  },
+
+  refreshLink(id: string): Promise<Attachment> {
+    return request(`/attachments/${encodeURIComponent(id)}/refresh`, { method: "POST" });
+  },
+
+  createDrawing(noteID: string, image: Blob, source: DrawingDocument): Promise<Attachment> {
+    const form = new FormData();
+    form.append("image", image, "drawing.png");
+    form.append("source", JSON.stringify(source));
+    return request(`/notes/${encodeURIComponent(noteID)}/drawings`, {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  updateDrawing(id: string, image: Blob, source: DrawingDocument): Promise<Attachment> {
+    const form = new FormData();
+    form.append("image", image, "drawing.png");
+    form.append("source", JSON.stringify(source));
+    return request(`/attachments/${encodeURIComponent(id)}/drawing`, {
+      method: "PUT",
+      body: form,
+    });
+  },
+
+  drawingSource(id: string): Promise<DrawingDocument> {
+    return request(`/attachments/${encodeURIComponent(id)}/source`);
   },
 
   uploadAttachment(noteID: string, file: File): Promise<Attachment> {

@@ -50,7 +50,15 @@ func GarbageCollect(rows []*Attachment, blobKeys []string, cutoff *time.Time) GC
 		if r == nil || purged[r.ID] {
 			continue // purged rows free their keys with them
 		}
-		referenced[r.StorageKey] = true
+		if r.StorageKey != "" {
+			referenced[r.StorageKey] = true
+		}
+		if r.PreviewKey != "" {
+			referenced[r.PreviewKey] = true
+		}
+		if r.SourceKey != "" {
+			referenced[r.SourceKey] = true
+		}
 	}
 
 	free := []string{}

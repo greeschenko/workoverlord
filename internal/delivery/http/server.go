@@ -54,6 +54,14 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
 	mux.HandleFunc("POST /api/v1/attachments/{id}/links", s.linkAttachment)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}/links/{noteID}", s.unlinkAttachment)
+	// Rich attachments: external links with cached previews and drawings with
+	// an editable stroke source.
+	mux.HandleFunc("POST /api/v1/notes/{id}/links", s.createLink)
+	mux.HandleFunc("POST /api/v1/attachments/{id}/refresh", s.refreshLink)
+	mux.HandleFunc("GET /api/v1/attachments/{id}/preview", s.getLinkPreview)
+	mux.HandleFunc("POST /api/v1/notes/{id}/drawings", s.createDrawing)
+	mux.HandleFunc("PUT /api/v1/attachments/{id}/drawing", s.updateDrawing)
+	mux.HandleFunc("GET /api/v1/attachments/{id}/source", s.getDrawingSource)
 	// Manual mind-map positions (user state, not a derived projection).
 	mux.HandleFunc("GET /api/v1/canvas/nodes", s.listCanvasNodes)
 	mux.HandleFunc("PUT /api/v1/canvas/nodes", s.upsertCanvasNodes)

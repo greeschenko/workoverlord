@@ -101,6 +101,11 @@ func migrate(db *sql.DB) error {
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return err
 	}
+	// Stage 32: typed attachment metadata (kind, link preview, drawing source).
+	if _, err := db.Exec(`ALTER TABLE attachments ADD COLUMN meta TEXT`); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return err
+	}
 	// Stage 9: image dimensions for mind-map layout (0 = unknown/non-image).
 	for _, col := range []string{
 		`ALTER TABLE attachments ADD COLUMN width INTEGER NOT NULL DEFAULT 0`,
@@ -214,6 +219,7 @@ CREATE TABLE IF NOT EXISTS attachments (
 	scrubbed    INTEGER NOT NULL DEFAULT 0,
 	width       INTEGER NOT NULL DEFAULT 0,
 	height      INTEGER NOT NULL DEFAULT 0,
+	meta        TEXT,
 	created_at  TEXT NOT NULL,
 	updated_at  TEXT NOT NULL,
 	deleted_at  TEXT
@@ -588,13 +594,39 @@ func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) erro
 	return s.dbExec(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO attachments (id, note_id, filename, mime, size,
-				checksum, storage_key, privacy, scrubbed, width, height,
+				checksum, storage_key, privacy, scrubbed, width, height, meta,
 				created_at, updated_at, deleted_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ID, a.NoteID, a.Filename, a.MIME, a.Size, a.Checksum, a.StorageKey,
-			string(a.Privacy), boolInt(a.Scrubbed), a.Width, a.Height,
+			string(a.Privacy), boolInt(a.Scrubbed), a.Width, a.Height, marshalAttachmentMeta(a),
 			timeRFC3339(a.CreatedAt), timeRFC3339(a.UpdatedAt), timePtrRFC3339(a.DeletedAt))
 		return err
+	})
+}
+
+// UpdateAttachment overwrites an attachment's metadata and blob keys.
+func (s *Store) UpdateAttachment(ctx context.Context, a *domain.Attachment) error {
+	return s.dbExec(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE attachments SET note_id=?, filename=?, mime=?, size=?,
+				checksum=?, storage_key=?, privacy=?, scrubbed=?, width=?,
+				height=?, meta=?, updated_at=?, deleted_at=?
+			WHERE id=?`,
+			a.NoteID, a.Filename, a.MIME, a.Size, a.Checksum, a.StorageKey,
+			string(a.Privacy), boolInt(a.Scrubbed), a.Width, a.Height,
+			marshalAttachmentMeta(a), timeRFC3339(a.UpdatedAt), timePtrRFC3339(a.DeletedAt),
+			a.ID)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return fmt.Errorf("%w: %s", domain.ErrNotFound, a.ID)
+		}
+		return nil
 	})
 }
 
@@ -602,7 +634,7 @@ func (s *Store) CreateAttachment(ctx context.Context, a *domain.Attachment) erro
 func (s *Store) GetAttachment(ctx context.Context, id string) (*domain.Attachment, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, scrubbed, width, height, created_at, updated_at, deleted_at
+			privacy, scrubbed, width, height, created_at, updated_at, deleted_at, meta
 		FROM attachments WHERE id = ?`, id)
 	a, err := scanAttachment(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -617,7 +649,7 @@ func (s *Store) ListAttachments(ctx context.Context, noteID string, f repository
 	query := `
 		SELECT a.id, a.note_id, a.filename, a.mime, a.size, a.checksum,
 			a.storage_key, a.privacy, a.scrubbed, a.width, a.height,
-			a.created_at, a.updated_at, a.deleted_at
+			a.created_at, a.updated_at, a.deleted_at, a.meta
 		FROM attachments a
 		WHERE (a.note_id = ?
 			OR EXISTS (SELECT 1 FROM attachment_links l
@@ -673,7 +705,7 @@ func (s *Store) DeleteAttachment(ctx context.Context, id string, at time.Time) e
 func (s *Store) ListAllAttachments(ctx context.Context) ([]*domain.Attachment, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, note_id, filename, mime, size, checksum, storage_key,
-			privacy, scrubbed, width, height, created_at, updated_at, deleted_at
+			privacy, scrubbed, width, height, created_at, updated_at, deleted_at, meta
 		FROM attachments ORDER BY id ASC`)
 	if err != nil {
 		return nil, err
@@ -1169,15 +1201,24 @@ func scanAttachment(s scanner) (*domain.Attachment, error) {
 		scrubbed, width, height                                   int
 		createdAt, updatedAt                                      string
 		deletedAt                                                 sql.NullString
+		meta                                                      sql.NullString
 	)
 	if err := s.Scan(&id, &noteID, &filename, &mime, &size, &checksum,
-		&storageKey, &privacy, &scrubbed, &width, &height, &createdAt, &updatedAt, &deletedAt); err != nil {
+		&storageKey, &privacy, &scrubbed, &width, &height, &createdAt, &updatedAt, &deletedAt, &meta); err != nil {
 		return nil, err
 	}
+	m := unmarshalAttachmentMeta(meta.String)
+	kind := m.Kind
+	if kind == "" {
+		kind = domain.AttachmentKindFile
+	}
 	a := &domain.Attachment{
-		ID: id, NoteID: noteID, Filename: filename, MIME: mime, Size: size,
+		ID: id, NoteID: noteID, Kind: kind, Filename: filename, MIME: mime, Size: size,
 		Checksum: checksum, StorageKey: storageKey, Privacy: domain.PrivacyScope(privacy),
 		Scrubbed: scrubbed != 0, Width: width, Height: height,
+		URL: m.URL, Provider: m.Provider, Title: m.Title, Description: m.Description,
+		SiteName: m.SiteName, PreviewKey: m.PreviewKey, PreviewMIME: m.PreviewMIME,
+		Geo: m.Geo, SourceKey: m.SourceKey, SourceMIME: m.SourceMIME,
 	}
 	a.CreatedAt = parseRFC3339(createdAt)
 	a.UpdatedAt = parseRFC3339(updatedAt)
@@ -1202,6 +1243,42 @@ func unmarshalTags(raw string) []string {
 		return nil
 	}
 	return tags
+}
+
+type attachmentMeta struct {
+	Kind        domain.AttachmentKind `json:"kind,omitempty"`
+	URL         string                `json:"url,omitempty"`
+	Provider    domain.LinkProvider   `json:"provider,omitempty"`
+	Title       string                `json:"title,omitempty"`
+	Description string                `json:"description,omitempty"`
+	SiteName    string                `json:"site_name,omitempty"`
+	PreviewKey  string                `json:"preview_key,omitempty"`
+	PreviewMIME string                `json:"preview_mime,omitempty"`
+	Geo         *domain.GeoPoint      `json:"geo,omitempty"`
+	SourceKey   string                `json:"source_key,omitempty"`
+	SourceMIME  string                `json:"source_mime,omitempty"`
+}
+
+func marshalAttachmentMeta(a *domain.Attachment) string {
+	b, err := json.Marshal(attachmentMeta{
+		Kind: a.Kind, URL: a.URL, Provider: a.Provider, Title: a.Title,
+		Description: a.Description, SiteName: a.SiteName, PreviewKey: a.PreviewKey,
+		PreviewMIME: a.PreviewMIME, Geo: a.Geo, SourceKey: a.SourceKey,
+		SourceMIME: a.SourceMIME,
+	})
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func unmarshalAttachmentMeta(raw string) attachmentMeta {
+	var m attachmentMeta
+	if raw == "" {
+		return m
+	}
+	_ = json.Unmarshal([]byte(raw), &m)
+	return m
 }
 
 func timeRFC3339(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }

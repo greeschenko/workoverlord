@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -373,6 +374,59 @@ func CheckAttachments(t *testing.T, s repository.Store) {
 		reuse, _ = s.ListAttachments(ctx, "att-link-b", repository.AttachmentFilter{})
 		if len(reuse) != 0 {
 			t.Fatalf("purged attachment must disappear from linked notes: %v", idsOfAttachments(reuse))
+		}
+	})
+
+	t.Run("AttachmentKindsRoundtripAndUpdate", func(t *testing.T) {
+		t0 := time.Date(2026, 9, 11, 0, 0, 0, 0, time.UTC)
+		link, err := domain.NewLinkAttachment("att-kind-link", "note-kind", domain.LinkProviderYouTube,
+			"https://www.youtube.com/watch?v=abc", "Video", "desc", "YouTube", domain.PrivacyPublic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		link.CreatedAt, link.UpdatedAt = t0, t0
+		link.PreviewKey = strings.Repeat("b", 64)
+		link.PreviewMIME = "image/jpeg"
+		link.Geo = &domain.GeoPoint{Lat: 50.45, Lng: 30.52, Zoom: 15}
+		if err := s.CreateAttachment(ctx, link); err != nil {
+			t.Fatalf("create link: %v", err)
+		}
+		got, err := s.GetAttachment(ctx, link.ID)
+		if err != nil {
+			t.Fatalf("get link: %v", err)
+		}
+		if got.Kind != domain.AttachmentKindLink || got.URL != link.URL ||
+			got.Provider != domain.LinkProviderYouTube || got.Title != "Video" ||
+			got.PreviewKey != link.PreviewKey || got.Geo == nil || got.Geo.Lat != 50.45 {
+			t.Fatalf("link metadata mismatch: %+v", got)
+		}
+
+		draw, err := domain.NewDrawingAttachment("att-kind-draw", "note-kind", "drawing.png",
+			12, strings.Repeat("c", 64), strings.Repeat("d", 64), domain.PrivacyPublic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		draw.CreatedAt, draw.UpdatedAt = t0, t0
+		if err := s.CreateAttachment(ctx, draw); err != nil {
+			t.Fatalf("create drawing: %v", err)
+		}
+		gotDraw, err := s.GetAttachment(ctx, draw.ID)
+		if err != nil || gotDraw.Kind != domain.AttachmentKindDrawing ||
+			gotDraw.SourceKey != draw.SourceKey || gotDraw.MIME != "image/png" {
+			t.Fatalf("drawing mismatch: %+v err=%v", gotDraw, err)
+		}
+
+		got.Title = "Renamed video"
+		got.UpdatedAt = t0.Add(time.Hour)
+		if err := s.UpdateAttachment(ctx, got); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		again, _ := s.GetAttachment(ctx, link.ID)
+		if again.Title != "Renamed video" || !again.UpdatedAt.Equal(got.UpdatedAt) {
+			t.Fatalf("update not persisted: %+v", again)
+		}
+		if err := s.UpdateAttachment(ctx, &domain.Attachment{ID: "missing"}); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("update missing: expected ErrNotFound, got %v", err)
 		}
 	})
 }

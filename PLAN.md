@@ -806,11 +806,59 @@ green with its own TDD red phase before the next begins.
   HTTP handler tests, and a Playwright export/import flow. Full acceptance
   **121**, Vitest **142**.
 - **Verified**: `make acceptance` 121/121, `tsc`, Vitest 142, Go
+  tests/vet/gofmt. Released as `v0.7.0`; the release workflow published and
+  smoke-tested all six platform binaries.
+
+## Stage 32 — Rich attachments: links, maps, drawings ✅ (done)
+
+- **Typed aggregate**: `Attachment.Kind` is `file`, `link` or `drawing`.
+  File/drawing rows keep the content-addressed blob invariant; links carry
+  URL/provider/title/description/site/geo and an optional cached preview key.
+  SQLite gains one JSON `meta` column (idempotent migration); the store
+  conformance suite covers link/drawing roundtrips and `UpdateAttachment`.
+- **Web links**: `POST /api/v1/notes/{id}/links` classifies YouTube, Google
+  Maps and generic pages. `LINK_PREVIEW=on|off|stub` selects the fetcher;
+  OpenGraph title/description/image is cached, preview failures never block
+  creation, and `cloud-forbidden` notes never trigger a fetch. `POST
+  /attachments/{id}/refresh` re-fetches metadata; `GET .../preview` serves the
+  cached raster image.
+- **Privacy/security**: the fetcher is SSRF-safe (private/loopback targets,
+  redirect + size limits, no script execution), preview MIME is restricted to
+  raster images, titles render as text, and active content downloads instead
+  of executing in the app origin. No YouTube/OSM iframe loads until the user
+  clicks Play/Show map.
+- **Maps**: coordinates are parsed locally from Google/OSM URL shapes, so they
+  survive preview failures and offline/cloud-forbidden notes. The card shows
+  coordinates, a click-to-load OSM embed and a Google Maps link.
+- **Drawings**: `POST /notes/{id}/drawings` and `PUT /attachments/{id}/drawing`
+  store a rendered PNG + editable strokes JSON (pen/marker/eraser, colors,
+  sizes, undo/redo, clear). `GET .../source` reopens the strokes; the PNG is
+  the canvas/panel preview.
+- **Client**: link cards in the panel with Play/Show map/Open/Refresh, canvas
+  nodes with preview thumbnails or provider glyphs, Add link / Draw buttons,
+  and a Keep-style drawing dialog.
+- **Tests**: domain kind validation + GC keys, storage roundtrips, previewer
+  parser/SSRF tests with a local server, application create/refresh/drawing
+  tests, HTTP handler tests, and a Playwright rich-attachments spec.
+  Acceptance **124**, Vitest **145**.
+- **Verified**: `make acceptance` 124/124, `tsc`, Vitest 145, Go
   tests/vet/gofmt.
+
+## Next stage candidates (after v0.8.0 — not scheduled)
+
+- **PDF viewer** — low-risk local browser preview in a sandboxed iframe.
+- **EPUB/e-books** — deliberately deferred; metadata/cover or a full reader is
+  a separate design decision.
+- **Markdown/Obsidian interop** — folder import, frontmatter, wiki-links.
+- **Portable export completeness** — execution history, task occurrences,
+  self-contained JSON.
+- **Packaging** — explicitly not a priority: the single downloaded binary with
+  data in its directory is the intended workflow.
+- Code signing/notarization and the Tauri desktop wrapper remain deferred;
+  AI follow-ups stay paused by product decision.
 
 ## Cross-cutting concerns (deferred until needed)
 
-- Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.
 - Graph rendering on Canvas/WebGPU in the Tauri/desktop client.
 - Sync / multi-device (deliberately undecided).
 - Storage evolution (Postgres, document, graph) — only through ports.

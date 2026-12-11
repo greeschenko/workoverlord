@@ -112,9 +112,12 @@ export function CanvasView({
   useEffect(() => {
     let alive = true;
     for (const a of index.attachments.values()) {
-      if (!a.mime.startsWith("image/")) continue;
-      if (cachedThumbnail(a.storage_key)) continue;
-      void loadThumbnail(a.storage_key, api.attachmentURL(a.id)).then((canvas) => {
+      const key = a.kind === "link" ? a.preview_key : a.storage_key;
+      if (!key) continue;
+      if (a.kind !== "link" && !a.mime.startsWith("image/")) continue;
+      if (cachedThumbnail(key)) continue;
+      const url = a.kind === "link" ? api.previewURL(a.id) : api.attachmentURL(a.id);
+      void loadThumbnail(key, url).then((canvas) => {
         if (alive && canvas) setThumbVersion((v) => v + 1);
       });
     }
@@ -150,7 +153,9 @@ export function CanvasView({
         pos: effective.get(key) ?? { x: 0, y: 0 },
         note: ref.kind === "note" ? index.notes.get(ref.id) : undefined,
         attachment,
-        thumbnail: attachment ? cachedThumbnail(attachment.storage_key) ?? null : null,
+        thumbnail: attachment
+          ? cachedThumbnail(attachment.preview_key ?? attachment.storage_key) ?? null
+          : null,
       };
     });
 

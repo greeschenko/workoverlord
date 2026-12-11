@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"errors"
+	"mime"
 	"net/http"
+	"strings"
 
 	"workoverlord/internal/application"
 )
@@ -75,10 +77,26 @@ func (s *Server) getAttachmentContent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rc.Close()
 	w.Header().Set("Content-Type", a.MIME)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if unsafeInlineMIME(a.MIME) {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename}))
+	}
 	http.ServeContent(w, r, a.Filename, a.CreatedAt, rc)
 }
 
 // deleteAttachment soft-deletes an attachment: DELETE /api/v1/attachments/{id}.
+// unsafeInlineMIME forces active content to download instead of rendering in
+// the app's origin. Images/video/audio/PDF stay inline; HTML, SVG and XML do
+// not execute a script with access to the local API.
+func unsafeInlineMIME(value string) bool {
+	mimeType := strings.ToLower(strings.TrimSpace(strings.Split(value, ";")[0]))
+	switch mimeType {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "application/xml", "text/xml":
+		return true
+	}
+	return false
+}
+
 func (s *Server) deleteAttachment(w http.ResponseWriter, r *http.Request) {
 	if err := s.svc.Attachments.Delete(r.Context(), r.PathValue("id")); err != nil {
 		writeError(w, err)

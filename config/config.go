@@ -39,6 +39,9 @@ type Config struct {
 	OpenAIAPIKey  string
 	// AITimeout bounds a provider request.
 	AITimeout time.Duration
+	// LinkPreview selects external link metadata: on (real HTTP, SSRF-safe),
+	// off (URL-only cards) or stub (deterministic previews for tests).
+	LinkPreview string
 }
 
 // Load reads configuration from the environment, applying defaults.
@@ -57,6 +60,7 @@ func Load() Config {
 		OpenAIModel:              getenv("OPENAI_MODEL", "gpt-4o-mini"),
 		OpenAIAPIKey:             getenv("OPENAI_API_KEY", ""),
 		AITimeout:                getenvDuration("AI_TIMEOUT", 60*time.Second),
+		LinkPreview:              getenv("LINK_PREVIEW", "on"),
 	}
 }
 
