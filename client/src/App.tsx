@@ -78,6 +78,7 @@ export default function App() {
   const [move, setMove] = useState<{ ids: string[]; parents: Record<string, string[]> } | null>(null);
   const [bodyEdit, setBodyEdit] = useState<{ id: string } | null>(null);
   const undoRef = useRef<UndoEntry[]>([]);
+  const executionChain = useRef<Promise<void>>(Promise.resolve());
   const [undoDepth, setUndoDepth] = useState(0);
   const [commandOpen, setCommandOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -841,34 +842,40 @@ export default function App() {
   );
 
   const runExecution = useCallback(
-    async (mode: "toggle" | "defer" | "cancel") => {
-      const id = noteIDFromKey(selected);
-      if (!id) return;
-      if (!index?.notes.get(id)?.task) {
-        setError("Execution sessions are only available for tasks.");
-        return;
-      }
-      setBusy(true);
-      try {
-        const history = await api.listExecutions(id);
-        const open = history.find((execution) => execution.status === "open");
-        if (mode === "toggle" && !open) {
-          await api.startExecution(id);
-        } else if (!open) {
-          setError("This task has no open work session.");
+    (mode: "toggle" | "defer" | "cancel") => {
+      // Serialize execution actions: pressing x then C quickly must cancel the
+      // session that x just opened, not race the start request.
+      const task = async () => {
+        const id = noteIDFromKey(selected);
+        if (!id) return;
+        if (!index?.notes.get(id)?.task) {
+          setError("Execution sessions are only available for tasks.");
           return;
-        } else {
-          const status =
-            mode === "toggle" ? "done" : mode === "defer" ? "deferred" : "cancelled";
-          await api.endExecution(id, status, elapsedMinutes(open.started_at));
         }
-        setExecutionVersion((version) => version + 1);
-        setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setBusy(false);
-      }
+        setBusy(true);
+        try {
+          const history = await api.listExecutions(id);
+          const open = history.find((execution) => execution.status === "open");
+          if (mode === "toggle" && !open) {
+            await api.startExecution(id);
+          } else if (!open) {
+            setError("This task has no open work session.");
+            return;
+          } else {
+            const status =
+              mode === "toggle" ? "done" : mode === "defer" ? "deferred" : "cancelled";
+            await api.endExecution(id, status, elapsedMinutes(open.started_at));
+          }
+          setExecutionVersion((version) => version + 1);
+          setError(null);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setBusy(false);
+        }
+      };
+      executionChain.current = executionChain.current.then(task, task);
+      return executionChain.current;
     },
     [selected, index],
   );
