@@ -28,6 +28,9 @@ export interface CommandContext {
   now: () => void;
   ai: () => void;
   backup: () => void;
+  exportMarkdown: () => void;
+  exportJSON: () => void;
+  importArchive: () => void;
   convertInfo: () => void;
   goalNext: () => void;
   execution: (mode: "toggle" | "defer" | "cancel") => void;
@@ -205,6 +208,24 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["status", "importance", "effort", "due", "recurrence", "task"],
     needs: "note",
     run: (ctx) => ctx.editTask(),
+  },
+  {
+    id: "export-markdown",
+    label: "Export Markdown archive",
+    keywords: ["export", "portable", "markdown", "zip", "backup", "download"],
+    run: (ctx) => ctx.exportMarkdown(),
+  },
+  {
+    id: "export-json",
+    label: "Export JSON graph",
+    keywords: ["export", "portable", "json", "download"],
+    run: (ctx) => ctx.exportJSON(),
+  },
+  {
+    id: "import-archive",
+    label: "Import portable archive",
+    keywords: ["import", "portable", "markdown", "json", "restore"],
+    run: (ctx) => ctx.importArchive(),
   },
   {
     id: "task-to-info",

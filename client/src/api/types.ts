@@ -179,6 +179,25 @@ export interface GraphSnapshot {
   etag: string;
 }
 
+export type ImportMode = "merge" | "overwrite";
+
+/** What changed; the server's conflict report for a portable import. */
+export interface ImportResult {
+  mode: ImportMode;
+  notes_created: number;
+  notes_updated: number;
+  notes_skipped: number;
+  relations_added: number;
+  relations_skipped: number;
+  attachments_created: number;
+  attachments_skipped: number;
+  blobs_written: number;
+  links_added: number;
+  links_skipped: number;
+  canvas_updated: number;
+  canvas_skipped: number;
+}
+
 /** Payload for a bulk position upsert. */
 export interface CanvasNodeInput {
   kind: CanvasNodeKind;

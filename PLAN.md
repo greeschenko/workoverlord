@@ -779,6 +779,35 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 119/119, `tsc`, Vitest 142, Go
   tests/vet/gofmt.
 
+## Stage 31 — Portable export/import ✅ (done)
+
+- **Markdown archive**: `GET /api/v1/admin/export?format=markdown` streams a
+  zip with `manifest.json`, one raw `notes/*.md` body per note,
+  `blobs/<sha256>` for every referenced attachment and a `README.txt`. Note
+  titles appear in filenames; bodies round-trip byte-for-byte.
+- **JSON graph**: `?format=json` returns one indented document with notes
+  (including tombstones), relations, attachment metadata/links and canvas
+  positions, but no blob bytes (`blobs_included: false`).
+- **Import**: `POST /api/v1/admin/import?mode=merge|overwrite` auto-detects zip
+  vs JSON. Merge keeps existing ids/positions and adds missing state; overwrite
+  replaces notes and positions. Attachments are immutable by id.
+- **Validation before writes**: format/version, duplicate ids, note/attachment
+  validation, relation endpoints, DAG cycles, demote guards, canvas endpoints
+  and blob checksums are all checked first. Failures map to `invalid_import`
+  (400) or `import_conflict` (409); blobs are written first, so a later failure
+  leaves only GC-able orphans.
+- **Faithful state**: soft-deleted notes and attachment metadata survive;
+  execution history and task occurrences are explicitly out of scope (use the
+  Stage 28 database backup).
+- **UI**: toolbar **Export** menu (Markdown/JSON) and **Import** dialog with
+  file picker, mode radio and a conflict report; palette entries for both.
+- **Tests**: application roundtrips (JSON metadata-only, Markdown full copy,
+  merge idempotence, overwrite, cycle rejection before any write, bad checksum),
+  HTTP handler tests, and a Playwright export/import flow. Full acceptance
+  **121**, Vitest **142**.
+- **Verified**: `make acceptance` 121/121, `tsc`, Vitest 142, Go
+  tests/vet/gofmt.
+
 ## Cross-cutting concerns (deferred until needed)
 
 - Real AI providers (Ollama/OpenAI) behind the `repository.AIClient` port.

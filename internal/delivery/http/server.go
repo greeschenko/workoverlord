@@ -61,6 +61,9 @@ func NewHandler(svc *application.Services) http.Handler {
 	// unreferenced blobs). Manual trigger by design — no background ticker.
 	mux.HandleFunc("POST /api/v1/admin/gc", s.adminGC)
 	mux.HandleFunc("GET /api/v1/admin/backup", s.adminBackup)
+	// Portable export/import: human-readable Markdown archive or JSON.
+	mux.HandleFunc("GET /api/v1/admin/export", s.adminExport)
+	mux.HandleFunc("POST /api/v1/admin/import", s.adminImport)
 
 	// Task instances (materialized occurrences of a task template).
 	mux.HandleFunc("POST /api/v1/notes/{id}/instances/materialize", s.materializeInstances)

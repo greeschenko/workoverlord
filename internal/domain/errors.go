@@ -40,4 +40,7 @@ var (
 	ErrInvalidSearchQuery = errors.New("invalid search query")
 	ErrNotGoal            = errors.New("note is not a goal")
 	ErrInvalidCanvasNode  = errors.New("invalid canvas node")
+	ErrInvalidImport      = errors.New("invalid import")
+	ErrImportConflict     = errors.New("import conflict")
+	ErrInvalidExport      = errors.New("invalid export format")
 )

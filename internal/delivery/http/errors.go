@@ -94,6 +94,12 @@ func mapError(err error) (int, string, string) {
 		return http.StatusConflict, "not_goal", err.Error()
 	case errors.Is(err, domain.ErrInvalidCanvasNode):
 		return http.StatusBadRequest, "invalid_canvas_node", err.Error()
+	case errors.Is(err, domain.ErrInvalidImport):
+		return http.StatusBadRequest, "invalid_import", err.Error()
+	case errors.Is(err, domain.ErrImportConflict):
+		return http.StatusConflict, "import_conflict", err.Error()
+	case errors.Is(err, domain.ErrInvalidExport):
+		return http.StatusBadRequest, "invalid_export", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

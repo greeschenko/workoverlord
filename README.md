@@ -148,11 +148,57 @@ Keep the previous data directory until the restored instance is verified. The
 backup endpoint has no authentication (the app binds to localhost by default);
 if you expose `ADDR=0.0.0.0:8080`, put a reverse proxy with auth in front.
 
+## Portable export & import
+
+A backup is a binary snapshot for restoring the same instance. A portable
+export is for moving your notes into another instance or another tool:
+
+| Format | Contents | Use |
+|---|---|---|
+| Markdown archive (`.zip`) | `manifest.json`, `notes/*.md` (raw bodies), `blobs/<sha256>`, `README.txt` | complete, human-readable copy |
+| JSON graph (`.json`) | notes + bodies + relations + canvas + attachment metadata (no bytes) | text interchange / scripting |
+
+Download from the toolbar **Export** menu or directly:
+
+```sh
+curl -OJ "http://127.0.0.1:8080/api/v1/admin/export?format=markdown"
+curl -OJ "http://127.0.0.1:8080/api/v1/admin/export?format=json"
+```
+
+Import the same files from the toolbar **Import** dialog, or:
+
+```sh
+curl -X POST --data-binary @workoverlord-export-*.zip \
+  "http://127.0.0.1:8080/api/v1/admin/import?mode=merge"
+```
+
+`mode=merge` (default) keeps existing ids and adds only what is missing; new
+relations may connect imported notes to existing ones. `mode=overwrite`
+replaces existing notes and canvas positions with the archive's version.
+Attachment rows are immutable: an existing id is skipped even in overwrite
+mode, because content-addressed bytes are shared.
+
+Import validates the **whole bundle before writing**: unknown format/version,
+missing relation or attachment endpoints, cycles, demote violations and
+checksum mismatches are rejected (`400 invalid_import` / `409
+import_conflict`). Blobs are written first, so a failed metadata write can only
+leave harmless orphan blobs for GC. Soft-deleted notes and their tombstones are
+preserved. Execution history and recurring task occurrences are not part of
+the portable format — use the database backup for a byte-for-byte copy.
+
+JSON imports restore attachment rows only when the blob already exists in the
+target instance (for example, re-importing into the same instance). Any
+attachment positions whose bytes are unavailable are skipped and reported in
+the import result.
+
+Export and import are unauthenticated like the rest of the local app; put a
+reverse proxy with auth in front when exposing `ADDR` beyond localhost.
+
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **119
-tests** across fifteen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **121
+tests** across sixteen specs:
 
 | Spec | Covers |
 |---|---|
@@ -167,6 +213,7 @@ tests** across fifteen specs:
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
 | `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, keyboard details-then-apply flow |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
+| `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
@@ -283,7 +330,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 119 real-browser tests against the compiled binary
+make acceptance       # 121 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -607,7 +654,9 @@ blobs + manifest) with documented restore. Stage 29 (done): CI/release
 hygiene — current action majors, Dependabot and a published-asset smoke test.
 Stage 30 (done): keyboard completeness — `x/X/C` execution actions, `gi`/`gn`,
 keyboard-ranked `W` and AI lists, a keyboard task form with masked due input,
-and lightbox pan/zoom keys (119 acceptance tests).
+and lightbox pan/zoom keys (119 acceptance tests). Stage 31 (done): portable
+Markdown/JSON export + conflict-aware import, including a human-readable zip
+with note bodies and attachment blobs (121 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
@@ -619,7 +668,5 @@ See **TODO / Next** below and `PLAN.md` for the full backlog.
       AI proposals read-only and human-applied.
 - [ ] **Code signing / notarization** — Apple Developer ID + Windows signing so
       Gatekeeper/SmartScreen warnings disappear.
-- [ ] **Portable export** — Markdown/JSON export with import (raw DB backup is
-      already shipped in Stage 28).
 - [ ] **Packaging** — `.deb`/`.rpm`, Homebrew tap, Scoop/winget, and a desktop
       wrapper (Tauri) over the same API.

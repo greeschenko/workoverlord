@@ -1142,6 +1142,35 @@ Tab/click retained as an accessibility fallback.
 - No new dependencies: listbox/row navigation is local React state.
 - The AI goal/instruction form is deliberately unchanged in this stage.
 
+## Stage 31 — Portable export/import ✅ done
+
+Purpose: move notes between instances (or into another tool) without copying
+the SQLite database, and make conflicts explicit instead of silent.
+
+### Checklist
+
+- [x] `GET /api/v1/admin/export?format=markdown` → zip: `manifest.json`,
+      `notes/*.md` raw bodies, `blobs/<sha256>`, `README.txt`
+- [x] `GET /api/v1/admin/export?format=json` → graph document, no blob bytes
+- [x] `POST /api/v1/admin/import?mode=merge|overwrite` auto-detects zip/JSON
+- [x] Full pre-write validation: headers, ids, notes, relations/cycles,
+      demote guard, canvas endpoints, blob checksums
+- [x] Soft-deleted notes and attachment metadata round-trip; executions and
+      task occurrences intentionally excluded (backup covers those)
+- [x] Toolbar Export menu + Import dialog (file, mode, conflict report) and
+      palette entries
+- [x] Go application/HTTP tests + Playwright download/import acceptance
+- [x] Verified: `make acceptance` 121/121, `tsc`, Vitest 142,
+      `go test`/`vet`/`gofmt`
+
+### Decisions (locked)
+
+- Markdown zip is the complete portable format; JSON is metadata + bodies.
+- Import never deletes state it did not receive and never overwrites
+  attachments by id.
+- `mode=merge` is the default; `mode=overwrite` is explicit and affects notes
+  and canvas positions only.
+
 ## Backlog / decisions
 
 ### Resolved
@@ -1176,8 +1205,9 @@ Tab/click retained as an accessibility fallback.
       OpenAI-compatible (cloud) and deterministic stub behind
       `repository.AIClient`, env-configured, with tier-pruned context and
       proposal review/apply UI.
-- [ ] **Portable Markdown/JSON export + import** — human-readable archive and
-      conflict-aware restore (raw DB backup is already shipped in Stage 28).
+- [x] **Portable Markdown/JSON export + import** — shipped in Stage 31:
+      human-readable zip with bodies/blobs, JSON graph, merge/overwrite import
+      with pre-write conflict validation (raw DB backup remains Stage 28).
 - [ ] **gRPC alongside HTTP** if a client needs it — same application services,
       new delivery facade
 - [ ] **Storage evolution review** (Postgres / graph) — through ports only

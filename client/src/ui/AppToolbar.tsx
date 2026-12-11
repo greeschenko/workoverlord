@@ -1,12 +1,17 @@
+import { useState } from "react";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import FileUploadIcon from "@mui/icons-material/FileUpload";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SaveAltIcon from "@mui/icons-material/SaveAlt";
 
@@ -17,9 +22,23 @@ interface Props {
   onFit: () => void;
   onReload: () => void;
   onBackup: () => void;
+  onExport: (format: "markdown" | "json") => void;
+  onImport: () => void;
 }
 
-export function AppToolbar({ etag, busy, onArrange, onFit, onReload, onBackup }: Props) {
+export function AppToolbar({
+  etag,
+  busy,
+  onArrange,
+  onFit,
+  onReload,
+  onBackup,
+  onExport,
+  onImport,
+}: Props) {
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+  const closeExport = () => setExportAnchor(null);
+
   return (
     <AppBar
       position="static"
@@ -49,6 +68,44 @@ export function AppToolbar({ etag, busy, onArrange, onFit, onReload, onBackup }:
             data-testid="backup"
           >
             Backup
+          </Button>
+        </Tooltip>
+        <Button
+          startIcon={<FileDownloadIcon />}
+          onClick={(event) => setExportAnchor(event.currentTarget)}
+          disabled={busy}
+          data-testid="export"
+        >
+          Export
+        </Button>
+        <Menu anchorEl={exportAnchor} open={!!exportAnchor} onClose={closeExport}>
+          <MenuItem
+            data-testid="export-markdown"
+            onClick={() => {
+              closeExport();
+              onExport("markdown");
+            }}
+          >
+            Markdown archive (.zip, full copy)
+          </MenuItem>
+          <MenuItem
+            data-testid="export-json"
+            onClick={() => {
+              closeExport();
+              onExport("json");
+            }}
+          >
+            JSON graph (.json, no attachment bytes)
+          </MenuItem>
+        </Menu>
+        <Tooltip title="Import a portable Markdown/JSON export">
+          <Button
+            startIcon={<FileUploadIcon />}
+            onClick={onImport}
+            disabled={busy}
+            data-testid="import"
+          >
+            Import
           </Button>
         </Tooltip>
         <Tooltip title="Reload snapshot">

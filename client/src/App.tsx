@@ -28,6 +28,7 @@ import { AIDialog } from "./ui/AIDialog";
 import { CommandBar } from "./ui/CommandBar";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
+import { ImportDialog } from "./ui/ImportDialog";
 import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
 import { MarkdownPreviewDialog } from "./ui/MarkdownPreviewDialog";
@@ -95,6 +96,7 @@ export default function App() {
   const [nowOpen, setNowOpen] = useState(false);
   const [nowGoalID, setNowGoalID] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [confirmConvertFor, setConfirmConvertFor] = useState<string | null>(null);
   const [executionVersion, setExecutionVersion] = useState(0);
 
@@ -889,6 +891,17 @@ export default function App() {
     link.remove();
   }, []);
 
+  const downloadExport = useCallback((format: "markdown" | "json") => {
+    const link = document.createElement("a");
+    link.href = api.exportURL(format);
+    link.download = "";
+    link.rel = "noopener";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }, []);
+
   const openGoalNext = useCallback((noteID: string) => {
     setNowGoalID(noteID);
     setNowOpen(true);
@@ -1194,6 +1207,9 @@ export default function App() {
     now: openNow,
     ai: openAI,
     backup: downloadBackup,
+    exportMarkdown: () => downloadExport("markdown"),
+    exportJSON: () => downloadExport("json"),
+    importArchive: () => setImportOpen(true),
     convertInfo: () => startConvertInfo(selected),
     goalNext: () => goalNextFromSelection(selected),
     execution: (mode) => {
@@ -1238,6 +1254,8 @@ export default function App() {
           void load();
         }}
         onBackup={downloadBackup}
+        onExport={downloadExport}
+        onImport={() => setImportOpen(true)}
       />
       {(loading || busy) && <LinearProgress sx={{ height: 2 }} />}
       <Box sx={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>
@@ -1448,6 +1466,13 @@ export default function App() {
           void load();
         }}
         onClose={() => setAiOpen(false)}
+      />
+      <ImportDialog
+        open={importOpen}
+        onImported={() => {
+          void load();
+        }}
+        onClose={() => setImportOpen(false)}
       />
       <ConfirmDialog
         open={!!confirmConvertFor}

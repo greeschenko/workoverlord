@@ -7,6 +7,8 @@ import type {
   Execution,
   GoalNextResult,
   GraphSnapshot,
+  ImportMode,
+  ImportResult,
   NowResult,
   Note,
   PlanProposal,
@@ -50,6 +52,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   snapshot(includeDeleted = false): Promise<GraphSnapshot> {
     return request(`/graph?include_deleted=${includeDeleted}`);
+  },
+
+  exportURL(format: "json" | "markdown"): string {
+    return `${BASE}/admin/export?format=${format}`;
+  },
+
+  importArchive(file: File, mode: ImportMode): Promise<ImportResult> {
+    return request(`/admin/import?mode=${mode}`, { method: "POST", body: file });
   },
 
   putCanvasNodes(nodes: CanvasNodeInput[]): Promise<void> {
