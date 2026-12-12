@@ -1192,8 +1192,11 @@ previews, map locations, and in-app drawings — while keeping one lifecycle
 - [x] Panel UI: Add link / Draw, link detail card, drawing edit, refresh
 - [x] Export/import carries preview/source blobs; GC retains them
 - [x] Active content (HTML/SVG/XML) downloads instead of executing
-- [x] Verified: `make acceptance` 124/124, `tsc`, Vitest 145,
+- [x] Verified: `make acceptance` 125/125, `tsc`, Vitest 146,
       `go test`/`vet`/`gofmt`
+- [x] Fix: new child/sibling placement near its anchor + persisted position
+- [x] Fix: attachment delete/restore from the panel and `dd`, shared warning
+- [x] Fix: `make run` bootstraps client deps and forwards `ARGS`
 
 ### Decisions (locked)
 

@@ -54,7 +54,8 @@ make build                  # builds the SPA, embeds it, compiles ./bin/workover
 ./bin/workoverlord --no-open  # headless / server use
 ```
 
-Or during development: `make run` (builds + starts, opens the browser).
+Or during development: `make run` (installs client deps on first use, builds +
+starts, opens the browser). `make run ARGS=--no-open` skips the browser.
 `http://127.0.0.1:8080` serves both the API and the UI. Launching a second
 copy detects the running instance and simply opens the browser again. Stopping
 the server (Ctrl+C) leaves the browser window open; only `--no-open` skips the
@@ -198,7 +199,7 @@ reverse proxy with auth in front when exposing `ADDR` beyond localhost.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **124
+(the embedded SPA, a throwaway database, port 8791). The suite is now **125
 tests** across seventeen specs:
 
 | Spec | Covers |
@@ -336,7 +337,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 124 real-browser tests against the compiled binary
+make acceptance       # 125 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -489,6 +490,12 @@ transformed media. Content that sniffs as one of those formats but cannot be
 walked safely (truncated, broken lengths) is **rejected** (`400
 invalid_attachment`) — never stored unscrubbed. HEIC/video/audio pass through
 untouched (`"scrubbed": false`); their metadata is not covered.
+
+Attachments are deleted from the panel or with `dd` on a selected file node; the
+delete is soft and `u` restores the row (and its still-present blob). The row
+shows **Delete** for the owner and **Unlink** for a reused copy; deleting an
+attachment that other notes use asks for confirmation because it disappears
+everywhere.
 
 **Mind-map canvas:** `GET /api/v1/graph` returns the whole world in one read —
 notes, relations, attachments, reuse links and stored positions — with an
@@ -690,6 +697,10 @@ Markdown/JSON export + conflict-aware import, including a human-readable zip
 with note bodies and attachment blobs (121 acceptance tests). Stage 32 (done):
 typed attachments — web link cards with cached previews, map coordinates with
 click-to-load OSM, and Keep-style editable drawings (124 acceptance tests).
+Stage 32.1 (done): manual-testing fixes — new children/siblings are placed next
+to their anchor and persisted, attachments can be deleted/restored (with a
+shared-file warning), and `make run` bootstraps client deps (125 acceptance
+tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

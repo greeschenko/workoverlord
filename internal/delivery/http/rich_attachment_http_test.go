@@ -156,3 +156,39 @@ func TestDrawingSourceMissing(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, rec.Body)
 }
+
+func TestAttachmentDeleteAndRestore(t *testing.T) {
+	h := newRichServer(t)
+	noteID, _ := createNote(t, h, `{"type":"info","title":"Restore"}`)
+	rec := uploadFile(t, h, noteID, "file.txt", "text/plain", []byte("keep me"))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("upload: %d %s", rec.Code, rec.Body.String())
+	}
+	id := parseJSONBody(t, rec)["id"].(string)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/attachments/"+id, nil)
+	del := httptest.NewRecorder()
+	h.ServeHTTP(del, req)
+	if del.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", del.Code, del.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/attachments/"+id+"/restore", nil)
+	restore := httptest.NewRecorder()
+	h.ServeHTTP(restore, req)
+	if restore.Code != http.StatusOK {
+		t.Fatalf("restore: %d %s", restore.Code, restore.Body.String())
+	}
+	var restored map[string]any
+	_ = json.Unmarshal(restore.Body.Bytes(), &restored)
+	if restored["deleted_at"] != nil {
+		t.Fatalf("restored attachment still deleted: %+v", restored)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/attachments/"+id+"/content", nil)
+	content := httptest.NewRecorder()
+	h.ServeHTTP(content, req)
+	if content.Code != http.StatusOK || content.Body.String() != "keep me" {
+		t.Fatalf("restored content: %d %q", content.Code, content.Body.String())
+	}
+}

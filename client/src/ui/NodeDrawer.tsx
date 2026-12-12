@@ -64,6 +64,7 @@ export interface NodeActions {
   onRelate: (noteID: string) => void;
   onRemoveRelation: (fromID: string, toID: string, kind: string) => void;
   onPreview: (attachmentID: string) => void;
+  onDeleteAttachment: (attachmentID: string) => void;
   onAddLink: (noteID: string) => void;
   onAddDrawing: (noteID: string) => void;
   onEditDrawing: (attachmentID: string) => void;
@@ -497,7 +498,7 @@ function NoteDetails({ note, index, pinned, executionVersion, actions }: { note:
                   <CenterFocusStrongIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
-              {a.note_id !== note.id && (
+              {a.note_id !== note.id ? (
                 <Tooltip title="Unlink from this note">
                   <span>
                     <IconButton
@@ -507,6 +508,20 @@ function NoteDetails({ note, index, pinned, executionVersion, actions }: { note:
                       onClick={() => actions.onUnlink(a.id, note.id)}
                     >
                       <LinkOffIcon fontSize="small" />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              ) : (
+                <Tooltip title="Delete this attachment">
+                  <span>
+                    <IconButton
+                      size="small"
+                      aria-label="delete attachment"
+                      disabled={actions.busy}
+                      onClick={() => actions.onDeleteAttachment(a.id)}
+                      data-testid="delete-attachment-row"
+                    >
+                      <DeleteOutlinedIcon fontSize="small" />
                     </IconButton>
                   </span>
                 </Tooltip>
@@ -612,6 +627,18 @@ function AttachmentDetails({
         onClick={() => setPicking(true)}
       >
         Link to note
+      </Button>
+
+      <Button
+        size="small"
+        variant="outlined"
+        color="error"
+        startIcon={<DeleteOutlinedIcon />}
+        disabled={actions.busy}
+        onClick={() => actions.onDeleteAttachment(attachment.id)}
+        data-testid="delete-attachment"
+      >
+        Delete attachment
       </Button>
 
       <Divider />

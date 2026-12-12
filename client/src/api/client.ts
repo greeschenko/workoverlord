@@ -75,6 +75,14 @@ export const api = {
     return `${BASE}/attachments/${id}/content`;
   },
 
+  deleteAttachment(id: string): Promise<void> {
+    return request(`/attachments/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+
+  restoreAttachment(id: string): Promise<Attachment> {
+    return request(`/attachments/${encodeURIComponent(id)}/restore`, { method: "POST" });
+  },
+
   previewURL(id: string): string {
     return `${BASE}/attachments/${id}/preview`;
   },

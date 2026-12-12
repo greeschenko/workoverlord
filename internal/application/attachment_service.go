@@ -178,6 +178,27 @@ func (s *AttachmentService) Delete(ctx context.Context, id string) error {
 	return s.store.DeleteAttachment(ctx, id, s.now())
 }
 
+// Restore clears a soft delete, used by client undo. The blob was never
+// removed, so the content becomes available again immediately.
+func (s *AttachmentService) Restore(ctx context.Context, id string) (*domain.Attachment, error) {
+	a, err := s.store.GetAttachment(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !a.IsDeleted() {
+		return a, nil
+	}
+	a.DeletedAt = nil
+	a.UpdatedAt = s.now()
+	if err := a.Validate(); err != nil {
+		return nil, err
+	}
+	if err := s.store.UpdateAttachment(ctx, a); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
 // Link records explicit reuse: a stored attachment appears on a further note
 // without duplicating rows or bytes. The attachment's own note stays its
 // origin (privacy inheritance); the store rejects missing endpoints and

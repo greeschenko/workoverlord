@@ -10,8 +10,10 @@ import {
   openApp,
   openSearch,
   pick,
+  positionOf,
   runPrefix,
   selectBySearch,
+  setPositions,
 } from "./helpers";
 
 const P = runPrefix("Notes");
@@ -110,7 +112,9 @@ test.describe("notes: rename, create, delete/undo, body editing, reload", () => 
     expect((await roots(api)).map((n) => n.title)).toContain(`${P} new-root`);
   });
 
-  test("Tab creates a child of the selection", async ({ page, api }) => {
+  test("Tab creates a child next to its parent", async ({ page, api }) => {
+    const anchor = { x: 400, y: 300 };
+    await setPositions(api, [{ id: root.id, ...anchor }]);
     await openApp(page);
     await selectBySearch(page, root.title);
     await page.keyboard.press("Tab");
@@ -121,6 +125,11 @@ test.describe("notes: rename, create, delete/undo, body editing, reload", () => 
 
     const created = await expectNote(api, `${P} kid`);
     expect((await parents(api, created.id)).map((n) => n.title)).toContain(root.title);
+    const pos = await positionOf(api, created.id);
+    const distance = Math.hypot(pos.x - anchor.x, pos.y - anchor.y);
+    expect(distance).toBeGreaterThanOrEqual(200);
+    expect(distance).toBeLessThanOrEqual(700);
+    await expect(page.getByTestId("status-title")).toHaveText(`${P} kid`);
   });
 
   test("dd soft-deletes and u restores the note with its relations", async ({ page, api }) => {

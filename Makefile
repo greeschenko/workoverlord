@@ -6,7 +6,7 @@ LDFLAGS ?= -X main.version=$(VERSION)
 
 # The binary embeds the compiled SPA, so the client is built first.
 run: build
-	./bin/workoverlord
+	./bin/workoverlord $(ARGS)
 
 build: client-build
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/workoverlord ./cmd/api
@@ -24,6 +24,7 @@ client-dev:
 	cd client && npm run dev
 
 client-build:
+	@test -d client/node_modules || (cd client && npm ci)
 	cd client && npm run build
 	rm -rf internal/web/dist
 	mkdir -p internal/web/dist

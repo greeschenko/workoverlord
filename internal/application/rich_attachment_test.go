@@ -190,3 +190,41 @@ func TestCreateAndUpdateDrawing(t *testing.T) {
 		t.Fatalf("update missing: %v", err)
 	}
 }
+
+func TestDeleteAndRestoreAttachment(t *testing.T) {
+	svc, store, _ := newRichApp(t, nil)
+	mkRichNote(t, store, "n-restore", domain.PrivacyPublic)
+	ctx := context.Background()
+	a, err := svc.Attachments.CreateDrawing(ctx, DrawingInput{
+		NoteID: "n-restore", Filename: "drawing.png",
+		Image: bytes.NewReader([]byte("\x89PNG\r\n\x1a\nrestore")), Source: strings.NewReader(`{"version":1}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Attachments.Delete(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	gone, _ := store.GetAttachment(ctx, a.ID)
+	if !gone.IsDeleted() {
+		t.Fatal("delete must be soft")
+	}
+	if _, _, err := svc.Attachments.Content(ctx, a.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("deleted content must 404: %v", err)
+	}
+	back, err := svc.Attachments.Restore(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.IsDeleted() {
+		t.Fatal("restore must clear deleted_at")
+	}
+	if _, rc, err := svc.Attachments.Content(ctx, a.ID); err != nil {
+		t.Fatalf("restored content: %v", err)
+	} else {
+		rc.Close()
+	}
+	if _, err := svc.Attachments.Restore(ctx, "missing"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("restore missing: %v", err)
+	}
+}

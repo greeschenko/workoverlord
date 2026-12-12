@@ -11,17 +11,19 @@ import type { CommandContext } from "./commands/registry";
 import { descendantNoteIDs, movePlan, noteNodeKey, siblingParents } from "./editing/plans";
 import { isEditableTarget } from "./keyboard/editable";
 import { useVimKeyboard } from "./keyboard/useVimKeyboard";
-import { arrangeLayout, arrangeSubtreeLayout, fallbackLayout } from "./layout/layout";
+import { arrangeLayout, arrangeSubtreeLayout, fallbackLayout, placeNear } from "./layout/layout";
 import {
   fitViewport,
   identityViewport,
   panBy,
+  screenToWorld,
   zoomAt,
   type Vec,
   type Viewport,
 } from "./canvas/viewport";
 import { centerOn } from "./keyboard/navigate";
 import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
+import { notesUsingAttachment } from "./model/links";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
 import { AIDialog } from "./ui/AIDialog";
@@ -103,6 +105,11 @@ export default function App() {
   const [linkForNote, setLinkForNote] = useState<string | null>(null);
   const [drawingFor, setDrawingFor] = useState<{ noteID: string; attachmentID?: string } | null>(null);
   const [confirmConvertFor, setConfirmConvertFor] = useState<string | null>(null);
+  const [confirmDeleteSelection, setConfirmDeleteSelection] = useState<{
+    notes: string[];
+    attachments: string[];
+    shared: number;
+  } | null>(null);
   const [executionVersion, setExecutionVersion] = useState(0);
 
   const load = useCallback(async () => {
@@ -317,6 +324,25 @@ export default function App() {
     async (mode: "sibling" | "child" | "root", selectedKey: string | null) => {
       if (!index) return;
       const selectedID = noteIDFromKey(selectedKey);
+      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen ? PANEL_WIDTH : 0));
+      let anchor = screenToWorld(viewport, {
+        x: (canvasSize.w || visibleWidth) / 2,
+        y: canvasSize.h / 2,
+      });
+      let angle = 0;
+      if (selectedID && mode !== "root") {
+        const selectedPos = positions.get(noteNodeKey(selectedID));
+        if (selectedPos) anchor = selectedPos;
+        const children = index.edges.filter(
+          (e) =>
+            e.kind === "part_of" &&
+            e.from.kind === "note" &&
+            e.to.kind === "note" &&
+            e.to.id === selectedID,
+        ).length;
+        angle = mode === "child" ? children * 2.4 : 0.9 + children * 0.9;
+      }
+      const pos = placeNear(anchor, positions.values(), angle);
       setBusy(true);
       try {
         const created = await api.createNote({ type: "info", title: "Untitled" });
@@ -329,6 +355,9 @@ export default function App() {
             }
           }
         }
+        await api.putCanvasNodes([{ kind: "note", id: created.id, x: pos.x, y: pos.y }]);
+        const createdKey = noteNodeKey(created.id);
+        setPositions((prev) => new Map(prev).set(createdKey, pos));
         pushUndo({
           label: "create",
           undo: async () => {
@@ -336,8 +365,9 @@ export default function App() {
           },
         });
         await load();
-        selectOnly(noteNodeKey(created.id));
+        selectOnly(createdKey);
         setRename({ id: created.id, value: created.title });
+        setViewport(centerOn(pos, viewport.zoom, { w: visibleWidth, h: canvasSize.h }));
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
@@ -345,7 +375,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [index, load, pushUndo, selectOnly],
+    [index, positions, viewport, canvasSize, panelOpen, load, pushUndo, selectOnly],
   );
 
   const startRename = useCallback(
@@ -415,24 +445,30 @@ export default function App() {
     [bodyEdit, index, load, pushUndo],
   );
 
-  const deleteNotes = useCallback(
-    async (ids: string[]) => {
-      const unique = [...new Set(ids)].filter((id) => index?.notes.has(id)).sort();
-      if (unique.length === 0) {
-        setError("Only notes can be deleted here — files are attachments.");
+  const deleteEntities = useCallback(
+    async (noteIDs: string[], attachmentIDs: string[]) => {
+      const notes = [...new Set(noteIDs)].filter((id) => index?.notes.has(id)).sort();
+      const attachments = [...new Set(attachmentIDs)]
+        .filter((id) => index?.attachments.has(id))
+        .sort();
+      if (notes.length === 0 && attachments.length === 0) {
+        setError("Nothing to delete in this selection.");
         return;
       }
       setBusy(true);
       try {
-        for (const id of unique) await api.deleteNote(id);
+        for (const id of notes) await api.deleteNote(id);
+        for (const id of attachments) await api.deleteAttachment(id);
         pushUndo({
-          label: `delete ${unique.length}`,
+          label: `delete ${notes.length + attachments.length}`,
           undo: async () => {
-            for (const id of unique) await api.restoreNote(id);
+            for (const id of notes) await api.restoreNote(id);
+            for (const id of attachments) await api.restoreAttachment(id);
           },
         });
         selectOnly(null);
         await load();
+        setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -442,15 +478,50 @@ export default function App() {
     [index, load, pushUndo, selectOnly],
   );
 
+  const deleteNotes = useCallback(
+    async (ids: string[]) => deleteEntities(ids, []),
+    [deleteEntities],
+  );
+
+  const requestDeleteAttachments = useCallback(
+    (ids: string[]) => {
+      const unique = [...new Set(ids)].filter((id) => index?.attachments.has(id));
+      if (unique.length === 0) {
+        setError("Attachment not found.");
+        return;
+      }
+      const shared = unique.filter(
+        (id) => notesUsingAttachment(index!, id).linked.length > 0,
+      ).length;
+      setConfirmDeleteSelection({ notes: [], attachments: unique, shared });
+    },
+    [index, deleteEntities],
+  );
+
   const deleteNode = useCallback(
     (_selectedKey: string | null) => {
-      const ids = [...selectedKeys]
-        .map((key) => parseNodeKey(key))
-        .filter((ref) => ref.kind === "note")
+      const refs = [...selectedKeys].map((key) => parseNodeKey(key));
+      const notes = refs.filter((ref) => ref.kind === "note").map((ref) => ref.id);
+      const attachments = refs
+        .filter((ref) => ref.kind === "attachment")
         .map((ref) => ref.id);
-      return deleteNotes(ids);
+      // A note selection may include its attachments (subtree). Keep the
+      // Stage-13 rule for notes: deleting notes never deletes shared media.
+      if (notes.length > 0) {
+        return deleteEntities(notes, []);
+      }
+      if (attachments.length > 0) {
+        const shared = attachments.filter(
+          (id) => index && notesUsingAttachment(index, id).linked.length > 0,
+        ).length;
+        if (shared > 0) {
+          setConfirmDeleteSelection({ notes: [], attachments, shared });
+          return;
+        }
+      }
+      return deleteEntities([], attachments);
     },
-    [selectedKeys, deleteNotes],
+    [selectedKeys, index, deleteEntities],
   );
 
   const startMove = useCallback(
@@ -1345,6 +1416,7 @@ export default function App() {
                 void removeRelation(fromID, toID, kind);
               },
               onPreview: (attachmentID) => setPreviewID(attachmentID),
+              onDeleteAttachment: (attachmentID) => requestDeleteAttachments([attachmentID]),
               onAddLink: (noteID) => setLinkForNote(noteID),
               onAddDrawing: (noteID) => setDrawingFor({ noteID }),
               onEditDrawing: (attachmentID) => {
@@ -1536,6 +1608,23 @@ export default function App() {
           void load();
         }}
         onClose={() => setImportOpen(false)}
+      />
+      <ConfirmDialog
+        open={!!confirmDeleteSelection}
+        title="Delete attachment"
+        message={
+          confirmDeleteSelection && confirmDeleteSelection.shared > 0
+            ? `${confirmDeleteSelection.shared} attachment(s) are used by other notes. Deleting removes the file everywhere; undo (u) restores it.`
+            : "The attachment will be removed from the map. Undo (u) restores it."
+        }
+        confirmLabel="Delete everywhere"
+        onConfirm={async () => {
+          const pending = confirmDeleteSelection;
+          if (!pending) return "Nothing to delete.";
+          await deleteEntities(pending.notes, pending.attachments);
+          return null;
+        }}
+        onClose={() => setConfirmDeleteSelection(null)}
       />
       <ConfirmDialog
         open={!!confirmConvertFor}

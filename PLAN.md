@@ -840,9 +840,23 @@ green with its own TDD red phase before the next begins.
 - **Tests**: domain kind validation + GC keys, storage roundtrips, previewer
   parser/SSRF tests with a local server, application create/refresh/drawing
   tests, HTTP handler tests, and a Playwright rich-attachments spec.
-  Acceptance **124**, Vitest **145**.
-- **Verified**: `make acceptance` 124/124, `tsc`, Vitest 145, Go
+  Acceptance **125**, Vitest **146**.
+- **Verified**: `make acceptance` 125/125, `tsc`, Vitest 146, Go
   tests/vet/gofmt.
+
+### Stage 32.1 — Manual-testing fixes ✅ (done)
+
+- **Create placement**: new child/sibling/root notes are placed with the pure
+  `placeNear` helper next to their anchor (parent/selection/visible centre),
+  persisted through `PUT /canvas/nodes`, selected and centred. Previously an
+  unpositioned note fell into the world-origin spiral.
+- **Attachment delete**: panel Delete + `dd` on a file node, soft delete with
+  `u` restore (`POST /attachments/{id}/restore`); shared files warn that they
+  disappear everywhere, reused copies still use Unlink. Note/subtree deletion
+  keeps the old rule: it never deletes shared media.
+- **Local run**: `make run` installs client deps on first use and forwards
+  `ARGS` (`make run ARGS=--no-open`).
+- **Verified**: acceptance 125/125, Vitest 146, Go tests/vet/gofmt.
 
 ## Next stage candidates (after v0.8.0 — not scheduled)
 

@@ -52,6 +52,7 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/notes/{id}/attachments", s.listAttachments)
 	mux.HandleFunc("GET /api/v1/attachments/{id}/content", s.getAttachmentContent)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}", s.deleteAttachment)
+	mux.HandleFunc("POST /api/v1/attachments/{id}/restore", s.restoreAttachment)
 	mux.HandleFunc("POST /api/v1/attachments/{id}/links", s.linkAttachment)
 	mux.HandleFunc("DELETE /api/v1/attachments/{id}/links/{noteID}", s.unlinkAttachment)
 	// Rich attachments: external links with cached previews and drawings with

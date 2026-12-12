@@ -105,6 +105,16 @@ func (s *Server) deleteAttachment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// restoreAttachment clears a soft delete (client undo).
+func (s *Server) restoreAttachment(w http.ResponseWriter, r *http.Request) {
+	a, err := s.svc.Attachments.Restore(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
 // adminGC runs one attachment garbage-collection pass and reports what it
 // destroyed: POST /api/v1/admin/gc.
 //

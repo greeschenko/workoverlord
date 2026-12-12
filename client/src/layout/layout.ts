@@ -423,3 +423,31 @@ export function arrangeLayout(input: LayoutInput): Map<string, Vec> {
 
   return placed;
 }
+
+const NEAR_MIN_DISTANCE = 260;
+const NEAR_RADII = [260, 340, 440, 560];
+
+// placeNear returns a free deterministic slot around anchor. It is used when
+// creating notes so a Tab child appears next to its parent instead of at the
+// world origin.
+export function placeNear(
+  anchor: Vec,
+  taken: Iterable<Vec>,
+  startAngle = 0,
+  minDistance = NEAR_MIN_DISTANCE,
+): Vec {
+  const others = [...taken];
+  const free = (p: Vec) =>
+    others.every((q) => Math.hypot(p.x - q.x, p.y - q.y) >= minDistance);
+  for (const radius of NEAR_RADII) {
+    for (let step = 0; step < 16; step++) {
+      const angle = startAngle + (step * Math.PI) / 8;
+      const p = {
+        x: anchor.x + Math.cos(angle) * radius,
+        y: anchor.y + Math.sin(angle) * radius,
+      };
+      if (free(p)) return p;
+    }
+  }
+  return { x: anchor.x + minDistance, y: anchor.y };
+}

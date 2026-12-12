@@ -7,6 +7,7 @@ import {
   expectTitle,
   graph,
   openApp,
+  openPanel,
   pick,
   PNG_1PX,
   runPrefix,
@@ -24,6 +25,8 @@ let other: Note;
 let png: Attachment;
 let txt: Attachment;
 let vid: Attachment;
+let doomed: Attachment;
+let doomedNote: Note;
 
 const POS = {
   owner: { x: 0, y: 0 },
@@ -47,6 +50,8 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
     png = await uploadFile(api, owner.id, { name: `${P}-pixel.png`, mime: "image/png", buffer: PNG_1PX });
     txt = await uploadFile(api, other.id, textFile(`${P}-notes.txt`));
     vid = await uploadFile(api, other.id, videoFile(`${P}-clip.mp4`));
+    doomedNote = await createNote(api, { title: `${P} doomed` });
+    doomed = await uploadFile(api, doomedNote.id, textFile(`${P}-delete-me.txt`, "delete me"));
   });
 
   test.beforeEach(async ({ api }) => {
@@ -58,6 +63,30 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
 
   test.afterAll(async ({ api }) => {
     await cleanupPrefix(api, P);
+  });
+
+  test("an attachment can be deleted with undo", async ({ page, api }) => {
+    const pos = { x: 260, y: -120 };
+    await setPositions(api, [{ kind: "attachment", id: doomed.id, ...pos }]);
+    await openApp(page);
+    const screen = await worldPoint(page, pos);
+    await page.mouse.click(screen.x, screen.y);
+    await openPanel(page);
+    await expect(page.getByTestId("delete-attachment")).toBeVisible();
+    await page.getByTestId("delete-attachment").click();
+    await expect(page.getByTestId("confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-action").click();
+    await expect(page.getByTestId("confirm-dialog")).toHaveCount(0);
+    await expect
+      .poll(async () => (await graph(api)).attachments.some((a) => a.id === doomed.id))
+      .toBe(false);
+
+    await page.keyboard.press("u");
+    await expect
+      .poll(async () => (await graph(api)).attachments.some((a) => a.id === doomed.id))
+      .toBe(true);
+    const content = await api.get(`/api/v1/attachments/${doomed.id}/content`);
+    expect(content.status()).toBe(200);
   });
 
   test("the panel lists an image attachment with its thumbnail", async ({ page, api }) => {

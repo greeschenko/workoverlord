@@ -134,3 +134,16 @@ describe("arrangeLayout", () => {
     expect(layout.get(key(note("pinned")))).toEqual({ x: 777, y: -333 });
   });
 });
+
+import { placeNear } from "./layout";
+
+describe("placeNear", () => {
+  test("places a node near the anchor and avoids occupied slots", () => {
+    const anchor = { x: 100, y: 50 };
+    const first = placeNear(anchor, [anchor]);
+    expect(Math.hypot(first.x - anchor.x, first.y - anchor.y)).toBeGreaterThanOrEqual(259);
+    const second = placeNear(anchor, [anchor, first]);
+    expect(Math.hypot(second.x - first.x, second.y - first.y)).toBeGreaterThanOrEqual(259);
+    expect(second).toEqual(placeNear(anchor, [anchor, first]));
+  });
+});
