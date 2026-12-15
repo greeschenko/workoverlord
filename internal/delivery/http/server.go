@@ -16,8 +16,24 @@ type Server struct {
 	svc *application.Services
 }
 
+// HandlerOption customizes optional routes on the HTTP handler.
+type HandlerOption func(*handlerConfig)
+
+type handlerConfig struct {
+	mcp http.Handler
+}
+
+// WithMCP mounts an MCP endpoint at /mcp.
+func WithMCP(handler http.Handler) HandlerOption {
+	return func(c *handlerConfig) { c.mcp = handler }
+}
+
 // NewHandler builds the full HTTP handler (routes + services).
-func NewHandler(svc *application.Services) http.Handler {
+func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
+	cfg := &handlerConfig{}
+	for _, opt := range opts {
+		opt(cfg)
+	}
 	s := &Server{svc: svc}
 	mux := http.NewServeMux()
 
@@ -102,6 +118,10 @@ func NewHandler(svc *application.Services) http.Handler {
 	mux.HandleFunc("GET /api/v1/ai/context", s.aiContext)
 	mux.HandleFunc("POST /api/v1/ai/proposals", s.generateProposals)
 	mux.HandleFunc("POST /api/v1/ai/proposals/apply", s.applyProposal)
+
+	if cfg.mcp != nil {
+		mux.Handle("/mcp", cfg.mcp)
+	}
 
 	// The single-page client is embedded in the binary; API routes above win,
 	// everything else falls back to the SPA shell.

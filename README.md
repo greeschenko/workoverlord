@@ -84,6 +84,10 @@ OPENAI_MODEL=gpt-4o-mini
 OPENAI_API_KEY=                       # required for AI_PROVIDER=openai
 AI_TIMEOUT=60s
 LINK_PREVIEW=on                       # on | off | stub
+MCP_TOKEN=                            # optional bearer for /mcp; empty = loopback-only
+MCP_TIER=cloud                        # cloud = public notes only | local = also local-ai
+MCP_WRITE=true                        # false disables MCP write tools
+MCP_DISABLED=false                    # true turns /mcp off
 ```
 
 ## Install a release
@@ -195,6 +199,45 @@ the import result.
 
 Export and import are unauthenticated like the rest of the local app; put a
 reverse proxy with auth in front when exposing `ADDR` beyond localhost.
+
+## MCP server (OpenCode)
+
+WorkOverlord exposes its application surface as a **Model Context Protocol**
+server at `/mcp` (Streamable HTTP). The repo ships `opencode.jsonc` configured
+for it:
+
+```sh
+make run
+opencode mcp list                     # workoverlord connected
+```
+
+- Default: loopback-only, **no token required**.
+- Optional `MCP_TOKEN`: when set, `/mcp` requires
+  `Authorization: Bearer <token>` (the repo config passes `{env:MCP_TOKEN}`).
+- A non-loopback `ADDR` disables `/mcp` unless `MCP_TOKEN` is set.
+- `MCP_DISABLED=true` turns the endpoint off.
+- `MCP_TIER=cloud` (default) exposes **public notes only** — `local-ai` and
+  `cloud-forbidden` never reach the agent; `MCP_TIER=local` also exposes
+  `local-ai`. Soft-deleted notes are hidden.
+- `MCP_WRITE=true` (default) enables write tools; set `false` for read-only.
+  New notes default to `public`; writes to hidden notes are rejected as
+  `not_found`.
+
+Read tools: `search_notes`, `get_note`, `list_notes`, `now`, `goal_next`,
+`list_positions`, `list_executions`, `list_instances`, `list_attachments`.
+
+Write tools: `create_note`, `update_note`, `append_body`, `delete_note`,
+`restore_note`, `convert_type`, `promote_note`, `demote_note`, `replace_task`,
+`add_relation`, `remove_relation`, `move_note`, `set_position`,
+`set_positions`, `start_execution`, `end_execution`, `reopen_execution`,
+`materialize_instances`, `update_instance`, `complete_instance`,
+`cancel_instance`, `add_link`, `refresh_link`, `link_attachment`,
+`unlink_attachment`, `delete_attachment`, `restore_attachment`.
+
+Admin/maintenance endpoints (GC, backup, export/import), raw blob downloads
+and interactive drawing creation stay outside MCP. All writes go through the
+same application services and domain invariants as the HTTP API; deletes are
+soft and reversible.
 
 ## Acceptance tests
 
@@ -590,6 +633,7 @@ travel tier; `AI_TIMEOUT` bounds each request.
 
 ```
 delivery/http      ← handlers, routing, error envelope (presentation)
+delivery/mcp       ← MCP Streamable HTTP tools (presentation)
 web                ← embedded SPA serving (single-binary packaging)
 application        ← use cases, validation orchestration
 domain             ← entities, value objects, invariants (no deps)
@@ -700,7 +744,9 @@ click-to-load OSM, and Keep-style editable drawings (124 acceptance tests).
 Stage 32.1 (done): manual-testing fixes — new children/siblings are placed next
 to their anchor and persisted, attachments can be deleted/restored (with a
 shared-file warning), and `make run` bootstraps client deps (125 acceptance
-tests).
+tests). Stage 33 (done): MCP server at `/mcp` with tier-pruned read tools,
+full note/task/graph/canvas/execution/attachment tools and `opencode.jsonc`
+integration.
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

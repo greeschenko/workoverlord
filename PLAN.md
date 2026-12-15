@@ -858,7 +858,34 @@ green with its own TDD red phase before the next begins.
   `ARGS` (`make run ARGS=--no-open`).
 - **Verified**: acceptance 125/125, Vitest 146, Go tests/vet/gofmt.
 
-## Next stage candidates (after v0.8.0 — not scheduled)
+## Stage 33 — MCP server (OpenCode) ✅ (done)
+
+- **Application boundary**: `application.AgentService` wraps the existing
+  services with the AI privacy tier (`PrivacyScope.AllowsAI`). Default
+  `MCP_TIER=cloud` exposes public notes only; `local-ai` requires explicit
+  `MCP_TIER=local`; `cloud-forbidden` and soft-deleted notes never appear.
+  Writes to hidden notes look like `not_found`; new notes default to `public`.
+- **Read tools**: search, list, get (note + visible relations + attachment
+  metadata), now, goal next, positions, executions, instances, attachments.
+- **Write tools**: create/update/append/delete/restore notes, type conversion,
+  promote/demote, replace/merge task attributes, relations, `move_note` with
+  DAG validation, canvas `set_position(s)`, execution sessions, task occurrence
+  actions, link attachments and link/delete/restore. Admin/GC/backup/export,
+  raw blob access and interactive drawings remain outside MCP.
+- **Transport/security**: MCP Streamable HTTP at `/mcp` using the official Go
+  SDK; loopback-only with no token by default, optional `MCP_TOKEN` bearer
+  header, non-loopback `ADDR` requires the token, `MCP_DISABLED` and
+  `MCP_WRITE=false` switches. JSON-RPC/tool errors become MCP tool errors.
+- **OpenCode**: repo-level `opencode.jsonc` configures the remote server with
+  `oauth: false` and the env-substituted bearer header; manual binary smoke
+  verified initialize/tools and `opencode mcp list` discovery.
+- **Tests**: AgentService privacy/read/write/move/cycle/attachment tests, MCP
+  SDK client tool calls + auth tests, HTTP route mount test. Acceptance **125**,
+  Vitest **146**, Go tests include `internal/delivery/mcp`.
+- **Verified**: `make acceptance` 125/125, `tsc`, Vitest 146, Go
+  tests/vet/gofmt, `make run` + `POST /mcp` initialize smoke.
+
+## Next stage candidates (after v0.8.1 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.
 - **EPUB/e-books** — deliberately deferred; metadata/cover or a full reader is

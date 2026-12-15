@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"time"
 
+	"workoverlord/internal/domain"
 	"workoverlord/internal/repository"
 )
 
@@ -25,6 +26,7 @@ type Services struct {
 	Goals       *GoalService
 	Backup      *BackupService
 	Export      *ExportService
+	Agent       *AgentService
 }
 
 // Option customizes the Services bundle after construction.
@@ -66,6 +68,23 @@ func WithClock(now func() time.Time) Option {
 	}
 }
 
+// WithAgentTier sets the privacy tier used when the MCP/agent layer reads
+// notes. Default is cloud (public-only, fail-closed); local also exposes
+// local-ai notes.
+func WithAgentTier(tier domain.AITier) Option {
+	return func(s *Services) {
+		if tier.Valid() {
+			s.Agent.tier = tier
+		}
+	}
+}
+
+// WithAgentWrite enables or disables write tools in the MCP/agent layer.
+// Writes are enabled by default.
+func WithAgentWrite(enabled bool) Option {
+	return func(s *Services) { s.Agent.writeEnabled = enabled }
+}
+
 // WithLinkPreviewer attaches the external link metadata fetcher. Nil leaves
 // links metadata-only (URL + provider detection); preview failures never block
 // creation.
@@ -101,6 +120,7 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Backup:      &BackupService{store: store, blobs: blobs, now: func() time.Time { return time.Now().UTC() }},
 		Export:      newExportService(store, blobs),
 	}
+	svc.Agent = &AgentService{store: store, svc: svc, tier: domain.AITierCloud, writeEnabled: true}
 	// NoteService auto-materializes instances when a task template carries a
 	// recurrence (create/promote) and resyncs on template-anchor changes.
 	svc.Notes.instances = svc.Instances

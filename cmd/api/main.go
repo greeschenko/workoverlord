@@ -22,6 +22,8 @@ import (
 	"workoverlord/internal/ai"
 	"workoverlord/internal/application"
 	httpapi "workoverlord/internal/delivery/http"
+	mcpapi "workoverlord/internal/delivery/mcp"
+	"workoverlord/internal/domain"
 	"workoverlord/internal/linkpreview"
 	"workoverlord/internal/repository"
 	"workoverlord/internal/storage/disk"
@@ -31,6 +33,19 @@ import (
 // version is injected at build time with
 // -ldflags "-X main.version=v1.2.3"; plain go build/test keeps "dev".
 var version = "dev"
+
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
 
 func versionText() string {
 	if v := strings.TrimSpace(version); v != "" {
@@ -105,13 +120,38 @@ func main() {
 		log.Printf("link previews: enabled (SSRF-safe fetcher)")
 	}
 
+	agentTier := domain.AITier(cfg.MCPTier)
+	if !agentTier.Valid() {
+		log.Printf("mcp: invalid MCP_TIER %q — using cloud (public-only)", cfg.MCPTier)
+		agentTier = domain.AITierCloud
+	}
 	svc := application.New(store, blobs,
 		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
 		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
 		application.WithAIClient(provider),
-		application.WithLinkPreviewer(previewer))
+		application.WithLinkPreviewer(previewer),
+		application.WithAgentTier(agentTier),
+		application.WithAgentWrite(cfg.MCPWrite))
+
+	mcpDisabled := cfg.MCPDisabled
+	if !mcpDisabled && cfg.MCPToken == "" && !isLoopbackAddr(cfg.Addr) {
+		mcpDisabled = true
+		log.Printf("mcp: disabled (non-loopback ADDR requires MCP_TOKEN)")
+	}
+	var mcpHandler http.Handler
+	if mcpDisabled {
+		mcpHandler = mcpapi.NewHandler(svc.Agent, mcpapi.Config{Disabled: true})
+		log.Printf("mcp: disabled")
+	} else {
+		mcpHandler = mcpapi.NewHandler(svc.Agent, mcpapi.Config{Token: cfg.MCPToken})
+		mode := "loopback-only"
+		if cfg.MCPToken != "" {
+			mode = "bearer-token"
+		}
+		log.Printf("mcp: enabled at /mcp (%s, tier=%s, writes=%v)", mode, agentTier, cfg.MCPWrite)
+	}
 	srv := &http.Server{
-		Handler:           httpapi.NewHandler(svc),
+		Handler:           httpapi.NewHandler(svc, httpapi.WithMCP(mcpHandler)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

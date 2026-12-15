@@ -6,6 +6,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -42,6 +43,14 @@ type Config struct {
 	// LinkPreview selects external link metadata: on (real HTTP, SSRF-safe),
 	// off (URL-only cards) or stub (deterministic previews for tests).
 	LinkPreview string
+	// MCP exposes WorkOverlord as a Model Context Protocol server at /mcp.
+	// MCPDisabled turns it off; MCPToken optionally requires a bearer token;
+	// MCPTier is the read privacy tier (default cloud = public-only);
+	// MCPWrite enables write tools (default true).
+	MCPDisabled bool
+	MCPToken    string
+	MCPTier     string
+	MCPWrite    bool
 }
 
 // Load reads configuration from the environment, applying defaults.
@@ -61,6 +70,10 @@ func Load() Config {
 		OpenAIAPIKey:             getenv("OPENAI_API_KEY", ""),
 		AITimeout:                getenvDuration("AI_TIMEOUT", 60*time.Second),
 		LinkPreview:              getenv("LINK_PREVIEW", "on"),
+		MCPDisabled:              getenvBool("MCP_DISABLED", false),
+		MCPToken:                 getenv("MCP_TOKEN", ""),
+		MCPTier:                  getenv("MCP_TIER", "cloud"),
+		MCPWrite:                 getenvBool("MCP_WRITE", true),
 	}
 }
 
@@ -98,6 +111,20 @@ func getenvInt64(key string, fallback int64) int64 {
 // getenvInt reads an int that may legitimately be zero (the purge grace's
 // orphan-only mode) but rejects negative or unparseable values — zero is a
 // setting here, not an absence.
+func getenvBool(key string, fallback bool) bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
+	if v == "" {
+		return fallback
+	}
+	switch v {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	return fallback
+}
+
 func getenvInt(key string, fallback int) int {
 	v := os.Getenv(key)
 	if v == "" {

@@ -1206,6 +1206,35 @@ previews, map locations, and in-app drawings — while keeping one lifecycle
 - Maps use coordinates + OSM on demand; no offline tiles or route/GPX work.
 - PDF and EPUB are out of this stage.
 
+## Stage 33 — MCP server (OpenCode) ✅ done
+
+Purpose: let OpenCode (and any MCP client) work with WorkOverlord notes, tasks,
+relations and canvas positions through a local, privacy-pruned tool surface.
+
+### Checklist
+
+- [x] `application.AgentService`: tier-pruned reads (public-only by default),
+      write gate, visible-note checks, full note/task/graph/canvas/execution/
+      instance/link-attachment use cases
+- [x] `move_note` request-parent replacement with DAG/cycle validation
+- [x] `internal/delivery/mcp`: Streamable HTTP `/mcp` via official Go MCP SDK,
+      tool schemas, typed inputs, JSON-RPC/tool errors
+- [x] Loopback-only by default; optional `MCP_TOKEN` bearer auth; non-loopback
+      `ADDR` requires token; `MCP_DISABLED`; `MCP_WRITE=false`
+- [x] Repo `opencode.jsonc` remote MCP config (`oauth: false`, env bearer)
+- [x] Tests: AgentService privacy/privacy-writes/cycles/attachments, MCP SDK
+      client tool calls + auth, HTTP route mount
+- [x] Verified: `make acceptance` 125/125, `tsc`, Vitest 146,
+      `go test`/`vet`/`gofmt`; manual `POST /mcp` initialize and
+      `opencode mcp list` discovery
+
+### Decisions (locked)
+
+- MCP reads use the same `AllowsAI` tier boundary as AI context; default public.
+- Deletes are soft and reversible; hidden notes are indistinguishable from
+  missing notes.
+- Admin/maintenance and raw blobs are not exposed through MCP.
+
 ## Backlog / decisions
 
 ### Resolved
