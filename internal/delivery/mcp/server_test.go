@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -161,5 +162,37 @@ func TestMCPToolsAndPrivacy(t *testing.T) {
 	res = call("restore_note", map[string]any{"id": created.Note.ID})
 	if res.IsError || !strings.Contains(textOf(res), "Created via MCP") {
 		t.Fatalf("restore note: %s", textOf(res))
+	}
+}
+
+func TestMCPWritePublishesChangeSignal(t *testing.T) {
+	hub := application.NewChangeHub()
+	svc := application.New(application.WithChangeNotifications(memory.New(), hub), memory.NewBlobStore())
+	srv := httptest.NewServer(NewHandler(svc.Agent, Config{}))
+	defer srv.Close()
+	defer hub.Close()
+
+	ctx := context.Background()
+	client := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &sdk.StreamableClientTransport{
+		Endpoint: srv.URL, DisableStandaloneSSE: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	changes, cancel := hub.Subscribe()
+	defer cancel()
+	res, err := session.CallTool(ctx, &sdk.CallToolParams{
+		Name:      "create_note",
+		Arguments: map[string]any{"title": "MCP live note"},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("create_note: err=%v res=%+v", err, res)
+	}
+	select {
+	case <-changes:
+	case <-time.After(2 * time.Second):
+		t.Fatal("MCP write did not publish a change signal")
 	}
 }

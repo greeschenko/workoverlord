@@ -2,6 +2,7 @@ import Box from "@mui/material/Box";
 import type { EngineState } from "../keyboard/engine";
 
 interface Props {
+  syncState?: "live" | "syncing" | "offline";
   engine: EngineState;
   selectedTitle: string | null;
   undoDepth: number;
@@ -10,7 +11,7 @@ interface Props {
 
 // Vim-style status line: pending keys/count, selection, undo depth and the
 // discoverable subset of shortcuts. Purely presentational.
-export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: Props) {
+export function StatusBar({ syncState = "offline", engine, selectedTitle, undoDepth, selectionCount }: Props) {
   const pending = `${engine.count}${engine.pending}`;
 
   return (
@@ -74,6 +75,22 @@ export function StatusBar({ engine, selectedTitle, undoDepth, selectionCount }: 
         }}
       >
         {selectedTitle ?? "no selection"}
+      </Box>
+      <Box
+        component="span"
+        data-testid="status-sync"
+        title="live graph synchronization"
+        sx={{
+          color:
+            syncState === "live"
+              ? "success.main"
+              : syncState === "syncing"
+                ? "warning.main"
+                : "text.disabled",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {syncState === "live" ? "● live" : syncState === "syncing" ? "◐ syncing" : "○ offline"}
       </Box>
       <Box
         component="span"

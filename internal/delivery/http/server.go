@@ -13,19 +13,26 @@ import (
 
 // Server wires application services into HTTP routes.
 type Server struct {
-	svc *application.Services
+	svc    *application.Services
+	events *application.ChangeHub
 }
 
 // HandlerOption customizes optional routes on the HTTP handler.
 type HandlerOption func(*handlerConfig)
 
 type handlerConfig struct {
-	mcp http.Handler
+	mcp    http.Handler
+	events *application.ChangeHub
 }
 
 // WithMCP mounts an MCP endpoint at /mcp.
 func WithMCP(handler http.Handler) HandlerOption {
 	return func(c *handlerConfig) { c.mcp = handler }
+}
+
+// WithEventHub mounts the live-change SSE endpoint at GET /api/v1/events.
+func WithEventHub(hub *application.ChangeHub) HandlerOption {
+	return func(c *handlerConfig) { c.events = hub }
 }
 
 // NewHandler builds the full HTTP handler (routes + services).
@@ -34,7 +41,7 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 	for _, opt := range opts {
 		opt(cfg)
 	}
-	s := &Server{svc: svc}
+	s := &Server{svc: svc, events: cfg.events}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", s.health)
@@ -58,6 +65,7 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 
 	// Graph navigation + the whole-graph snapshot the mind-map client loads.
 	mux.HandleFunc("GET /api/v1/graph", s.snapshot)
+	mux.HandleFunc("GET /api/v1/events", s.eventsStream)
 	mux.HandleFunc("GET /api/v1/notes/{id}/graph", s.graph)
 	mux.HandleFunc("GET /api/v1/notes/{id}/children", s.children)
 	mux.HandleFunc("GET /api/v1/notes/{id}/parents", s.parents)

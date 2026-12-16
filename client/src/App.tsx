@@ -22,7 +22,14 @@ import {
   type Viewport,
 } from "./canvas/viewport";
 import { centerOn } from "./keyboard/navigate";
-import { attachmentRef, buildIndex, nodeKey, parseNodeKey, type NodeRef } from "./model/graph";
+import {
+  attachmentRef,
+  buildIndex,
+  nodeKey,
+  parseNodeKey,
+  type GraphIndex,
+  type NodeRef,
+} from "./model/graph";
 import { notesUsingAttachment } from "./model/links";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
@@ -63,6 +70,11 @@ interface UndoEntry {
 // Width of the detail panel overlay; the camera centres in the visible area.
 const PANEL_WIDTH = 390;
 
+function indexHasNode(index: GraphIndex, key: string): boolean {
+  const ref = parseNodeKey(key);
+  return ref.kind === "note" ? index.notes.has(ref.id) : index.attachments.has(ref.id);
+}
+
 function noteIDFromKey(key: string | null): string | null {
   if (!key) return null;
   const ref = parseNodeKey(key);
@@ -78,6 +90,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [syncState, setSyncState] = useState<"live" | "syncing" | "offline">("offline");
+  const snapshotSeq = useRef(0);
+  const syncOnlineRef = useRef(false);
   const [rename, setRename] = useState<{ id: string; value: string } | null>(null);
   const [move, setMove] = useState<{ ids: string[]; parents: Record<string, string[]> } | null>(null);
   const [bodyEdit, setBodyEdit] = useState<{ id: string } | null>(null);
@@ -111,34 +126,141 @@ export default function App() {
     shared: number;
   } | null>(null);
   const [executionVersion, setExecutionVersion] = useState(0);
+  const [syncVersion, setSyncVersion] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const snap = await api.snapshot();
-      const index = buildIndex(snap);
-      setPositions((prev) => {
-        // Keep what is already on screen (manual drags, fallbacks for nodes
-        // without a stored position); server positions overlay local ones.
-        const stored = new Map(prev);
-        for (const [key, pos] of index.stored) stored.set(key, pos);
-        return fallbackLayout({ nodes: index.nodes, edges: index.edges, stored });
-      });
-      setPinned(new Set(index.storedPinned));
-      setSnapshot(snap);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
+  const applySnapshot = useCallback((snap: GraphSnapshot) => {
+    const nextIndex = buildIndex(snap);
+    setPositions((prev) => {
+      // Keep what is already on screen (manual drags, fallbacks for nodes
+      // without a stored position); server positions overlay local ones.
+      const stored = new Map(prev);
+      for (const [key, pos] of nextIndex.stored) stored.set(key, pos);
+      return fallbackLayout({ nodes: nextIndex.nodes, edges: nextIndex.edges, stored });
+    });
+    setPinned(new Set(nextIndex.storedPinned));
+    setSnapshot(snap);
+    setSyncVersion((version) => version + 1);
   }, []);
+
+  const fetchSnapshot = useCallback(
+    async (silent: boolean) => {
+      const seq = ++snapshotSeq.current;
+      if (!silent) setLoading(true);
+      try {
+        const snap = await api.snapshot();
+        if (seq !== snapshotSeq.current) return;
+        applySnapshot(snap);
+        if (!silent) setError(null);
+      } catch (err) {
+        if (!silent) setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [applySnapshot],
+  );
+
+  const load = useCallback(() => fetchSnapshot(false), [fetchSnapshot]);
+  const refreshSnapshot = useCallback(() => fetchSnapshot(true), [fetchSnapshot]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // Live sync: the server emits graph.changed for every write (HTTP, MCP or
+  // background). Debounce bursts, refresh silently, and fall back to a 2s poll
+  // while the EventSource is reconnecting.
+  useEffect(() => {
+    let disposed = false;
+    let source: EventSource | null = null;
+    let debounceTimer: number | null = null;
+    let pollTimer: number | null = null;
+    let resyncOnOpen = false;
+
+    const runRefresh = () => {
+      if (disposed) return;
+      if (syncOnlineRef.current) setSyncState("syncing");
+      void refreshSnapshot().finally(() => {
+        if (disposed) return;
+        setSyncState(syncOnlineRef.current ? "live" : "offline");
+      });
+    };
+    const scheduleRefresh = () => {
+      if (disposed || debounceTimer !== null) return;
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        runRefresh();
+      }, 150);
+    };
+    const startPolling = () => {
+      if (pollTimer !== null || disposed) return;
+      pollTimer = window.setInterval(() => {
+        void refreshSnapshot();
+      }, 2000);
+    };
+    const stopPolling = () => {
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+    const onVisibility = () => {
+      if (!document.hidden) scheduleRefresh();
+    };
+    const onError = () => {
+      if (disposed) return;
+      resyncOnOpen = true;
+      syncOnlineRef.current = false;
+      setSyncState("offline");
+      startPolling();
+    };
+
+    if (typeof EventSource === "undefined") {
+      setSyncState("offline");
+      startPolling();
+    } else {
+      source = new EventSource("/api/v1/events");
+      source.onopen = () => {
+        if (disposed) return;
+        syncOnlineRef.current = true;
+        setSyncState("live");
+        stopPolling();
+        if (resyncOnOpen) {
+          resyncOnOpen = false;
+          scheduleRefresh();
+        }
+      };
+      source.onerror = onError;
+      source.addEventListener("graph.changed", scheduleRefresh);
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      disposed = true;
+      source?.close();
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      stopPolling();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [refreshSnapshot]);
+
   const index = useMemo(() => (snapshot ? buildIndex(snapshot) : null), [snapshot]);
+
+  // External writes can remove the selected node: close the panel rather than
+  // leaving a stale detail view. Surviving nodes keep their selection.
+  useEffect(() => {
+    if (!index) return;
+    if (selected && !indexHasNode(index, selected)) {
+      setSelected(null);
+      setSelectedKeys(new Set());
+      setPanelOpen(false);
+      return;
+    }
+    setSelectedKeys((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set([...prev].filter((key) => indexHasNode(index, key)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [index, selected]);
 
   // Single selection and visual selection share one set; the primary node
   // drives navigation, the detail panel and "what does i/m/dd act on".
@@ -1386,7 +1508,7 @@ export default function App() {
             index={index}
             selected={selected}
             pinned={selected ? pinned.has(selected) : false}
-            executionVersion={executionVersion}
+            executionVersion={executionVersion + syncVersion}
             onClose={() => setPanelOpen(false)}
             actions={{
               busy,
@@ -1501,6 +1623,7 @@ export default function App() {
         </Box>
       </Box>
       <StatusBar
+        syncState={syncState}
         engine={engine}
         selectedTitle={selectedTitle}
         undoDepth={undoDepth}

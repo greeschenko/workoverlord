@@ -125,7 +125,8 @@ func main() {
 		log.Printf("mcp: invalid MCP_TIER %q — using cloud (public-only)", cfg.MCPTier)
 		agentTier = domain.AITierCloud
 	}
-	svc := application.New(store, blobs,
+	hub := application.NewChangeHub()
+	svc := application.New(application.WithChangeNotifications(store, hub), blobs,
 		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
 		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
 		application.WithAIClient(provider),
@@ -151,9 +152,10 @@ func main() {
 		log.Printf("mcp: enabled at /mcp (%s, tier=%s, writes=%v)", mode, agentTier, cfg.MCPWrite)
 	}
 	srv := &http.Server{
-		Handler:           httpapi.NewHandler(svc, httpapi.WithMCP(mcpHandler)),
+		Handler:           httpapi.NewHandler(svc, httpapi.WithMCP(mcpHandler), httpapi.WithEventHub(hub)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+	srv.RegisterOnShutdown(hub.Close)
 
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

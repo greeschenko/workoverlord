@@ -1235,6 +1235,27 @@ relations and canvas positions through a local, privacy-pruned tool surface.
   missing notes.
 - Admin/maintenance and raw blobs are not exposed through MCP.
 
+## Stage 33.1 — Live graph sync (SSE) ✅ done
+
+Purpose: external writes (MCP, API, background) should be visible in the UI
+immediately without `R` or a page reload.
+
+### Checklist
+
+- [x] `application.ChangeHub` + `notifyingStore` wrapper publishing coalesced
+      `graph.changed` signals on successful mutations only; backup delegation
+- [x] `GET /api/v1/events` SSE endpoint (retry 1500 ms, 15 s heartbeat, clean
+      shutdown via `RegisterOnShutdown`)
+- [x] Client EventSource with 150 ms debounce, silent snapshot refresh,
+      local-position merge, selection pruning/panel close, reconnect resync,
+      visibility refresh, 2 s fallback poll while offline
+- [x] Status bar `● live` / `◐ syncing` / `○ offline` indicator
+- [x] Open forms keep drafts across silent refresh; TaskRuntime refetches on
+      snapshot changes
+- [x] Tests: hub/wrapper/SSE handler, MCP write signal, Playwright live sync
+- [x] Verified: `make acceptance` 127/127, `tsc`, Vitest 146,
+      `go test`/`vet`/`gofmt`
+
 ## Backlog / decisions
 
 ### Resolved

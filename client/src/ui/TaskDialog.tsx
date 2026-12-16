@@ -57,18 +57,28 @@ export function TaskDialog({ open, note, onSave, onRemoveTask, onClose }: Props)
   const dueRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
   const gPending = useRef(false);
+  const formNoteRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      formNoteRef.current = null;
+      return;
+    }
+    // Silent live refreshes replace the note object identity; only reset the
+    // form when the dialog opens for a different note. External edits must not
+    // wipe unsaved input.
+    if (note && formNoteRef.current === note.id) return;
+    if (!note && formNoteRef.current !== null) return; // note vanished while editing; keep draft
     setForm(taskToForm(note?.task));
     setError(null);
     setConfirming(false);
     setRemoving(false);
     setActiveRow(0);
     gPending.current = false;
+    formNoteRef.current = note?.id ?? null;
     // Form normal mode owns the keyboard; fields remain reachable with Tab.
     window.setTimeout(() => formRef.current?.focus(), 0);
-  }, [open, note?.id, note?.task]);
+  }, [open, note?.id]);
 
   const update = <K extends keyof TaskFormState>(key: K, value: TaskFormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));

@@ -200,6 +200,22 @@ the import result.
 Export and import are unauthenticated like the rest of the local app; put a
 reverse proxy with auth in front when exposing `ADDR` beyond localhost.
 
+## Live sync
+
+The UI no longer needs a manual `R`/reload to see external changes. Every
+successful write (HTTP API, MCP tools or background work) wakes an in-process
+change hub; `GET /api/v1/events` streams `event: graph.changed` over SSE and the
+client refetches `/api/v1/graph` after a short 150 ms debounce. The refresh is
+silent (no loading bar, no toolbar flash), preserves local drags/positions and
+open forms, and clears the selection/panel if the selected node was removed
+externally.
+
+The status line shows `● live` while the stream is connected, `◐ syncing`
+during a refresh and `○ offline` while reconnecting; while offline a 2 s
+fallback poll keeps changes flowing, and returning to the tab triggers a
+resync. When the server shuts down the hub closes with it, so SSE connections
+never delay Ctrl+C.
+
 ## MCP server (OpenCode)
 
 WorkOverlord exposes its application surface as a **Model Context Protocol**
@@ -242,8 +258,8 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **125
-tests** across seventeen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **127
+tests** across eighteen specs:
 
 | Spec | Covers |
 |---|---|
@@ -260,6 +276,7 @@ tests** across seventeen specs:
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
+| `live-sync` | external edits appear without reload via SSE, remote delete clears selection, open task form keeps unsaved input |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
@@ -380,7 +397,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 125 real-browser tests against the compiled binary
+make acceptance       # 127 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -746,7 +763,9 @@ to their anchor and persisted, attachments can be deleted/restored (with a
 shared-file warning), and `make run` bootstraps client deps (125 acceptance
 tests). Stage 33 (done): MCP server at `/mcp` with tier-pruned read tools,
 full note/task/graph/canvas/execution/attachment tools and `opencode.jsonc`
-integration.
+integration. Stage 33.1 (done): live graph sync over SSE — the UI reflects
+HTTP/MCP writes immediately with a live indicator, silent refresh and a 2s
+fallback poll while reconnecting (127 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

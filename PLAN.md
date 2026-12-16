@@ -885,6 +885,30 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 125/125, `tsc`, Vitest 146, Go
   tests/vet/gofmt, `make run` + `POST /mcp` initialize smoke.
 
+### Stage 33.1 — Live graph sync (SSE) ✅ (done)
+
+- **Change hub**: `application.ChangeHub` + `notifyingStore` wrapper publish a
+  coalesced `graph.changed` signal after every successful mutation (notes,
+  relations, attachments, canvas positions, instances, executions). Reads never
+  publish; backup delegation is preserved.
+- **SSE endpoint**: `GET /api/v1/events` streams `retry: 1500`, `: connected`,
+  `event: graph.changed`, 15 s heartbeats and exits cleanly on hub shutdown
+  (`srv.RegisterOnShutdown`). Works for HTTP, MCP and background writes alike.
+- **Client**: one `EventSource` per tab; 150 ms debounce; silent
+  `refreshSnapshot` (no loading bar) that merges local/stored positions; selection
+  and multi-selection pruned when nodes disappear externally (panel closes);
+  open forms keep their drafts (TaskDialog resets only on open/note change);
+  `TaskRuntime` refreshes when snapshots change; reconnects resync on `onopen`;
+  returning to the tab triggers a refresh; 2 s fallback poll while offline.
+- **Indicator**: status bar shows `● live`, `◐ syncing` or `○ offline`.
+- **Tests**: hub coalescing/close, notifying-store write-only publishing +
+  backup fallback, SSE stream test, MCP write publishes signal, and a Playwright
+  live-sync spec (external edit without reload, external delete clears
+  selection, open task form keeps unsaved input). Acceptance **127**, Vitest
+  **146**.
+- **Verified**: `make acceptance` 127/127, `tsc`, Vitest 146, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.8.1 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.
