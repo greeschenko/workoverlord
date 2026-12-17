@@ -19,12 +19,12 @@ import (
 	"time"
 
 	"workoverlord/config"
-	"workoverlord/internal/ai"
 	"workoverlord/internal/application"
 	httpapi "workoverlord/internal/delivery/http"
 	mcpapi "workoverlord/internal/delivery/mcp"
 	"workoverlord/internal/domain"
 	"workoverlord/internal/linkpreview"
+	"workoverlord/internal/opencode"
 	"workoverlord/internal/repository"
 	"workoverlord/internal/storage/disk"
 	"workoverlord/internal/storage/sqlite"
@@ -92,22 +92,6 @@ func main() {
 	defer blobs.Close()
 	log.Printf("blobs: disk dir %s", cfg.BlobDir)
 
-	provider, err := ai.FromConfig(
-		cfg.AIProvider, cfg.AITier,
-		cfg.OllamaURL, cfg.OllamaModel,
-		cfg.OpenAIBaseURL, cfg.OpenAIModel, cfg.OpenAIAPIKey,
-		cfg.AITimeout,
-	)
-	if err != nil {
-		log.Printf("ai: %v — continuing with AI disabled", err)
-		provider = nil
-	}
-	if provider == nil {
-		log.Printf("ai: not configured")
-	} else {
-		log.Printf("ai: %s provider (%s tier)", provider.Name(), provider.Tier())
-	}
-
 	var previewer repository.LinkPreviewer
 	switch cfg.LinkPreview {
 	case "off", "none":
@@ -126,19 +110,34 @@ func main() {
 		agentTier = domain.AITierCloud
 	}
 	hub := application.NewChangeHub()
-	svc := application.New(application.WithChangeNotifications(store, hub), blobs,
-		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
-		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
-		application.WithAIClient(provider),
-		application.WithLinkPreviewer(previewer),
-		application.WithAgentTier(agentTier),
-		application.WithAgentWrite(cfg.MCPWrite))
-
 	mcpDisabled := cfg.MCPDisabled
 	if !mcpDisabled && cfg.MCPToken == "" && !isLoopbackAddr(cfg.Addr) {
 		mcpDisabled = true
 		log.Printf("mcp: disabled (non-loopback ADDR requires MCP_TOKEN)")
 	}
+	chatMgr := opencode.NewManager(opencode.Config{
+		Bin:       cfg.OpenCodeBin,
+		Workspace: cfg.ChatDir,
+		MCPURL:    browserURL(cfg.Addr) + "/mcp",
+		MCPToken:  cfg.MCPToken,
+		Disabled:  cfg.ChatDisabled || mcpDisabled,
+	})
+	defer chatMgr.Stop()
+	if mcpDisabled {
+		log.Printf("chat: disabled (MCP is disabled)")
+	} else if cfg.ChatDisabled {
+		log.Printf("chat: disabled by CHAT_DISABLED")
+	} else {
+		log.Printf("chat: OpenCode backend configured (workspace %s)", cfg.ChatDir)
+	}
+	svc := application.New(application.WithChangeNotifications(store, hub), blobs,
+		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
+		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
+		application.WithLinkPreviewer(previewer),
+		application.WithAgentTier(agentTier),
+		application.WithAgentWrite(cfg.MCPWrite),
+		application.WithChatBackend(chatMgr))
+
 	var mcpHandler http.Handler
 	if mcpDisabled {
 		mcpHandler = mcpapi.NewHandler(svc.Agent, mcpapi.Config{Disabled: true})
@@ -172,6 +171,9 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 	log.Printf("shutting down…")
+	// Stop the managed OpenCode child first: it may hold an MCP connection
+	// open to this server, which would otherwise delay Shutdown until timeout.
+	chatMgr.Stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {

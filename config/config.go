@@ -5,9 +5,9 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Config holds runtime settings.
@@ -27,19 +27,6 @@ type Config struct {
 	// its row and blob before garbage collection purges them. 0 disables
 	// purging (orphan-only mode: only blobs no row references are collected).
 	AttachmentPurgeGraceDays int
-	// AIProvider selects the proposal provider: none, ollama, openai or stub.
-	AIProvider string
-	// AITier overrides the provider's default travel tier: local or cloud.
-	AITier string
-	// OllamaURL / OllamaModel configure the local Ollama provider.
-	OllamaURL   string
-	OllamaModel string
-	// OpenAI-compatible provider configuration (cloud by default).
-	OpenAIBaseURL string
-	OpenAIModel   string
-	OpenAIAPIKey  string
-	// AITimeout bounds a provider request.
-	AITimeout time.Duration
 	// LinkPreview selects external link metadata: on (real HTTP, SSRF-safe),
 	// off (URL-only cards) or stub (deterministic previews for tests).
 	LinkPreview string
@@ -51,6 +38,11 @@ type Config struct {
 	MCPToken    string
 	MCPTier     string
 	MCPWrite    bool
+	// OpenCode chat integration: a managed OpenCode CLI server in a dedicated
+	// workspace. Empty OpenCodeBin means discover `opencode` in PATH.
+	OpenCodeBin  string
+	ChatDir      string
+	ChatDisabled bool
 }
 
 // Load reads configuration from the environment, applying defaults.
@@ -61,32 +53,15 @@ func Load() Config {
 		BlobDir:                  getenv("BLOB_DIR", "blobs"),
 		MaxUploadBytes:           getenvInt64("MAX_UPLOAD_BYTES", 512<<20),
 		AttachmentPurgeGraceDays: getenvInt("ATTACHMENT_PURGE_GRACE_DAYS", 30),
-		AIProvider:               getenv("AI_PROVIDER", "none"),
-		AITier:                   getenv("AI_TIER", ""),
-		OllamaURL:                getenv("OLLAMA_URL", "http://127.0.0.1:11434"),
-		OllamaModel:              getenv("OLLAMA_MODEL", "llama3.1"),
-		OpenAIBaseURL:            getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-		OpenAIModel:              getenv("OPENAI_MODEL", "gpt-4o-mini"),
-		OpenAIAPIKey:             getenv("OPENAI_API_KEY", ""),
-		AITimeout:                getenvDuration("AI_TIMEOUT", 60*time.Second),
 		LinkPreview:              getenv("LINK_PREVIEW", "on"),
 		MCPDisabled:              getenvBool("MCP_DISABLED", false),
 		MCPToken:                 getenv("MCP_TOKEN", ""),
 		MCPTier:                  getenv("MCP_TIER", "cloud"),
 		MCPWrite:                 getenvBool("MCP_WRITE", true),
+		OpenCodeBin:              getenv("OPENCODE_BIN", ""),
+		ChatDir:                  getenv("CHAT_DIR", defaultChatDir(getenv("DB_PATH", "workoverlord.db"))),
+		ChatDisabled:             getenvBool("CHAT_DISABLED", false),
 	}
-}
-
-func getenvDuration(key string, fallback time.Duration) time.Duration {
-	v := os.Getenv(key)
-	if v == "" {
-		return fallback
-	}
-	d, err := time.ParseDuration(v)
-	if err != nil || d <= 0 {
-		return fallback
-	}
-	return d
 }
 
 func getenv(key, fallback string) string {
@@ -111,6 +86,17 @@ func getenvInt64(key string, fallback int64) int64 {
 // getenvInt reads an int that may legitimately be zero (the purge grace's
 // orphan-only mode) but rejects negative or unparseable values — zero is a
 // setting here, not an absence.
+func defaultChatDir(dbPath string) string {
+	if dbPath == "" || dbPath == ":memory:" {
+		return ".workoverlord-chat"
+	}
+	dir := filepath.Dir(dbPath)
+	if dir == "." || dir == "" {
+		return ".workoverlord-chat"
+	}
+	return filepath.Join(dir, ".workoverlord-chat")
+}
+
 func getenvBool(key string, fallback bool) bool {
 	v := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
 	if v == "" {

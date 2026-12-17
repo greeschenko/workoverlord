@@ -120,12 +120,13 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 	// Full-text search: recall in the store, ranking a pure domain rule.
 	mux.HandleFunc("GET /api/v1/search", s.search)
 
-	// AI proposals + privacy. Context shows exactly what a tier may see;
-	// generation is read-only; applying validates like human input.
-	mux.HandleFunc("GET /api/v1/ai/status", s.aiStatus)
-	mux.HandleFunc("GET /api/v1/ai/context", s.aiContext)
-	mux.HandleFunc("POST /api/v1/ai/proposals", s.generateProposals)
-	mux.HandleFunc("POST /api/v1/ai/proposals/apply", s.applyProposal)
+	// Embedded OpenCode chat (one session per dedicated workspace).
+	mux.HandleFunc("GET /api/v1/chat/status", s.chatStatus)
+	mux.HandleFunc("GET /api/v1/chat/bootstrap", s.chatBootstrap)
+	mux.HandleFunc("POST /api/v1/chat/messages", s.chatMessages)
+	mux.HandleFunc("POST /api/v1/chat/stop", s.chatStop)
+	mux.HandleFunc("POST /api/v1/chat/model", s.chatModel)
+	mux.HandleFunc("POST /api/v1/chat/permissions/{requestID}", s.chatPermission)
 
 	if cfg.mcp != nil {
 		mux.Handle("/mcp", cfg.mcp)

@@ -206,34 +206,6 @@ test.describe("HTTP API contract", () => {
     expect((await graph(api)).etag).toBe(before);
   });
 
-  test("AI context prunes by privacy tier", async ({ api }) => {
-    const pub = await createNote(api, { title: `${P} public-note`, privacy: "public" });
-    const local = await createNote(api, { title: `${P} local-note`, privacy: "local-ai" });
-    const cloudBlocked = await createNote(api, {
-      title: `${P} cloud-forbidden`,
-      privacy: "cloud-forbidden",
-    });
-
-    const localCtx = (await (await api.get("/api/v1/ai/context?tier=local")).json()) as {
-      tier: string;
-      notes: Note[];
-    };
-    expect(localCtx.tier).toBe("local");
-    const localIds = localCtx.notes.map((n) => n.id);
-    expect(localIds).toContain(pub.id);
-    expect(localIds).toContain(local.id);
-    expect(localIds).not.toContain(cloudBlocked.id);
-
-    const cloudCtx = (await (await api.get("/api/v1/ai/context?tier=cloud")).json()) as {
-      notes: Note[];
-    };
-    const cloudIds = cloudCtx.notes.map((n) => n.id);
-    expect(cloudIds).toContain(pub.id);
-    expect(cloudIds).not.toContain(local.id);
-    expect(cloudIds).not.toContain(cloudBlocked.id);
-
-    await apiError(await api.get("/api/v1/ai/context?tier=quantum"), 400, "invalid_ai_tier");
-  });
 
   test("attachment bytes support Range, deletion hides them, GC reports", async ({ api }) => {
     const note = await createNote(api, { title: `${P} range-owner` });

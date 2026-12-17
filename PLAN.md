@@ -909,6 +909,39 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 127/127, `tsc`, Vitest 146, Go
   tests/vet/gofmt.
 
+## Stage 34 — Remove legacy AI + embedded OpenCode chat ✅ (done)
+
+- **Removed legacy proposals**: deleted `AIDialog`, `/api/v1/ai/*`,
+  `ProposalService`, `internal/ai`, proposal domain/tests, AI env vars, AI
+  command/shortcut and screenshot. Kept `AITier`/`PrivacyScope.AllowsAI` for
+  MCP privacy.
+- **OpenCode bridge**: `internal/opencode` starts a managed
+  `opencode serve` child on loopback in a dedicated chat workspace
+  (`CHAT_DIR`, default `<DB dir>/.workoverlord-chat`), generates
+  `.opencode/opencode.jsonc` with the WorkOverlord MCP server, a `workoverlord`
+  primary agent and workspace-scoped permissions (MCP + websearch/webfetch
+  allowed; read/edit/glob/grep/shell limited to workspace; external directories
+  denied; `.env*` denied; shell remains host-authority with the documented
+  OpenCode caveat).
+- **One session per workspace**: stored session id is reused; existing sessions
+  for the directory are adopted and switched to the `workoverlord` agent; a new
+  session is created only when none exists. Chat is clearly disabled when
+  `opencode` is missing from PATH.
+- **Chat API/UI**: `/api/v1/chat/{status,bootstrap,messages,stop,model,permissions}`
+  proxy OpenCode session/message/event/model/permission APIs. The React
+  right-side `ChatPanel` loads history, switches models, streams replies with
+  tool cards, supports Stop and permission Allow/Reject. Live graph sync keeps
+  the map current while the agent uses MCP tools.
+- **Shutdown**: the managed child is stopped before `http.Server.Shutdown` so
+  its MCP connection cannot delay shutdown.
+- **Tests**: OpenCode manager fake-server tests (session reuse, models,
+  messages, prompt stream, permissions), ChatService/HTTP handler tests and a
+  Playwright chat spec (unavailable state, model picker, streaming tool cards).
+  Acceptance **124**, Vitest **146**; legacy AI tests removed.
+- **Verified**: Go tests/vet/gofmt, `tsc`, Vitest 146, `make acceptance`
+  124/124, plus real OpenCode smoke: bootstrap/model list and a streamed MCP
+  tool call (`workoverlord_search_notes`).
+
 ## Next stage candidates (after v0.8.1 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

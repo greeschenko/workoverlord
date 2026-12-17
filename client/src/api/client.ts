@@ -1,9 +1,9 @@
 import type { DrawingDocument } from "../drawing/types";
 import type {
-  AIContext,
-  AIProposeResult,
-  AIStatus,
   Attachment,
+  ChatBootstrap,
+  ChatEvent,
+  ChatModelRef,
   CanvasNodeInput,
   Execution,
   GoalNextResult,
@@ -12,10 +12,8 @@ import type {
   ImportResult,
   NowResult,
   Note,
-  PlanProposal,
   TaskAttributes,
   TaskInstance,
-  TaskProposal,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -258,36 +256,94 @@ export const api = {
     return request(`/executions/${encodeURIComponent(id)}/reopen`, { method: "POST" });
   },
 
-  aiStatus(): Promise<AIStatus> {
-    return request("/ai/status");
+  chatStatus(): Promise<{ available: boolean; reason?: string; workspace?: string; session_id?: string }> {
+    return request("/chat/status");
   },
 
-  aiContext(tier: "local" | "cloud"): Promise<AIContext> {
-    return request(`/ai/context?tier=${encodeURIComponent(tier)}`);
+  chatBootstrap(): Promise<ChatBootstrap> {
+    return request("/chat/bootstrap");
   },
 
-  aiProposals(goal: string): Promise<AIProposeResult> {
-    return request("/ai/proposals", {
+  chatSetModel(model: ChatModelRef): Promise<{ model: ChatModelRef }> {
+    return request("/chat/model", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ goal }),
-    }).then((body) => (body as { proposals: AIProposeResult }).proposals);
+      body: JSON.stringify(model),
+    });
   },
 
-  applyTaskProposal(proposal: TaskProposal): Promise<Note> {
-    return request("/ai/proposals/apply", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "task", ...proposal }),
-    }).then((body) => (body as { note: Note }).note);
+  chatStop(): Promise<void> {
+    return request("/chat/stop", { method: "POST" });
   },
 
-  applyPlanProposal(proposal: PlanProposal): Promise<Note> {
-    return request("/ai/proposals/apply", {
+  chatReplyPermission(requestID: string, decision: "once" | "always" | "reject"): Promise<void> {
+    return request(`/chat/permissions/${encodeURIComponent(requestID)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "plan", ...proposal }),
-    }).then((body) => (body as { note: Note }).note);
+      body: JSON.stringify({ decision }),
+    });
+  },
+
+  async chatStream(
+    text: string,
+    onEvent: (event: ChatEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const res = await fetch(`${BASE}/chat/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+    if (!res.ok) {
+      let code = "http_error";
+      let message = `HTTP ${res.status}`;
+      try {
+        const body = (await res.json()) as { error?: { code?: string; message?: string } };
+        if (body.error?.code) code = body.error.code;
+        if (body.error?.message) message = body.error.message;
+      } catch {
+        // Non-JSON error body: keep the status line.
+      }
+      throw new ApiError(res.status, code, message);
+    }
+    if (!res.body) return;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const dispatch = (block: string) => {
+      let eventName = "message";
+      const dataLines: string[] = [];
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith("event:")) eventName = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
+      }
+      if (dataLines.length === 0) return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(dataLines.join("\n"));
+      } catch {
+        return;
+      }
+      if (parsed && typeof parsed === "object") {
+        const ev = parsed as ChatEvent;
+        onEvent({ ...ev, type: (ev.type || eventName) as ChatEvent["type"] });
+      }
+    };
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx = buffer.indexOf("\n\n");
+      while (idx >= 0) {
+        const block = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        dispatch(block);
+        idx = buffer.indexOf("\n\n");
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) dispatch(buffer);
   },
 
   addRelation(from: string, to: string, kind: string): Promise<void> {

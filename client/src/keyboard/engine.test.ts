@@ -59,7 +59,6 @@ describe("vim engine — normal mode", () => {
   test("a edits task attributes and W opens the now projection", () => {
     expect(run(["a"]).commands).toEqual([{ type: "edit-task" }]);
     expect(run(["W"]).commands).toEqual([{ type: "now-open" }]);
-    expect(run(["I"]).commands).toEqual([{ type: "ai-open" }]);
     expect(run(["B"]).commands).toEqual([{ type: "backup" }]);
   });
 

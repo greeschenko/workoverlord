@@ -6,6 +6,7 @@ workoverlord.db
 
 # Local attachment bytes (content-addressed; personal data, never commit)
 /blobs/
+/.workoverlord-chat/
 
 # Build artifacts
 /bin/

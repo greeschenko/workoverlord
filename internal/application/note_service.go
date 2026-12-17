@@ -204,8 +204,8 @@ func (s *NoteService) RestoreNote(ctx context.Context, id string) (*domain.Note,
 }
 
 // resyncInstances aligns a task template's instances with its current
-// recurrence rule. The logic lives on InstanceService.Resync (shared with the
-// proposal apply path so AI-applied changes behave exactly like human PATCH).
+// recurrence rule. The logic lives on InstanceService.Resync so every write
+// path behaves identically.
 func (s *NoteService) resyncInstances(ctx context.Context, id string) error {
 	if s.instances == nil {
 		return nil

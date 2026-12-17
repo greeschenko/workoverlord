@@ -33,11 +33,11 @@ import {
 import { notesUsingAttachment } from "./model/links";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
-import { AIDialog } from "./ui/AIDialog";
 import { CommandBar } from "./ui/CommandBar";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
 import { DrawingDialog } from "./ui/DrawingDialog";
+import { ChatPanel } from "./ui/ChatPanel";
 import { ImportDialog } from "./ui/ImportDialog";
 import { LinkDialog } from "./ui/LinkDialog";
 import { Lightbox } from "./ui/Lightbox";
@@ -115,8 +115,8 @@ export default function App() {
   const [taskEditFor, setTaskEditFor] = useState<string | null>(null);
   const [nowOpen, setNowOpen] = useState(false);
   const [nowGoalID, setNowGoalID] = useState<string | null>(null);
-  const [aiOpen, setAiOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [linkForNote, setLinkForNote] = useState<string | null>(null);
   const [drawingFor, setDrawingFor] = useState<{ noteID: string; attachmentID?: string } | null>(null);
   const [confirmConvertFor, setConfirmConvertFor] = useState<string | null>(null);
@@ -284,10 +284,10 @@ export default function App() {
       if (!key || canvasSize.w === 0) return;
       const pos = positions.get(key);
       if (!pos) return;
-      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen ? PANEL_WIDTH : 0));
+      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen || chatOpen ? PANEL_WIDTH : 0));
       setViewport(centerOn(pos, viewport.zoom, { w: visibleWidth, h: canvasSize.h }));
     },
-    [positions, canvasSize, viewport.zoom, panelOpen],
+    [positions, canvasSize, viewport.zoom, panelOpen, chatOpen],
   );
 
   const fitPositions = useCallback(
@@ -303,10 +303,10 @@ export default function App() {
         maxX = Math.max(maxX, pos.x);
         maxY = Math.max(maxY, pos.y);
       }
-      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen ? PANEL_WIDTH : 0));
+      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen || chatOpen ? PANEL_WIDTH : 0));
       setViewport(fitViewport({ minX, minY, maxX, maxY }, visibleWidth, canvasSize.h));
     },
-    [canvasSize, panelOpen],
+    [canvasSize, panelOpen, chatOpen],
   );
 
   const zoomBy = useCallback(
@@ -446,7 +446,7 @@ export default function App() {
     async (mode: "sibling" | "child" | "root", selectedKey: string | null) => {
       if (!index) return;
       const selectedID = noteIDFromKey(selectedKey);
-      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen ? PANEL_WIDTH : 0));
+      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen || chatOpen ? PANEL_WIDTH : 0));
       let anchor = screenToWorld(viewport, {
         x: (canvasSize.w || visibleWidth) / 2,
         y: canvasSize.h / 2,
@@ -497,7 +497,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [index, positions, viewport, canvasSize, panelOpen, load, pushUndo, selectOnly],
+    [index, positions, viewport, canvasSize, panelOpen, chatOpen, load, pushUndo, selectOnly],
   );
 
   const startRename = useCallback(
@@ -1077,12 +1077,15 @@ export default function App() {
     [selected, index],
   );
 
+  const openChat = useCallback(() => {
+    setChatOpen(true);
+    setPanelOpen(false);
+  }, []);
+
   const openNow = useCallback(() => {
     setNowGoalID(null);
     setNowOpen(true);
   }, []);
-
-  const openAI = useCallback(() => setAiOpen(true), []);
 
   const downloadBackup = useCallback(() => {
     const link = document.createElement("a");
@@ -1351,7 +1354,6 @@ export default function App() {
       },
       onEditTask: startEditTask,
       onNow: openNow,
-      onAI: openAI,
       onBackup: downloadBackup,
       onConvertInfo: startConvertInfo,
       onGoalNext: goalNextFromSelection,
@@ -1425,7 +1427,7 @@ export default function App() {
     },
     editTask: () => startEditTask(selected),
     now: openNow,
-    ai: openAI,
+    chat: openChat,
     backup: downloadBackup,
     exportMarkdown: () => downloadExport("markdown"),
     exportJSON: () => downloadExport("json"),
@@ -1476,6 +1478,7 @@ export default function App() {
         onBackup={downloadBackup}
         onExport={downloadExport}
         onImport={() => setImportOpen(true)}
+        onChat={openChat}
       />
       {(loading || busy) && <LinearProgress sx={{ height: 2 }} />}
       <Box sx={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>
@@ -1488,7 +1491,7 @@ export default function App() {
             onViewportChange={setViewport}
             onResize={setCanvasSize}
             selected={selected}
-            rightInset={panelOpen ? PANEL_WIDTH : 0}
+            rightInset={panelOpen || chatOpen ? PANEL_WIDTH : 0}
             selectedKeys={selectedKeys}
             onSelect={selectOnly}
             onBackgroundClick={clearSelectionNow}
@@ -1503,7 +1506,7 @@ export default function App() {
             <CircularProgress size={28} />
           </Box>
         )}
-        {index && panelOpen && selected && (
+        {index && panelOpen && selected && !chatOpen && (
           <NodeDrawer
             index={index}
             selected={selected}
@@ -1562,6 +1565,7 @@ export default function App() {
             }}
           />
         )}
+        <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />
         {error && (
           <Alert
             severity="error"
@@ -1684,19 +1688,6 @@ export default function App() {
         goal={nowGoalID ? index?.notes.get(nowGoalID) ?? null : null}
         onPick={pickNow}
         onClose={() => setNowOpen(false)}
-      />
-      <AIDialog
-        open={aiOpen}
-        goal={
-          selected && index?.notes.get(parseNodeKey(selected).id)?.type === "goal"
-            ? index?.notes.get(parseNodeKey(selected).id) ?? null
-            : null
-        }
-        notes={index ? [...index.notes.values()] : []}
-        onApplied={() => {
-          void load();
-        }}
-        onClose={() => setAiOpen(false)}
       />
       <LinkDialog
         open={!!linkForNote}

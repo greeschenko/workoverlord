@@ -9,6 +9,7 @@ import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
@@ -24,6 +25,7 @@ interface Props {
   onBackup: () => void;
   onExport: (format: "markdown" | "json") => void;
   onImport: () => void;
+  onChat: () => void;
 }
 
 export function AppToolbar({
@@ -35,6 +37,7 @@ export function AppToolbar({
   onBackup,
   onExport,
   onImport,
+  onChat,
 }: Props) {
   const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
   const closeExport = () => setExportAnchor(null);
@@ -106,6 +109,16 @@ export function AppToolbar({
             data-testid="import"
           >
             Import
+          </Button>
+        </Tooltip>
+        <Tooltip title="Chat with the WorkOverlord agent (OpenCode)">
+          <Button
+            startIcon={<ChatBubbleOutlineIcon />}
+            onClick={onChat}
+            disabled={busy}
+            data-testid="chat"
+          >
+            Chat
           </Button>
         </Tooltip>
         <Tooltip title="Reload snapshot">

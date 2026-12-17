@@ -26,7 +26,7 @@ export default defineConfig({
     command:
       `rm -f /tmp/wo-shots.db*; rm -rf /tmp/wo-shots-blobs; ` +
       `ADDR=127.0.0.1:${PORT} DB_PATH=/tmp/wo-shots.db BLOB_DIR=/tmp/wo-shots-blobs ` +
-      `AI_PROVIDER=stub AI_TIER=local ./bin/workoverlord --no-open`,
+      `OPENCODE_BIN=/nonexistent-opencode CHAT_DIR=/tmp/wo-e2e-chat ./bin/workoverlord --no-open`,
     cwd: rootDir,
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: false,

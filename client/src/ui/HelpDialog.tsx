@@ -70,13 +70,6 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     ],
   },
   {
-    title: "AI (when configured)",
-    rows: [
-      ["I", "ask AI for proposals"],
-      ["context preview", "exactly which notes the tier may see"],
-    ],
-  },
-  {
     title: "Data",
     rows: [
       ["B", "download a backup archive (database + attachments)"],

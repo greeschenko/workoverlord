@@ -189,7 +189,7 @@ export async function cleanupPrefix(api: APIRequestContext, prefix: string): Pro
 }
 
 // cleanupContaining removes notes whose generated titles include a run marker
-// (e.g. AI "Follow-up: <prefix>…" proposals) together with their attachments.
+// together with their attachments.
 export async function cleanupContaining(
   api: APIRequestContext,
   fragment: string,

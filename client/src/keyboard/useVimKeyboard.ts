@@ -42,7 +42,6 @@ export interface VimHandlers {
   onTogglePin: () => void;
   onEditTask: (selected: string | null) => void;
   onNow: () => void;
-  onAI: () => void;
   onBackup: () => void;
   onConvertInfo: (selected: string | null) => void;
   onGoalNext: (selected: string | null) => void;
@@ -189,9 +188,6 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "now-open":
           h.onNow();
-          break;
-        case "ai-open":
-          h.onAI();
           break;
         case "backup":
           h.onBackup();

@@ -1256,6 +1256,27 @@ immediately without `R` or a page reload.
 - [x] Verified: `make acceptance` 127/127, `tsc`, Vitest 146,
       `go test`/`vet`/`gofmt`
 
+## Stage 34 — Remove legacy AI + embedded OpenCode chat ✅ done
+
+Purpose: remove the in-app Ollama/OpenAI proposal layer completely and let the
+app use OpenCode as its single agent runtime through MCP.
+
+### Checklist
+
+- [x] Delete old AI proposals UI, endpoints, providers, domain types, tests,
+      env vars, command/shortcut, docs/screenshot; keep tier privacy helpers
+- [x] `internal/opencode` manager: managed `opencode serve`, workspace config,
+      MCP-focused `workoverlord` agent, loopback auth, clean child shutdown
+- [x] One persistent session per workspace (reuse stored/existing session)
+- [x] Model catalog + session model switching; message history; streaming
+      events; stop/interrupt; permission replies
+- [x] Chat HTTP API + right-side React `ChatPanel` (history, model picker,
+      streaming, tool cards, Stop, Allow/Reject, disabled state)
+- [x] Live sync keeps map updated after agent MCP actions
+- [x] Go manager/service/handler tests + Playwright chat spec (124 acceptance,
+      146 Vitest)
+- [x] Verified with real OpenCode: bootstrap/models + streamed MCP tool call
+
 ## Backlog / decisions
 
 ### Resolved

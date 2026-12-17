@@ -131,54 +131,6 @@ export interface Execution {
   updated_at: string;
 }
 
-export interface AIStatus {
-  configured: boolean;
-  provider?: string;
-  tier?: "local" | "cloud";
-}
-
-export interface AIContextNote {
-  id: string;
-  type: NoteType;
-  title: string;
-  body?: string;
-  tags?: string[];
-  privacy: string;
-  status?: string;
-  due_at?: string;
-  effort_min?: number;
-}
-
-export interface AIContext {
-  tier: "local" | "cloud";
-  notes: AIContextNote[];
-}
-
-export interface TaskProposal {
-  id?: string;
-  note_id: string;
-  reason?: string;
-  status?: string;
-  importance?: number;
-  effort_min?: number;
-  due_at?: string;
-  recurrence?: { frequency: string; interval: number };
-}
-
-export interface PlanProposal {
-  id?: string;
-  title: string;
-  type?: string;
-  task?: TaskAttributes;
-  parent_id?: string;
-  reason?: string;
-}
-
-export interface AIProposeResult {
-  tasks: TaskProposal[];
-  plans: PlanProposal[];
-}
-
 export type CanvasNodeKind = "note" | "attachment";
 
 export interface CanvasNode {
@@ -226,4 +178,69 @@ export interface CanvasNodeInput {
   y: number;
   /** Pinned positions survive arrange; omitted means false. */
   pinned?: boolean;
+}
+
+export interface ChatStatus {
+  available: boolean;
+  reason?: string;
+  workspace?: string;
+  session_id?: string;
+}
+
+export interface ChatModelRef {
+  id: string;
+  provider_id: string;
+  variant?: string;
+}
+
+export interface ChatModel {
+  id: string;
+  provider_id: string;
+  model_id: string;
+  name: string;
+  variants?: string[];
+}
+
+export interface ChatSession {
+  id: string;
+  title?: string;
+  agent?: string;
+  model?: ChatModelRef;
+}
+
+export interface ChatTool {
+  id: string;
+  name: string;
+  status: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  tools?: ChatTool[];
+  created_at?: number;
+}
+
+export interface ChatPermission {
+  id: string;
+  action: string;
+  message?: string;
+  resources?: string[];
+}
+
+export interface ChatBootstrap {
+  status: ChatStatus;
+  session?: ChatSession;
+  models: ChatModel[];
+  model?: ChatModelRef;
+  messages: ChatMessage[];
+}
+
+export interface ChatEvent {
+  type: "delta" | "tool" | "permission" | "done" | "error";
+  text?: string;
+  tool?: ChatTool;
+  permission?: ChatPermission;
+  error?: string;
 }

@@ -23,7 +23,7 @@
 <p align="center">
   <img src="docs/screenshots/demo.gif" width="920" alt="WorkOverlord demo: mind map with the detail panel, search, command palette, properties and the markdown body editor">
 </p>
-<p align="center"><em>Demo data: overview → what now → AI proposals → search → command palette → properties → body editor.</em></p>
+<p align="center"><em>Demo data: overview → what now → search → command palette → properties → body editor.</em></p>
 
 <details>
 <summary>Static screenshots</summary>
@@ -31,12 +31,10 @@
 | Overview | What should I do now? |
 |:--:|:--:|
 | <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and the detail panel showing tags, relations, attachments and a work session"> | <img src="docs/screenshots/now.png" width="620" alt="Scheduler overlay ranking actionable tasks with reasons and scores"> |
-| **AI proposals** | **Search** |
-| <img src="docs/screenshots/ai.png" width="620" alt="AI proposals dialog with task and plan suggestions, provider status and apply actions"> | <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> |
-| **Command palette** | **Properties** |
-| <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> | <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> |
-| **Body editor** | |
-| <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> | |
+| **Search** | **Command palette** |
+| <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> | <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> |
+| **Properties** | **Body editor** |
+| <img src="docs/screenshots/properties.png" width="620" alt="Properties dialog for changing note type and privacy scope"> | <img src="docs/screenshots/editor.png" width="620" alt="CodeMirror markdown body editor with vim status line"> |
 
 </details>
 
@@ -75,19 +73,14 @@ DB_PATH=/path/to/workoverlord.db      # or :memory: for a transient DB
 BLOB_DIR=/path/to/blobs               # attachment bytes (content-addressed)
 MAX_UPLOAD_BYTES=536870912            # per-file cap in bytes (default 512 MiB)
 ATTACHMENT_PURGE_GRACE_DAYS=30        # delete-to-GC window; 0 = orphan-only mode
-AI_PROVIDER=none                      # none | ollama | openai | stub
-AI_TIER=                              # local | cloud (provider default otherwise)
-OLLAMA_URL=http://127.0.0.1:11434
-OLLAMA_MODEL=llama3.1
-OPENAI_BASE_URL=https://api.openai.com/v1
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_API_KEY=                       # required for AI_PROVIDER=openai
-AI_TIMEOUT=60s
 LINK_PREVIEW=on                       # on | off | stub
 MCP_TOKEN=                            # optional bearer for /mcp; empty = loopback-only
 MCP_TIER=cloud                        # cloud = public notes only | local = also local-ai
 MCP_WRITE=true                        # false disables MCP write tools
 MCP_DISABLED=false                    # true turns /mcp off
+OPENCODE_BIN=                         # opencode CLI path; empty = discover in PATH
+CHAT_DIR=                             # chat workspace (default: <DB dir>/.workoverlord-chat)
+CHAT_DISABLED=false                   # true disables the embedded chat
 ```
 
 ## Install a release
@@ -258,7 +251,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **127
+(the embedded SPA, a throwaway database, port 8791). The suite is now **124
 tests** across eighteen specs:
 
 | Spec | Covers |
@@ -272,14 +265,14 @@ tests** across eighteen specs:
 | `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
-| `ai` | stub provider status, tier-pruned context preview, generated task/plan proposals, keyboard details-then-apply flow |
+| `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply and tool cards |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
 | `live-sync` | external edits appear without reload via SSE, remote delete clears selection, open task form keeps unsaved input |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
-| `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, AI privacy, Range/GC, graph endpoints |
+| `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, MCP auth/privacy, Range/GC, graph endpoints |
 | `persistence` | F5 keeps UI edits, client undo clears, a second process reads the same DB |
 
 Each spec creates uniquely prefixed notes and attachments through the public
@@ -383,7 +376,7 @@ confirmation. Every field stays tabbable and clickable. The same dialog has
 **Convert to info** to drop the task type (blocked while children/dependents
 exist). The panel can start/finish an execution session, show its history,
 materialize/complete recurring occurrences, and — on a goal — ask for its next
-ranked action. The `W` now list, AI proposal list, confirmation dialog and file
+ranked action. The `W` now list, confirmation dialog, chat panel and file
 lightbox are keyboard-complete as well (`j`/`k`, `Enter`, `Esc`; the lightbox
 pans with `h/j/k/l` and zooms with `+`/`-`/`0`).
 
@@ -397,7 +390,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 127 real-browser tests against the compiled binary
+make acceptance       # 124 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -494,10 +487,12 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
 | `GET` | `/api/v1/search?q&type&tag&limit` | full-text search (recall in store, ranking a domain rule) |
 | `GET` | `/api/v1/goals/{id}/next?limit` | derived next action per goal (goal depth) |
-| `GET` | `/api/v1/ai/status` | configured provider + privacy tier |
-| `GET` | `/api/v1/ai/context?tier=local\|cloud` | privacy-pruned prompt snapshot for an AI tier |
-| `POST` | `/api/v1/ai/proposals` | generate proposals from the pruned context (read-only) |
-| `POST` | `/api/v1/ai/proposals/apply` | validate + apply one proposal (`kind` = `task` \| `plan`) |
+| `GET` | `/api/v1/chat/status` | OpenCode chat availability/workspace |
+| `GET` | `/api/v1/chat/bootstrap` | ensure the one workspace session; models + message history |
+| `POST` | `/api/v1/chat/messages` | send a prompt; stream normalized SSE events (`delta`, `tool`, `permission`, `done`, `error`) |
+| `POST` | `/api/v1/chat/stop` | interrupt the active OpenCode session |
+| `POST` | `/api/v1/chat/model` | switch the session model (`id`, `provider_id`, `variant?`) |
+| `POST` | `/api/v1/chat/permissions/{requestID}` | reply to an OpenCode permission request (`once`/`always`/`reject`) |
 | `GET` | `/healthz` | liveness |
 
 **Graph edges:** returned edges are stored kinds; `depends_on` edges also yield
@@ -620,31 +615,29 @@ session records an outcome (`done`, `cancelled`, `deferred`) and the actual
 the scheduler never opens or closes them. History indirectly drives ranking
 through the snapshot's observed-effort and deferral statistics.
 
-**AI proposals & privacy:** the AI layer is a proposal pipeline, never a direct
-writer. `POST /api/v1/ai/proposals` prunes the note store to what the
-**provider's own tier** may see — `public` notes go anywhere, `local-ai` notes
-only to on-device models, `cloud-forbidden` notes to nobody (fail-closed;
-soft-deleted notes never travel either) — and hands that pruned context to a
-provider behind the `repository.AIClient` port. Proposals come back as two
-shapes: `task` (delta suggestions on an existing task note; nil fields mean
-"leave untouched") and `plan` (create a new note, optionally under an existing
-`part_of` parent). `POST /api/v1/ai/proposals/apply` validates each proposal
-against the **same domain invariants as human input** (PATCH merge for task,
-note-create rules for plan, graph checks for the parent edge) and only then
-persists — a rejected proposal leaves state untouched (400/404/409 contract).
-Providers are pluggable: the reference `Stub` adapter demonstrates the port
-deterministically; real Ollama/OpenAI clients implement the same interface.
-With no provider configured, generation fails closed with `ai_unavailable`
-(503); **applying** never depends on a provider. `GET /api/v1/ai/context?tier=`
-lets clients and audits preview the pruning before anything reaches a model;
-`GET /api/v1/ai/status` reports whether a provider is configured and its tier
-without exposing credentials.
+**OpenCode chat:** the embedded chat is backed by a managed `opencode serve`
+child process (the OpenCode CLI must be installed; if it is missing from PATH,
+the Chat button shows a clear disabled state and the rest of the app works
+normally). WorkOverlord creates a dedicated workspace (default
+`<DB dir>/.workoverlord-chat`, override `CHAT_DIR`) and generates
+`.opencode/opencode.jsonc` there with:
 
-Providers are configured by env: `AI_PROVIDER=ollama` (local, `OLLAMA_URL`,
-`OLLAMA_MODEL`), `AI_PROVIDER=openai` (OpenAI-compatible, `OPENAI_BASE_URL`,
-`OPENAI_MODEL`, required `OPENAI_API_KEY`) or `AI_PROVIDER=stub` for
-deterministic demos/tests. `AI_TIER` can override the provider's default
-travel tier; `AI_TIMEOUT` bounds each request.
+- the WorkOverlord `/mcp` server (with optional bearer token) for note/task/map
+  tools;
+- a dedicated `workoverlord` primary agent whose system prompt focuses on the
+  WorkOverlord map, allows web search/fetch and file/shell work only inside the
+  chat workspace, denies external directories and secrets, and allows the
+  `workoverlord_*` MCP tools;
+- one persistent session per workspace (saved session id is reused; existing
+  sessions in the workspace are adopted instead of creating duplicates).
+
+The Go backend proxies sessions, messages, streaming events, model selection,
+interrupt and permission replies through `/api/v1/chat/*`; it never exposes the
+OpenCode server port to the browser. The right-side chat panel loads the
+session history, lets you choose a model, streams replies with tool cards and
+supports Stop/Allow/Reject. OpenCode uses its own global provider/model/auth
+configuration. Legacy in-app AI proposals (Ollama/OpenAI proposal pipeline) were
+removed; all agent work now goes through OpenCode + MCP.
 
 ## Architecture
 
@@ -652,6 +645,7 @@ travel tier; `AI_TIMEOUT` bounds each request.
 delivery/http      ← handlers, routing, error envelope (presentation)
 delivery/mcp       ← MCP Streamable HTTP tools (presentation)
 web                ← embedded SPA serving (single-binary packaging)
+opencode           ← managed OpenCode CLI process + API adapter
 application        ← use cases, validation orchestration
 domain             ← entities, value objects, invariants (no deps)
 repository         ← ports (interfaces)
@@ -746,9 +740,9 @@ editor selection/command line, pinned positions, privacy locks and
 `gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests). Stage 26 (done):
 task workflow — `W` now projection with reasons/filters, `a` task attributes
 (full replacement), execution sessions/history, recurring instances, and goal
-next action (111 acceptance tests). Stage 27 (done): AI proposals — Ollama /
-OpenAI-compatible / stub providers, tier-pruned context preview and apply flow
-in the client. Stage 28 (done): one-click consistent backup download (DB +
+next action (111 acceptance tests). Stage 27 (done, later removed in Stage 34): AI proposals —
+Ollama / OpenAI-compatible / stub providers, tier-pruned context preview and
+apply flow in the client. Stage 28 (done): one-click consistent backup download (DB +
 blobs + manifest) with documented restore. Stage 29 (done): CI/release
 hygiene — current action majors, Dependabot and a published-asset smoke test.
 Stage 30 (done): keyboard completeness — `x/X/C` execution actions, `gi`/`gn`,
@@ -765,16 +759,14 @@ tests). Stage 33 (done): MCP server at `/mcp` with tier-pruned read tools,
 full note/task/graph/canvas/execution/attachment tools and `opencode.jsonc`
 integration. Stage 33.1 (done): live graph sync over SSE — the UI reflects
 HTTP/MCP writes immediately with a live indicator, silent refresh and a 2s
-fallback poll while reconnecting (127 acceptance tests).
+fallback poll while reconnecting (127 acceptance tests). Stage 34 (done):
+removed the legacy AI proposals layer and added the embedded OpenCode chat —
+managed workspace/agent, one session per workspace, model picker, streaming UI
+and MCP-focused permissions (124 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
 
-- [ ] **AI follow-ups (optional).** Stage 27 ships local Ollama, an
-      OpenAI-compatible provider and the deterministic stub, with tier-pruned
-      context preview and proposal apply. Future work could add streaming,
-      tool calls, token budgeting and more provider presets — while keeping
-      AI proposals read-only and human-applied.
 - [ ] **Code signing / notarization** — Apple Developer ID + Windows signing so
       Gatekeeper/SmartScreen warnings disappear.
 - [ ] **Packaging** — `.deb`/`.rpm`, Homebrew tap, Scoop/winget, and a desktop

@@ -21,12 +21,12 @@ type Services struct {
 	Instances   *InstanceService
 	Executions  *ExecutionService
 	Scheduler   *SchedulerService
-	Proposals   *ProposalService
 	Search      *SearchService
 	Goals       *GoalService
 	Backup      *BackupService
 	Export      *ExportService
 	Agent       *AgentService
+	Chat        *ChatService
 }
 
 // Option customizes the Services bundle after construction.
@@ -61,7 +61,6 @@ func WithClock(now func() time.Time) Option {
 		s.Instances.now = now
 		s.Executions.now = now
 		s.Scheduler.now = now
-		s.Proposals.now = now
 		s.Goals.now = now
 		s.Backup.now = now
 		s.Export.now = now
@@ -85,19 +84,17 @@ func WithAgentWrite(enabled bool) Option {
 	return func(s *Services) { s.Agent.writeEnabled = enabled }
 }
 
+// WithChatBackend attaches the OpenCode-backed chat implementation. Nil leaves
+// the chat endpoint reporting unavailable.
+func WithChatBackend(backend repository.ChatBackend) Option {
+	return func(s *Services) { s.Chat.backend = backend }
+}
+
 // WithLinkPreviewer attaches the external link metadata fetcher. Nil leaves
 // links metadata-only (URL + provider detection); preview failures never block
 // creation.
 func WithLinkPreviewer(previewer repository.LinkPreviewer) Option {
 	return func(s *Services) { s.Attachments.previews = previewer }
-}
-
-// WithAIClient attaches an AI provider (local or cloud) to the proposal flow.
-// A nil argument leaves no provider configured — Generate then fails closed
-// with domain.ErrAIUnavailable; applying proposals still works, because Apply
-// never depends on a provider.
-func WithAIClient(ai repository.AIClient) Option {
-	return func(s *Services) { s.Proposals.ai = ai }
 }
 
 // New wires the services onto a store (any repository.Store implementation)
@@ -114,20 +111,16 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Instances:   &InstanceService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Executions:  &ExecutionService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Scheduler:   &SchedulerService{store: store, now: func() time.Time { return time.Now().UTC() }},
-		Proposals:   &ProposalService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Search:      &SearchService{store: store},
 		Goals:       &GoalService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Backup:      &BackupService{store: store, blobs: blobs, now: func() time.Time { return time.Now().UTC() }},
 		Export:      newExportService(store, blobs),
+		Chat:        &ChatService{},
 	}
 	svc.Agent = &AgentService{store: store, svc: svc, tier: domain.AITierCloud, writeEnabled: true}
 	// NoteService auto-materializes instances when a task template carries a
 	// recurrence (create/promote) and resyncs on template-anchor changes.
 	svc.Notes.instances = svc.Instances
-	// Provider is deliberately absent by default: nothing talks to an AI model
-	// unless an adapter is configured via WithAIClient. Proposition apply is
-	// provider-independent.
-	svc.Proposals.instances = svc.Instances
 	for _, o := range opts {
 		o(svc)
 	}

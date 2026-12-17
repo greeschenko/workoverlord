@@ -148,9 +148,8 @@ func (s *InstanceService) Cancel(ctx context.Context, id string) (*domain.TaskIn
 // live instances from a stale schedule are hard-deleted (they are derivative
 // artifacts of the old rule — terminal history is execution provenance and is
 // never touched), then the new schedule is materialized. It is a no-op for
-// non-templates. Shared by the human PATCH path and the AI proposal apply path
-// so a task that changes its series behaves identically whichever way the
-// change arrived.
+// non-templates. Shared by every note write path so a task that changes its
+// series behaves identically whichever way the change arrived.
 func (s *InstanceService) Resync(ctx context.Context, noteID string) error {
 	existing, err := s.store.ListInstances(ctx, noteID)
 	if err != nil {
