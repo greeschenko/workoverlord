@@ -136,7 +136,7 @@ describe("initialNodeKey", () => {
     ).toBe("note:far");
   });
 
-  test("respects the right inset used by the detail panel", () => {
+  test("respects the right inset used by the chat overlay", () => {
     const panelIndex = buildIndex(snapshot({ notes: [note("under-panel"), note("left")] }));
     const panelPositions = new Map([
       ["note:under-panel", { x: 600, y: 0 }],
@@ -174,7 +174,7 @@ describe("viewport helpers", () => {
     expect(-50 + next.y).toBe(40);
   });
 
-  test("right inset keeps the selection out of the detail panel", () => {
+  test("right inset keeps the selection out of the chat overlay", () => {
     const next = ensureVisible({ x: 500, y: 100, w: 200, h: 80 }, viewport, size, 40, 390)!;
     expect(500 + 200 + next.x).toBe(800 - 40 - 390);
   });

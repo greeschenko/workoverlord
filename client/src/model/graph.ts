@@ -1,7 +1,7 @@
 // The client's in-memory graph index. Everything the canvas draws is derived
 // from one snapshot: nodes (notes + file nodes), edges (typed relations plus
 // attachment reuse), stored positions, and the attachment lists shown in the
-// detail panel.
+// detail pseudo-children.
 
 import type { Attachment, GraphSnapshot, Note } from "../api/types";
 

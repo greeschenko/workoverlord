@@ -200,7 +200,7 @@ test.describe("task workflow: now, attributes, executions, schedule, goal next",
     await page.keyboard.press("Escape");
   });
 
-  test("the panel Task attrs button opens the editor", async ({ page }) => {
+  test("the detail Task attrs action opens the editor", async ({ page }) => {
     await openApp(page);
     await selectBySearch(page, editable.title);
     await page.getByTestId("task-edit").click();
@@ -393,7 +393,7 @@ test.describe("task workflow: now, attributes, executions, schedule, goal next",
       .toBe(true);
   });
 
-  test("a task execution can be started and finished from the panel", async ({ page, api }) => {
+  test("a task execution can be started and finished from detail children", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, executed.title);
     await page.getByTestId("execution-start").click();

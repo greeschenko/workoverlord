@@ -14,17 +14,17 @@ interface Props {
   onViewportChange: (viewport: Viewport) => void;
   onResize: (size: { w: number; h: number }) => void;
   selected: string | null;
-  /** Width covered by the detail panel overlay (right side). */
+  /** Width covered by the chat overlay (right side). */
   rightInset: number;
   /** Visual-mode selection (includes the primary when selected). */
   selectedKeys: Set<string>;
   /** Node keys whose position is pinned against arrange. */
   pinned: Set<string>;
   onSelect: (key: string | null) => void;
-  /** Click (not drag) on empty canvas: close panel + clear selection. */
+  /** Click (not drag) on empty canvas: close details + clear selection. */
   onBackgroundClick: () => void;
   onMove: (moves: { ref: NodeRef; pos: Vec }[]) => void;
-  /** Double-click on a node toggles its detail panel. */
+  /** Double-click on a node toggles its detail pseudo-children. */
   onTogglePanel: (key: string) => void;
   /** Files dropped on the canvas; ref is the node under the cursor, if any. */
   onDropFiles: (ref: NodeRef | null, files: File[]) => void;

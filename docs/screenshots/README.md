@@ -13,7 +13,7 @@ the demo graph through the public API, captures the six PNGs at 1440×900
 
 | File | State |
 |---|---|
-| `overview.png` | map with a task selected and the detail panel open |
+| `overview.png` | map with a task selected and its detail pseudo-children open |
 | `now.png` | `W` scheduler projection with reasons and scores |
 | `search.png` | `/` search over titles, types and tags |
 | `palette.png` | `:` command palette filtered to creation commands |

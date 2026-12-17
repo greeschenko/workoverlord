@@ -11,7 +11,7 @@ export interface VimContext {
   selected: string | null;
   viewport: Viewport;
   size: { w: number; h: number };
-  /** Width covered by the detail panel; excluded from "visible" starts. */
+  /** Width covered by the chat overlay; excluded from "visible" starts. */
   rightInset: number;
 }
 

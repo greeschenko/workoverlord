@@ -168,18 +168,18 @@ test.describe("canvas navigation and camera", () => {
     }
   });
 
-  test("the camera centres in the area left of the detail panel", async ({ page }) => {
+  test("detail pseudo-children do not reserve a right inset for centring", async ({ page }) => {
     await openApp(page);
     await clickWorld(page, POS.center);
     await doubleClickWorld(page, POS.center);
-    await expect(page.getByTestId("node-panel")).toBeVisible();
+    await expect(page.getByTestId("detail-children")).toBeVisible();
 
     const box = await page.getByTestId("map").boundingBox();
     await page.keyboard.press("z");
     await page.keyboard.press("z");
     await expectCamera(
       page,
-      { x: (box!.width - 390) / 2, y: box!.height / 2 },
+      { x: box!.width / 2, y: box!.height / 2 },
       2,
     );
   });

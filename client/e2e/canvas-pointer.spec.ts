@@ -55,18 +55,18 @@ test.describe("canvas pointer interaction", () => {
     await cleanupPrefix(api, P);
   });
 
-  test("clicking a node selects; clicking the background closes the panel and clears it", async ({ page }) => {
+  test("clicking a node selects; clicking the background closes details and clears it", async ({ page }) => {
     await openApp(page);
     await clickWorld(page, POS.a);
     await expectTitle(page, a.title);
     await clickWorld(page, POS.b);
     await expectTitle(page, b.title);
     await page.keyboard.press("Space");
-    await expect(page.getByTestId("node-panel")).toBeVisible();
+    await expect(page.getByTestId("detail-children")).toBeVisible();
 
     const box = await page.getByTestId("map").boundingBox();
     await page.mouse.click(box!.x + 30, box!.y + 30);
-    await expect(page.getByTestId("node-panel")).toHaveCount(0);
+    await expect(page.getByTestId("detail-children")).toHaveCount(0);
     await expectTitle(page, "no selection");
   });
 
@@ -99,14 +99,14 @@ test.describe("canvas pointer interaction", () => {
     await expectTitle(page, a.title);
   });
 
-  test("double-click toggles the detail panel for that node", async ({ page }) => {
+  test("double-click toggles the detail pseudo-children for that node", async ({ page }) => {
     await openApp(page);
     await doubleClickWorld(page, POS.a);
-    await expect(page.getByTestId("node-panel")).toBeVisible();
+    await expect(page.getByTestId("detail-children")).toBeVisible();
     await expect(page.getByTestId("panel-title")).toHaveText(a.title);
 
     await doubleClickWorld(page, POS.a);
-    await expect(page.getByTestId("node-panel")).toHaveCount(0);
+    await expect(page.getByTestId("detail-children")).toHaveCount(0);
   });
 
   test("V plus drag moves the whole subtree and persists it", async ({ page, api }) => {

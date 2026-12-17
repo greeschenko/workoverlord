@@ -303,7 +303,7 @@ export async function expectCamera(
 }
 
 // Opens "/" and picks the item whose text contains `query`. Search confirm
-// selects the node, opens the detail panel and centres the camera.
+// selects the node, opens its detail pseudo-children and centres the camera.
 export async function selectBySearch(page: Page, query: string): Promise<void> {
   await page.keyboard.press("/");
   const input = page.getByTestId("picker-input");
@@ -312,7 +312,7 @@ export async function selectBySearch(page: Page, query: string): Promise<void> {
   const item = page.getByTestId("picker-item").filter({ hasText: query }).first();
   await expect(item).toBeVisible();
   await item.click();
-  await expect(page.getByTestId("node-panel")).toBeVisible();
+  await expect(page.getByTestId("detail-children")).toBeVisible();
 }
 
 export async function pick(page: Page, text: string): Promise<void> {
@@ -336,21 +336,21 @@ export async function openSearch(page: Page, query?: string): Promise<void> {
 }
 
 export async function openPanel(page: Page): Promise<void> {
-  const panel = page.getByTestId("node-panel");
-  if ((await panel.count()) === 0) await page.keyboard.press("Space");
-  await expect(panel).toBeVisible();
+  const details = page.getByTestId("detail-children");
+  if ((await details.count()) === 0) await page.keyboard.press("Space");
+  await expect(details).toBeVisible();
 }
 
 export async function closePanel(page: Page): Promise<void> {
-  const panel = page.getByTestId("node-panel");
-  if ((await panel.count()) > 0) {
+  const details = page.getByTestId("detail-children");
+  if ((await details.count()) > 0) {
     await page.keyboard.press("Escape");
-    await expect(panel).toHaveCount(0);
+    await expect(details).toHaveCount(0);
   }
 }
 
 export async function panelText(page: Page): Promise<string> {
-  return page.getByTestId("node-panel").innerText();
+  return page.getByTestId("detail-children").innerText();
 }
 
 export function canvasPut(page: Page) {

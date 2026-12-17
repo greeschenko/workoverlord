@@ -64,7 +64,7 @@ test.describe("pinned positions survive arrange", () => {
     await selectBySearch(page, a.title);
     await page.keyboard.press("S");
     await expect.poll(() => pinnedOf(api, a.id)).toBe(false);
-    await page.keyboard.press("Escape"); // close panel
+    await page.keyboard.press("Escape"); // close detail children
     await page.keyboard.press("Escape"); // clear selection
     await page.keyboard.press("Control+a");
     await expect
@@ -75,7 +75,7 @@ test.describe("pinned positions survive arrange", () => {
       .toBeGreaterThan(1);
   });
 
-  test("the detail panel exposes Pin/Unpin", async ({ page, api }) => {
+  test("the detail children expose Pin/Unpin", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, a.title);
     await page.getByRole("button", { name: "Pin", exact: true }).click();

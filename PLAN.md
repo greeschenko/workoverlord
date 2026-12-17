@@ -980,6 +980,35 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 125/125, `tsc`, Vitest 146, Go
   tests/vet/gofmt.
 
+## Stage 35 — Detail pseudo-children replace the side panel ✅ (done)
+
+- **Pure projection**: `client/src/details/tree.ts` builds a deterministic
+  two-level virtual tree (`sections` -> individual state/relation/attachment/
+  action children) from the selected note or attachment; IDs are stable and
+  never enter `GraphIndex`, snapshots, API/MCP or canvas persistence.
+- **Deterministic layout**: `client/src/details/layout.ts` places sections and
+  items in two balanced columns around the selected world position. No
+  collision solver and no auto-fit: pseudo-children may overlap real nodes and
+  extend past the viewport — the map pans/zooms like usual.
+- **Virtual rendering**: `DetailChildren` draws dashed magenta connectors
+  (SVG) and renders opaque DOM/MUI cards anchored in world coordinates, scaled
+  and translated with the viewport. Wheel zoom and dragging non-interactive
+  card backgrounds pan the map even when cards cover the screen; buttons,
+  chips, pickers and existing dialogs keep full parity with the old panel.
+- **Accent**: dedicated `#ff79c6` magenta + `1.5px dashed` border + `STATE`
+  section headers distinguish pseudo-children from note types/relation colors;
+  leaf cards use a slightly darker tinted fill.
+- **Behaviour**: only `Space` or double-click toggles details (single click
+  selects); `Esc` closes details first; search confirm/pick-now/link/drawing
+  flows still open them; opening chat hides them. `NodeDrawer` and all detail
+  right-inset centring were removed (chat keeps its inset).
+- **Tests**: 8 Vitest tests for tree construction/layout; 3 Playwright tests
+  for toggle semantics, nested tree/accent/no-persistence and wheel/pan over
+  cards; existing acceptance selectors migrated from `node-panel` to
+  `detail-children`. Acceptance **128**, Vitest **154**, 19 specs.
+- **Verified**: `make acceptance` 128/128, `tsc`, Vitest 154, Go
+  tests/vet/gofmt; screenshots regenerated.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

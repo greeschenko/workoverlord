@@ -1,5 +1,5 @@
 // Multi-selection helpers. The selection is a set of canvas keys with one
-// primary node (the detail panel, navigation anchor). Visual mode selects a
+// primary node (the detail pseudo-children, navigation anchor). Visual mode selects a
 // whole part_of subtree; move operations only re-parent the roots of the
 // selection because descendants follow their parent automatically.
 

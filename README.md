@@ -21,7 +21,7 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif" width="920" alt="WorkOverlord demo: mind map with the detail panel, search, command palette, properties and the markdown body editor">
+  <img src="docs/screenshots/demo.gif" width="920" alt="WorkOverlord demo: mind map with detail pseudo-children, search, command palette, properties and the markdown body editor">
 </p>
 <p align="center"><em>Demo data: overview → what now → search → command palette → properties → body editor.</em></p>
 
@@ -30,7 +30,7 @@
 
 | Overview | What should I do now? |
 |:--:|:--:|
-| <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and the detail panel showing tags, relations, attachments and a work session"> | <img src="docs/screenshots/now.png" width="620" alt="Scheduler overlay ranking actionable tasks with reasons and scores"> |
+| <img src="docs/screenshots/overview.png" width="620" alt="Mind map with a task selected and its magenta detail pseudo-children showing state, relations, attachments and a work session"> | <img src="docs/screenshots/now.png" width="620" alt="Scheduler overlay ranking actionable tasks with reasons and scores"> |
 | **Search** | **Command palette** |
 | <img src="docs/screenshots/search.png" width="620" alt="Search overlay listing notes by title, type and tags"> | <img src="docs/screenshots/palette.png" width="620" alt="Command palette filtered to creation commands with their Vim shortcuts"> |
 | **Properties** | **Body editor** |
@@ -200,7 +200,7 @@ successful write (HTTP API, MCP tools or background work) wakes an in-process
 change hub; `GET /api/v1/events` streams `event: graph.changed` over SSE and the
 client refetches `/api/v1/graph` after a short 150 ms debounce. The refresh is
 silent (no loading bar, no toolbar flash), preserves local drags/positions and
-open forms, and clears the selection/panel if the selected node was removed
+open forms, and clears the selection/details if the selected node was removed
 externally.
 
 The status line shows `● live` while the stream is connected, `◐ syncing`
@@ -251,18 +251,19 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **125
-tests** across eighteen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **128
+tests** across nineteen specs:
 
 | Spec | Covers |
 |---|---|
 | `shell` | one binary/health, SPA deep links, API 404s, immutable assets, overlay bars, `Ctrl+a` vs `a`, single-instance launch, first camera placement, `--version` |
 | `search-palette` | title/tag/file search, no matches, Esc restore, `n`/`N`, palette filtering, hidden commands, `Ctrl+P`, `Ctrl+j` navigation |
 | `notes-edit` | rename (incl. empty no-op), `o`/`O`/Tab creation, delete + undo, markdown save/preview, vim `:wq`, Cancel, reload, counts, rename undo |
-| `tags-properties` | tag add/suggestion/remove/Backspace/cancel, type conversion, demote guard, privacy + undo, panel chips |
+| `tags-properties` | tag add/suggestion/remove/Backspace/cancel, type conversion, demote guard, privacy + undo, detail-state chips |
 | `relations` | all four kinds, canonical `related_to`, target pruning, unlink + undo, camera-only focus |
-| `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, panel-aware centring, whole-map vs subtree arrange |
-| `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
+| `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, no detail right inset, whole-map vs subtree arrange |
+| `canvas-pointer` | click/background click, node drag, background pan, double-click detail pseudo-children, visual-selection drag |
+| `detail-children` | Space/double-click-only opening, nested virtual state/action nodes, magenta dashed accent, wheel zoom + drag pan over cards, no persistence |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
 | `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply/tool cards, Ctrl+click map point and selected/ID note context |
@@ -270,7 +271,7 @@ tests** across eighteen specs:
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
 | `live-sync` | external edits appear without reload via SSE, remote delete clears selection, open task form keeps unsaved input |
-| `pinning` | `S` pin/unpin, arrange leaves pinned positions, panel control, reload persistence |
+| `pinning` | `S` pin/unpin, arrange leaves pinned positions, detail action, reload persistence |
 | `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, MCP auth/privacy, Range/GC, graph endpoints |
 | `persistence` | F5 keeps UI edits, client undo clears, a second process reads the same DB |
@@ -279,8 +280,8 @@ Each spec creates uniquely prefixed notes and attachments through the public
 API, then deletes them in `afterAll`; nothing depends on test order. Canvas
 coordinates are computed from the seeded world position plus the camera
 (`data-camera-*` on the map), so pointer tests are deterministic instead of
-using sleeps or screenshots. Stable `data-testid` hooks (`status-*`, panel
-sections, picker rows, tags bar, map/drop area) keep selectors readable.
+using sleeps or screenshots. Stable `data-testid` hooks (`status-*`, detail
+nodes, picker rows, tags bar, map/drop area) keep selectors readable.
 
 ## Client — mind-map canvas
 
@@ -299,40 +300,45 @@ make client-dev                              # Vite on :5173 → :8080
 
 Controls: drag a node to move it (persisted as one bulk write), drag the
 background to pan, wheel to zoom at the cursor, click to select, and
-double-click (or `Space`) to open the detail panel showing notes, file nodes,
-attachments and task metadata. Attach files by **dropping them onto a note**,
-**pasting from the clipboard** with a note selected, or the panel's **Attach
-file** button; **Link existing** reuses a stored file on another note and
-**Link to note** does the same from the file node (both unlinkable). The
-panel's **Add link** button stores a YouTube/Maps/generic URL as a link node
-with a cached OpenGraph preview; **Draw** opens a Google-Keep-style pad and
-saves an editable drawing node. Link and map cards never load a third-party
-iframe until you press Play/Show map.
+double-click (or `Space`) to toggle **detail pseudo-children**: nested virtual
+nodes on the map that present the selected note/file's state and actions
+(title, type/privacy, tags, task meta, session, schedule, body, relations,
+attachments, file metadata and action buttons) without opening a side panel.
+They use a dedicated magenta dashed style, are never persisted or sent to the
+API/MCP, and pan/zoom with the map even when they cover the screen. Attach
+files by **dropping them onto a note**, **pasting from the clipboard** with a
+note selected, or the **Attach file** action; **Link existing** reuses a stored
+file on another note and **Link to note** does the same from the file node
+(both unlinkable). **Add link** stores a YouTube/Maps/generic URL as a link
+node with a cached OpenGraph preview; **Draw** opens a Google-Keep-style pad
+and saves an editable drawing node. Link and map cards never load a
+third-party iframe until you press Play/Show map.
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
 centres the selection, `R` reloads the snapshot, `Ctrl+a` arranges **the
 selected subtree** (or the whole map when nothing is selected) and `f` fits.
 Counts work (`3j`). Zoom/pan: `+`/`=` zoom in, `-` zoom out, `0` resets zoom,
-arrow keys pan. `Space` (or a double-click) toggles the detail panel, which is
-an overlay and never resizes the canvas; clicking the background (without
-dragging) closes the panel and clears the selection, while a background drag
-pans and keeps it — `Esc` keeps its two-step close/clear. `?` opens the
-full keyboard cheatsheet. Execution is keyboard-first too: `x` starts an open
+arrow keys pan. `Space` (or a double-click) toggles the selected node's detail
+pseudo-children; they live on the map and reserve no right-side inset. Clicking
+the background (without dragging) closes the details and clears the selection,
+while a background drag — including dragging a card's background — pans and
+keeps them; wheel zoom works over cards too. `Esc` keeps its two-step
+close-details-then-clear behaviour. `?` opens the full keyboard cheatsheet. Execution is keyboard-first too: `x` starts an open
 session or finishes it, `X` defers it and `C` cancels it; `gi` converts the
 selected task to info behind a confirmation and `gn` opens the selected goal's
 ranked next action.
 `/` opens the search overlay: an autocomplete list (title · type · #tags) where
-`Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the panel and centres
-the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
+`Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the detail children
+and centres the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
 matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
 `Esc`) applies to the `:` palette, move and link pickers.
 
 Notes render their markdown body directly on the map (up to 10 formatted lines:
 headings, bold/italic, inline code, lists, quotes, code; blank source lines stay
-visible as paragraph gaps); the detail panel and
-`p` — or the panel's **Preview** button, when the body is not empty — show the
-same formatted body (the panel inline, `p` in a read-only dialog). Type/status
+visible as paragraph gaps); the detail pseudo-children and
+`p` — or the **Preview** action, when the body is not empty — show the same
+formatted body (inline in the Body child, `p` in a read-only dialog). Type/status
 and tags live in the node footer; a lock badge marks non-public privacy.
 
 `V` selects the current note **and its whole part_of subtree**: dragging any
@@ -353,10 +359,10 @@ a relation (kind first, then the target note), and `gp`/`gd`/`gr`/`gf` jump
 straight to the target picker for `part_of`/`depends_on`/`related_to`/
 `derived_from`. `u` undoes the last
 create/rename/body/tags/type/privacy/relation/delete/move (delete restores the
-note with its relations). The detail panel lists relations with a **focus**
-button (camera only — selection and panel stay put) and an unlink button, and
-attachment rows with **Preview** (lightbox with wheel zoom and pan) and
-**Focus on map**.
+note with its relations). Detail pseudo-children list each relation as its own
+child node with a **focus** button (camera only — selection and details stay
+put) and an unlink button, and each attachment as a child node with
+**Preview** (lightbox with wheel zoom and pan) and **Focus on map**.
 
 `M` toggles **position mode**: `hjkl` nudges the selection by 24 px (`HJKL` by
 120 px, counts multiply the step), so nodes and groups move without a mouse;
@@ -374,9 +380,9 @@ large steps, `Enter` focuses the due field, `Ctrl+Enter` saves, `t`/`T`/`w`/`c`
 set today/tomorrow/+7 days/clear on the due row, and `gi` demotes with a
 confirmation. Every field stays tabbable and clickable. The same dialog has
 **Convert to info** to drop the task type (blocked while children/dependents
-exist). The panel can start/finish an execution session, show its history,
-materialize/complete recurring occurrences, and — on a goal — ask for its next
-ranked action. The `W` now list, confirmation dialog, chat panel and file
+exist). The detail pseudo-children can start/finish an execution session, show
+its history, materialize/complete recurring occurrences, and — on a goal — ask
+for its next ranked action. The `W` now list, confirmation dialog, chat panel and file
 lightbox are keyboard-complete as well (`j`/`k`, `Enter`, `Esc`; the lightbox
 pans with `h/j/k/l` and zooms with `+`/`-`/`0`).
 
@@ -390,12 +396,14 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 125 real-browser tests against the compiled binary
+make acceptance       # 128 real-browser tests against the compiled binary
 ```
 
-Client architecture: `src/model` (in-memory snapshot index), `src/layout`
+Client architecture: `src/model` (in-memory snapshot index), `src/details`
+(pure detail-tree builder + deterministic pseudo-child layout), `src/layout`
 (pure deterministic layout, no React), `src/canvas` (imperative renderer +
-pointer interaction; React never reconciles nodes), `src/ui` (MUI overlays),
+pointer interaction; React never reconciles nodes), `src/ui` (MUI overlays +
+virtual detail children),
 `src/keyboard` (central router with modal > editor > canvas priority),
 `src/thumbnails` (decode/downscale + IndexedDB cache keyed by content
 address).
@@ -546,7 +554,8 @@ walked safely (truncated, broken lengths) is **rejected** (`400
 invalid_attachment`) — never stored unscrubbed. HEIC/video/audio pass through
 untouched (`"scrubbed": false`); their metadata is not covered.
 
-Attachments are deleted from the panel or with `dd` on a selected file node; the
+Attachments are deleted from their detail pseudo-children or with `dd` on a
+selected file node; the
 delete is soft and `u` restores the row (and its still-present blob). The row
 shows **Delete** for the owner and **Unlink** for a reused copy; deleting an
 attachment that other notes use asks for confirmation because it disappears
@@ -779,7 +788,11 @@ managed workspace/agent, one session per workspace, model picker, streaming UI
 and MCP-focused permissions (legacy AI tests removed; 124 acceptance tests).
 Stage 34.1 (done): chat context — Ctrl+click map
 point, Attach selection and Add IDs chips formatted into the prompt with
-privacy filtering (125 acceptance tests).
+privacy filtering (125 acceptance tests). Stage 35 (done): detail
+pseudo-children — the side detail panel was removed and replaced by nested
+virtual child nodes on the map showing selected-element state and actions
+(magenta dashed accent, Space/double-click toggle, no persistence, map
+pan/zoom over cards; 128 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

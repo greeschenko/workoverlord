@@ -19,7 +19,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["gg / G", "first / last root"],
       ["zz / Enter", "centre the selection"],
       ["n / N", "next / previous search match"],
-      ["Esc", "close the panel, then clear the selection"],
+      ["Esc", "close detail children, then clear the selection"],
     ],
   },
   {
@@ -36,9 +36,9 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     ],
   },
   {
-    title: "Panel & search",
+    title: "Details & search",
     rows: [
-      ["Space / double-click", "toggle the details panel"],
+      ["Space / double-click", "toggle detail pseudo-children (state + actions)"],
       ["/", "search (Enter opens details and centres)"],
       ["?", "this help"],
     ],

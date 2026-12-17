@@ -37,7 +37,7 @@ const COLORS = ["#111827", "#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#8b5cf6"
 const SIZES = [2, 4, 8, 14, 24, 36];
 
 // Google-Keep-style drawing pad. Strokes are the source of truth; the PNG is
-// rendered from them on save and used by the canvas/panel preview.
+// rendered from them on save and used by the canvas/detail preview.
 export function DrawingDialog({ open, noteID, attachment, onSaved, onClose }: Props) {
   const [doc, setDoc] = useState<DrawingDocument>(emptyDrawing);
   const [tool, setTool] = useState<StrokeMode>("pen");

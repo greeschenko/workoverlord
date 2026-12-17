@@ -32,7 +32,7 @@ test.describe("rich attachments: links, maps, drawings", () => {
     await page.getByTestId("link-url").fill("https://www.youtube.com/watch?v=abc123");
     await page.getByTestId("link-add").click();
 
-    await expect(page.getByTestId("node-panel")).toContainText("Preview of youtube.com");
+    await expect(page.getByTestId("detail-children")).toContainText("Preview of youtube.com");
     const snapshot = await graph(api);
     const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
     const link = (await attached(api, note.id)).find((a) => a.kind === "link")!;
@@ -54,7 +54,7 @@ test.describe("rich attachments: links, maps, drawings", () => {
     await page.getByTestId("link-url").fill("https://www.google.com/maps/@50.45,30.52,15z");
     await page.getByTestId("link-add").click();
 
-    await expect(page.getByTestId("node-panel")).toContainText("50.4500, 30.5200");
+    await expect(page.getByTestId("detail-children")).toContainText("50.4500, 30.5200");
     const snapshot = await graph(api);
     const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
     const map = (await attached(api, note.id)).find((a) => a.provider === "maps")!;

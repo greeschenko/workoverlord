@@ -46,7 +46,7 @@ test.describe("relations: create, validate, unlink, focus", () => {
 
     await expect.poll(() => hasRelation(api, source.id, target.id, "part_of")).toBe(true);
     await expect(page.getByTestId("panel-relations")).toContainText("RELATIONS (1)");
-    await expect(page.getByTestId("node-panel")).toContainText("part_of → (outgoing)");
+    await expect(page.getByTestId("detail-children")).toContainText("part_of → (outgoing)");
   });
 
   test("L creates a depends_on edge", async ({ page, api }) => {
@@ -60,7 +60,7 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await pick(page, target.title);
 
     await expect.poll(() => hasRelation(api, source.id, target.id, "depends_on")).toBe(true);
-    await expect(page.getByTestId("node-panel")).toContainText("depends_on → (outgoing)");
+    await expect(page.getByTestId("detail-children")).toContainText("depends_on → (outgoing)");
   });
 
   test("L creates a derived_from edge", async ({ page, api }) => {
@@ -74,7 +74,7 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await pick(page, target.title);
 
     await expect.poll(() => hasRelation(api, source.id, target.id, "derived_from")).toBe(true);
-    await expect(page.getByTestId("node-panel")).toContainText("derived_from → (outgoing)");
+    await expect(page.getByTestId("detail-children")).toContainText("derived_from → (outgoing)");
   });
 
   test("related_to is stored canonically regardless of pick order", async ({ page, api }) => {
@@ -92,7 +92,7 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await expect
       .poll(() => hasRelation(api, expectedFrom, expectedTo, "related_to"))
       .toBe(true);
-    await expect(page.getByTestId("node-panel")).toContainText("related_to");
+    await expect(page.getByTestId("detail-children")).toContainText("related_to");
   });
 
   test("the part_of target picker excludes self and descendants", async ({ page, api }) => {
@@ -114,21 +114,21 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("removing a relation from the panel is undoable", async ({ page, api }) => {
+  test("removing a relation from detail children is undoable", async ({ page, api }) => {
     const target = await createNote(api, { title: `${P} unlink-target` });
     const source = await createNote(api, { title: `${P} unlink-source` });
     await addRelation(api, source.id, target.id, "part_of");
 
     await openApp(page);
     await selectBySearch(page, source.title);
-    await expect(page.getByTestId("node-panel")).toContainText(target.title);
+    await expect(page.getByTestId("detail-children")).toContainText(target.title);
     await page.getByRole("button", { name: "remove relation" }).click();
     await expect.poll(() => hasRelation(api, source.id, target.id, "part_of")).toBe(false);
     await expect(page.getByTestId("status-undo")).toHaveText(/u:\d+/);
 
     await page.keyboard.press("u");
     await expect.poll(() => hasRelation(api, source.id, target.id, "part_of")).toBe(true);
-    await expect(page.getByTestId("node-panel")).toContainText(target.title);
+    await expect(page.getByTestId("detail-children")).toContainText(target.title);
   });
 
   test("gp creates a part_of edge without opening the kind picker", async ({ page, api }) => {
@@ -141,7 +141,7 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await page.keyboard.press("p");
     // The target picker is already open with part_of preselected.
     await expect(page.getByTestId("picker-input")).toBeVisible();
-    await expect(page.getByTestId("node-panel")).toContainText(source.title);
+    await expect(page.getByTestId("detail-children")).toContainText(source.title);
     await pick(page, target.title);
 
     await expect.poll(() => hasRelation(api, source.id, target.id, "part_of")).toBe(true);
@@ -162,7 +162,7 @@ test.describe("relations: create, validate, unlink, focus", () => {
     await expectCamera(page, { x: box!.width / 2 + 500 }, 2);
     await page.getByRole("button", { name: "focus relation" }).click();
 
-    await expectCamera(page, { x: (box!.width - 390) / 2 - 500 }, 2);
+    await expectCamera(page, { x: box!.width / 2 - 500 }, 2);
     await expect(page.getByTestId("status-title")).toHaveText(source.title);
     await expect(page.getByTestId("panel-title")).toHaveText(source.title);
   });

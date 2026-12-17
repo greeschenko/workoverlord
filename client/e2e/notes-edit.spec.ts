@@ -153,8 +153,8 @@ test.describe("notes: rename, create, delete/undo, body editing, reload", () => 
   test("e saves markdown and p previews the formatted body", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, bodyNote.title);
-    await expect(page.getByTestId("node-panel").locator("h1")).toHaveText("Heading");
-    await expect(page.getByTestId("node-panel")).not.toContainText("## Heading");
+    await expect(page.getByTestId("detail-children").locator("h1")).toHaveText("Heading");
+    await expect(page.getByTestId("detail-children")).not.toContainText("## Heading");
     await page.keyboard.press("e");
     const editor = page.locator(".cm-content");
     await expect(editor).toBeVisible();
@@ -167,7 +167,7 @@ test.describe("notes: rename, create, delete/undo, body editing, reload", () => 
     await expect
       .poll(async () => (await (await api.get(`/api/v1/notes/${bodyNote.id}`)).json() as Note).body)
       .toContain("added by playwright");
-    await expect(page.getByTestId("node-panel")).toContainText("added by playwright");
+    await expect(page.getByTestId("detail-children")).toContainText("added by playwright");
 
     await page.keyboard.press("p");
     await expect(page.locator(".MuiDialogContent-root h1")).toHaveText("Heading");

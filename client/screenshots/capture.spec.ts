@@ -119,14 +119,16 @@ test("capture README screenshots", async ({ page, request }) => {
   await openApp(page);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-  // 1. Map overview with a task selected and the detail panel open.
+  // 1. Map overview with a task selected and its detail pseudo-children open.
   await clickWorld(page, POS.docs);
   await expect(page.getByTestId("status-title")).toHaveText(docs.title);
   await page.keyboard.press("Space");
-  await expect(page.getByTestId("node-panel")).toBeVisible();
+  await expect(page.getByTestId("detail-children")).toBeVisible();
   await page.keyboard.press("f");
   await page.keyboard.press("-"); // fit only knows node centres; one step out keeps boxes on screen
-  await expect(page.getByTestId("node-panel")).toContainText("ATTACHMENTS (1)");
+  await page.keyboard.press("z"); // centre the selected node so its pseudo-children are in frame
+  await page.keyboard.press("z");
+  await expect(page.getByTestId("detail-children")).toContainText("ATTACHMENTS (1)");
   await shot(page, "overview.png");
 
   // 2. Scheduler projection.

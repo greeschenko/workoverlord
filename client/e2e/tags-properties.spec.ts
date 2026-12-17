@@ -120,7 +120,7 @@ test.describe("tags and note properties", () => {
     expect((await getNote(api, tagCancel.id)).tags).toEqual(["keep"]);
   });
 
-  test("P converts info to goal and the panel chip follows", async ({ page, api }) => {
+  test("P converts info to goal and the detail state chip follows", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, other.title);
     await page.keyboard.press("P");
@@ -167,7 +167,7 @@ test.describe("tags and note properties", () => {
     await expect(page.getByTestId("panel-privacy")).toHaveText("privacy: public");
   });
 
-  test("the panel type chip opens the properties picker", async ({ page }) => {
+  test("the detail type chip opens the properties picker", async ({ page }) => {
     await openApp(page);
     await selectBySearch(page, tagged.title);
     await page.getByTestId("panel-type").click();

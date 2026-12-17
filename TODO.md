@@ -1307,6 +1307,29 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 125/125, `tsc`, Vitest 146,
       `go test`/`vet`/`gofmt`
 
+## Stage 35 — Detail pseudo-children replace the side panel ✅ done
+
+- [x] Pure `buildDetailTree` model (`src/details/tree.ts`): note sections
+      (properties/task/body/relations/attachments/actions) and attachment
+      sections (preview/metadata/usage/actions), with separate leaf nodes per
+      state value, relation, attachment and action; stable IDs, no persistence
+- [x] `layoutDetailTree`: deterministic two-sided world layout; overlap and
+      off-screen extent explicitly allowed (pan/zoom instead of collision
+      solving/auto-fit)
+- [x] `DetailChildren` overlay: dashed magenta connectors, opaque MUI cards
+      scaled/translated with the viewport, full action parity via existing
+      dialogs, hidden-input attach, link pickers
+- [x] Wheel zoom over cards; drag non-interactive card background to pan;
+      buttons/chips/inputs keep pointer events; `#ff79c6` dashed accent and
+      `STATE` section labels distinguish virtual state children
+- [x] Only Space/double-click toggles; single click selects; Esc closes details
+      first; search/pick/link/drawing flows open details; chat hides them
+- [x] Remove `NodeDrawer` and detail right inset from centring/keyboard nav
+- [x] Tests: tree/layout Vitest (8), Playwright `detail-children` spec (3),
+      migrate existing node-panel selectors; regenerate screenshots/README
+- [x] Verified: `make acceptance` 128/128, `tsc`, Vitest 154, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

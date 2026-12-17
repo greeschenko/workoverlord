@@ -61,10 +61,10 @@ test.describe("persistence across reloads and processes", () => {
 
     await reloadApp(page);
     await selectBySearch(page, `${P} survived-title`);
-    await expect(page.getByTestId("panel-tags")).toContainText("#before");
-    await expect(page.getByTestId("panel-tags")).toContainText("#after");
-    await expect(page.getByTestId("node-panel").locator("h1")).toHaveText("Persisted body");
-    await expect(page.getByTestId("node-panel")).not.toContainText("# Persisted body");
+    await expect(page.getByTestId("detail-children")).toContainText("#before");
+    await expect(page.getByTestId("detail-children")).toContainText("#after");
+    await expect(page.getByTestId("detail-children").locator("h1")).toHaveText("Persisted body");
+    await expect(page.getByTestId("detail-children")).not.toContainText("# Persisted body");
 
     const stored = await note(api, created.id);
     expect(stored.title).toBe(`${P} survived-title`);

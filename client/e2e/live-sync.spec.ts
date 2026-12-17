@@ -30,12 +30,12 @@ test.describe("live graph synchronization", () => {
 
     // No reload or R key: the SSE event refreshes the snapshot in place.
     await expect(page.getByTestId("status-title")).toHaveText(renamed);
-    await expect(page.getByTestId("node-panel")).toContainText(renamed);
+    await expect(page.getByTestId("detail-children")).toContainText(renamed);
 
     const del = await api.delete(`/api/v1/notes/${note.id}`);
     expect(del.status()).toBe(204);
     await expect(page.getByTestId("status-title")).toHaveText("no selection");
-    await expect(page.getByTestId("node-panel")).toHaveCount(0);
+    await expect(page.getByTestId("detail-children")).toHaveCount(0);
   });
 
   test("an open task form keeps unsaved input during a silent refresh", async ({ page, api }) => {

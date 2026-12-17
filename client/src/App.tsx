@@ -31,6 +31,7 @@ import {
   type NodeRef,
 } from "./model/graph";
 import { notesUsingAttachment } from "./model/links";
+import { buildDetailTree } from "./details/tree";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
 import { CommandBar } from "./ui/CommandBar";
@@ -38,13 +39,13 @@ import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
 import { DrawingDialog } from "./ui/DrawingDialog";
 import { ChatPanel, emptyChatContext, type ChatDraftContext } from "./ui/ChatPanel";
+import { DetailChildren } from "./ui/DetailChildren";
 import { ImportDialog } from "./ui/ImportDialog";
 import { LinkDialog } from "./ui/LinkDialog";
 import { Lightbox } from "./ui/Lightbox";
 import type { PickerItem } from "./ui/ListPicker";
 import { MarkdownPreviewDialog } from "./ui/MarkdownPreviewDialog";
 import { MoveDialog } from "./ui/MoveDialog";
-import { NodeDrawer } from "./ui/NodeDrawer";
 import { NowDialog } from "./ui/NowDialog";
 import { PropertiesDialog } from "./ui/PropertiesDialog";
 import { RelateDialog, type RelatableKind } from "./ui/RelateDialog";
@@ -67,8 +68,9 @@ interface UndoEntry {
   undo: () => Promise<void>;
 }
 
-// Width of the detail panel overlay; the camera centres in the visible area.
-const PANEL_WIDTH = 390;
+// Width of the chat overlay; the camera centres in the visible area when it
+// is open. Detail pseudo-children live on the map itself and reserve no space.
+const CHAT_WIDTH = 390;
 
 function indexHasNode(index: GraphIndex, key: string): boolean {
   const ref = parseNodeKey(key);
@@ -100,7 +102,7 @@ export default function App() {
   const executionChain = useRef<Promise<void>>(Promise.resolve());
   const [undoDepth, setUndoDepth] = useState(0);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOriginRef = useRef<string | null>(null);
   const lastSearchRef = useRef<{ keys: string[]; index: number }>({ keys: [], index: -1 });
@@ -246,14 +248,14 @@ export default function App() {
 
   const index = useMemo(() => (snapshot ? buildIndex(snapshot) : null), [snapshot]);
 
-  // External writes can remove the selected node: close the panel rather than
-  // leaving a stale detail view. Surviving nodes keep their selection.
+  // External writes can remove the selected node: close the detail children
+  // rather than leaving a stale view. Surviving nodes keep their selection.
   useEffect(() => {
     if (!index) return;
     if (selected && !indexHasNode(index, selected)) {
       setSelected(null);
       setSelectedKeys(new Set());
-      setPanelOpen(false);
+      setDetailsOpen(false);
       return;
     }
     setSelectedKeys((prev) => {
@@ -264,17 +266,17 @@ export default function App() {
   }, [index, selected]);
 
   // Single selection and visual selection share one set; the primary node
-  // drives navigation, the detail panel and "what does i/m/dd act on".
+  // drives navigation, the detail pseudo-children and "what does i/m/dd act on".
   const selectOnly = useCallback((key: string | null) => {
     setSelected(key);
     setSelectedKeys(new Set(key ? [key] : []));
-    if (!key) setPanelOpen(false);
+    if (!key) setDetailsOpen(false);
   }, []);
 
-  // Background click is a direct "get out of the way": close the panel and
+  // Background click is a direct "get out of the way": close the details and
   // clear the selection in one gesture (Esc keeps its two-step behaviour).
   const clearSelectionNow = useCallback(() => {
-    setPanelOpen(false);
+    setDetailsOpen(false);
     selectOnly(null);
   }, [selectOnly]);
 
@@ -285,10 +287,10 @@ export default function App() {
       if (!key || canvasSize.w === 0) return;
       const pos = positions.get(key);
       if (!pos) return;
-      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen || chatOpen ? PANEL_WIDTH : 0));
+      const visibleWidth = Math.max(200, canvasSize.w - (chatOpen ? CHAT_WIDTH : 0));
       setViewport(centerOn(pos, viewport.zoom, { w: visibleWidth, h: canvasSize.h }));
     },
-    [positions, canvasSize, viewport.zoom, panelOpen, chatOpen],
+    [positions, canvasSize, viewport.zoom, detailsOpen, chatOpen],
   );
 
   const fitPositions = useCallback(
@@ -304,10 +306,10 @@ export default function App() {
         maxX = Math.max(maxX, pos.x);
         maxY = Math.max(maxY, pos.y);
       }
-      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen || chatOpen ? PANEL_WIDTH : 0));
+      const visibleWidth = Math.max(200, canvasSize.w - (chatOpen ? CHAT_WIDTH : 0));
       setViewport(fitViewport({ minX, minY, maxX, maxY }, visibleWidth, canvasSize.h));
     },
-    [canvasSize, panelOpen, chatOpen],
+    [canvasSize, detailsOpen, chatOpen],
   );
 
   const zoomBy = useCallback(
@@ -447,7 +449,7 @@ export default function App() {
     async (mode: "sibling" | "child" | "root", selectedKey: string | null) => {
       if (!index) return;
       const selectedID = noteIDFromKey(selectedKey);
-      const visibleWidth = Math.max(200, canvasSize.w - (panelOpen || chatOpen ? PANEL_WIDTH : 0));
+      const visibleWidth = Math.max(200, canvasSize.w - (chatOpen ? CHAT_WIDTH : 0));
       let anchor = screenToWorld(viewport, {
         x: (canvasSize.w || visibleWidth) / 2,
         y: canvasSize.h / 2,
@@ -498,7 +500,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [index, positions, viewport, canvasSize, panelOpen, chatOpen, load, pushUndo, selectOnly],
+    [index, positions, viewport, canvasSize, detailsOpen, chatOpen, load, pushUndo, selectOnly],
   );
 
   const startRename = useCallback(
@@ -784,17 +786,17 @@ export default function App() {
   const fit = useCallback(() => fitPositions(positions), [fitPositions, positions]);
 
   const togglePanelForSelection = useCallback(() => {
-    if (selected) setPanelOpen((open) => !open);
+    if (selected) setDetailsOpen((open) => !open);
   }, [selected]);
 
-  // Double-click: same node toggles, another node selects it and opens.
+  // Double-click: same node toggles detail children, another node selects and opens.
   const togglePanelFor = useCallback(
     (key: string) => {
       if (selected === key) {
-        setPanelOpen((open) => !open);
+        setDetailsOpen((open) => !open);
       } else {
         selectOnly(key);
-        setPanelOpen(true);
+        setDetailsOpen(true);
       }
     },
     [selected, selectOnly],
@@ -814,7 +816,7 @@ export default function App() {
     (key: string) => {
       setSearchOpen(false);
       selectOnly(key);
-      setPanelOpen(true);
+      setDetailsOpen(true);
       focusOn(key);
     },
     [selectOnly, focusOn],
@@ -1080,7 +1082,7 @@ export default function App() {
 
   const openChat = useCallback(() => {
     setChatOpen(true);
-    setPanelOpen(false);
+    setDetailsOpen(false);
   }, []);
 
   const addChatMapPoint = useCallback((world: Vec) => {
@@ -1092,7 +1094,7 @@ export default function App() {
       },
     }));
     setChatOpen(true);
-    setPanelOpen(false);
+    setDetailsOpen(false);
   }, []);
 
   const selectedNoteIDs = useMemo(() => {
@@ -1177,7 +1179,7 @@ export default function App() {
       const key = noteNodeKey(noteID);
       setNowOpen(false);
       selectOnly(key);
-      setPanelOpen(true);
+      setDetailsOpen(true);
       focusOn(key);
     },
     [selectOnly, focusOn],
@@ -1340,7 +1342,7 @@ export default function App() {
       selected,
       viewport,
       size: canvasSize,
-      rightInset: panelOpen ? PANEL_WIDTH : 0,
+      rightInset: chatOpen ? CHAT_WIDTH : 0,
     },
     {
       onSelect: selectOnly,
@@ -1353,8 +1355,8 @@ export default function App() {
         void load();
       },
       onClose: () => {
-        if (panelOpen) {
-          setPanelOpen(false);
+        if (detailsOpen) {
+          setDetailsOpen(false);
           return;
         }
         selectOnly(null);
@@ -1400,6 +1402,12 @@ export default function App() {
       onPreviewBody: startPreviewBody,
     },
   );
+
+  const detailTree = useMemo(
+    () => (index && selected ? buildDetailTree(index, selected) : null),
+    [index, selected],
+  );
+  const selectedPosition = selected ? positions.get(selected) : undefined;
 
   const selectedTitle = useMemo(() => {
     if (!index || !selected) return null;
@@ -1521,7 +1529,7 @@ export default function App() {
             onViewportChange={setViewport}
             onResize={setCanvasSize}
             selected={selected}
-            rightInset={panelOpen || chatOpen ? PANEL_WIDTH : 0}
+            rightInset={chatOpen ? CHAT_WIDTH : 0}
             selectedKeys={selectedKeys}
             onSelect={selectOnly}
             onBackgroundClick={clearSelectionNow}
@@ -1537,13 +1545,15 @@ export default function App() {
             <CircularProgress size={28} />
           </Box>
         )}
-        {index && panelOpen && selected && !chatOpen && (
-          <NodeDrawer
+        {index && detailsOpen && selected && !chatOpen && detailTree && selectedPosition && (
+          <DetailChildren
             index={index}
-            selected={selected}
-            pinned={selected ? pinned.has(selected) : false}
+            tree={detailTree}
+            rootPos={selectedPosition}
+            viewport={viewport}
+            onViewportChange={setViewport}
+            pinned={pinned.has(selected)}
             executionVersion={executionVersion + syncVersion}
-            onClose={() => setPanelOpen(false)}
             actions={{
               busy,
               onAttach: (noteID, files) => {
@@ -1615,7 +1625,7 @@ export default function App() {
           </Alert>
         )}
         {/* Bottom bars overlay the canvas: opening search/palette/rename/tags
-            must never resize the map (same rule as the detail panel). */}
+            must never resize the map. */}
         <Box
           sx={{
             position: "absolute",
@@ -1734,7 +1744,7 @@ export default function App() {
           void load().then(() => {
             const key = nodeKey(attachmentRef(attachment.id));
             selectOnly(key);
-            setPanelOpen(true);
+            setDetailsOpen(true);
           });
         }}
         onClose={() => setLinkForNote(null)}
@@ -1749,7 +1759,7 @@ export default function App() {
           void load().then(() => {
             const key = nodeKey(attachmentRef(saved.id));
             selectOnly(key);
-            setPanelOpen(true);
+            setDetailsOpen(true);
           });
         }}
         onClose={() => setDrawingFor(null)}

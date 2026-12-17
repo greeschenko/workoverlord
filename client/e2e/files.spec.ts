@@ -40,7 +40,9 @@ async function listAttachments(api: Parameters<typeof createNote>[0], noteID: st
 }
 
 function row(page: import("@playwright/test").Page, filename: string) {
-  return page.locator(".MuiListItem-root").filter({ hasText: filename });
+  return page
+    .locator('[data-testid="detail-children"] [data-detail-kind="attachment"]')
+    .filter({ hasText: filename });
 }
 
 test.describe("attachments: upload, preview, link, focus, drop", () => {
@@ -89,11 +91,11 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
     expect(content.status()).toBe(200);
   });
 
-  test("the panel lists an image attachment with its thumbnail", async ({ page, api }) => {
+  test("detail children list an image attachment with its thumbnail", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, owner.title);
-    await expect(page.getByTestId("node-panel")).toContainText("ATTACHMENTS (1)");
-    await expect(page.getByTestId("node-panel").locator(`img[alt="${png.filename}"]`)).toBeVisible();
+    await expect(page.getByTestId("detail-children")).toContainText("ATTACHMENTS (1)");
+    await expect(page.getByTestId("detail-children").locator(`img[alt="${png.filename}"]`)).toBeVisible();
 
     const snap = await graph(api);
     const stored = snap.attachments.find((a) => a.id === png.id);
@@ -111,10 +113,10 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
     await expect
       .poll(async () => (await listAttachments(api, owner.id)).length)
       .toBe(2);
-    // The upload selects the new file node; the owner panel is one search away.
+    // The upload selects the new file node; the owner details are one search away.
     await expect(page.getByTestId("panel-title")).toHaveText(`${P}-ui-upload.png`);
     await selectBySearch(page, owner.title);
-    await expect(page.getByTestId("node-panel")).toContainText("ATTACHMENTS (2)");
+    await expect(page.getByTestId("detail-children")).toContainText("ATTACHMENTS (2)");
   });
 
   test("identical bytes dedupe to one content-addressed blob", async ({ api }) => {
@@ -197,7 +199,7 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
         );
       })
       .toBe(true);
-    await expect(page.getByTestId("node-panel")).toContainText("linked");
+    await expect(page.getByTestId("detail-children")).toContainText("linked");
 
     await row(page, png.filename).getByRole("button", { name: "unlink" }).click();
     await expect

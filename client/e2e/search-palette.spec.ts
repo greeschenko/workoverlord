@@ -44,7 +44,7 @@ test.describe("search and command palette", () => {
     await cleanupPrefix(api, P);
   });
 
-  test("search by title shows type and tags, then opens the panel", async ({ page }) => {
+  test("search by title shows type and tags, then opens detail children", async ({ page }) => {
     await openApp(page);
     await openSearch(page, alpha.title);
     const item = page.getByTestId("picker-item").filter({ hasText: alpha.title }).first();
@@ -53,7 +53,7 @@ test.describe("search and command palette", () => {
     await item.click();
     await expect(page.getByTestId("status-title")).toHaveText(alpha.title);
     await expect(page.getByTestId("panel-title")).toHaveText(alpha.title);
-    await expect(page.getByTestId("panel-tags")).toContainText("#red");
+    await expect(page.getByTestId("detail-children")).toContainText("#red");
   });
 
   test("search matches tags", async ({ page }) => {
@@ -62,16 +62,16 @@ test.describe("search and command palette", () => {
     const item = page.getByTestId("picker-item").filter({ hasText: alpha.title }).first();
     await expect(item).toBeVisible();
     await item.click();
-    await expect(page.getByTestId("panel-tags")).toContainText("#red");
+    await expect(page.getByTestId("detail-children")).toContainText("#red");
   });
 
-  test("search matches files and opens the file panel", async ({ page }) => {
+  test("search matches files and opens the file detail children", async ({ page }) => {
     await openApp(page);
     await openSearch(page, file.filename);
     await pick(page, file.filename);
     await expect(page.getByTestId("panel-title")).toHaveText(file.filename);
-    await expect(page.getByTestId("node-panel")).toContainText("mime");
-    await expect(page.getByTestId("node-panel")).toContainText("text/plain");
+    await expect(page.getByTestId("detail-children")).toContainText("mime");
+    await expect(page.getByTestId("detail-children")).toContainText("text/plain");
   });
 
   test("search with no matches stays open and Esc closes it", async ({ page }) => {
@@ -86,7 +86,7 @@ test.describe("search and command palette", () => {
   test("Esc restores the selection that was active before search", async ({ page }) => {
     await openApp(page);
     await selectBySearch(page, alpha.title);
-    await page.keyboard.press("Escape"); // close the panel, keep the selection
+    await page.keyboard.press("Escape"); // close details, keep the selection
     await expect(page.getByTestId("status-title")).toHaveText(alpha.title);
 
     await openSearch(page, beta.title);
@@ -110,7 +110,7 @@ test.describe("search and command palette", () => {
   test("the palette filters and runs a command", async ({ page, api }) => {
     await openApp(page);
     await selectBySearch(page, beta.title);
-    await page.keyboard.press("Escape"); // palette needs the panel out of the way, selection stays
+    await page.keyboard.press("Escape"); // palette needs details out of the way, selection stays
     await openPalette(page, "rename");
     await expect(page.getByTestId("picker-item").filter({ hasText: "Rename note" })).toBeVisible();
     await pick(page, "Rename note");

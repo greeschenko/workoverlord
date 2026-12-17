@@ -83,9 +83,9 @@ export const COMMANDS: AppCommand[] = [
   },
   {
     id: "panel",
-    label: "Toggle details",
+    label: "Toggle detail children",
     keys: "Space",
-    keywords: ["sidebar", "panel", "info"],
+    keywords: ["details", "pseudo", "children", "state", "panel", "info"],
     run: (ctx) => ctx.togglePanel(),
   },
   {

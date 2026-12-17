@@ -13,7 +13,7 @@ interface Props {
 }
 
 // "/" search: the same list contract as the palette, but confirm opens the
-// detail panel and centres the node on the map.
+// detail pseudo-children and centres the node on the map.
 export function SearchBar({ open, items, onPreview, onConfirm, onClose, onMatches }: Props) {
   const visibleRef = useRef<PickerItem[]>([]);
   const activeRef = useRef<PickerItem | null>(null);

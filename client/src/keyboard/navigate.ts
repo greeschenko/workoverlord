@@ -63,7 +63,7 @@ export function navNodes(index: GraphIndex, positions: Map<string, Vec>): NavNod
 // initialNodeKey picks where the very first hjkl lands when nothing is
 // selected. On large maps the globally-first root can be far off-screen, so
 // prefer the visible node nearest the centre of the area not covered by the
-// detail panel. When nothing is visible, fall back to the globally nearest
+// chat overlay. When nothing is visible, fall back to the globally nearest
 // node to that centre (still better than a corner of the map).
 export function initialNodeKey(
   index: GraphIndex,

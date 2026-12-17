@@ -8,7 +8,7 @@ interface Props {
 
 // Formatted, read-only markdown. Rendering is our own escaped HTML (no raw
 // HTML passthrough), so it is safe by construction. Shared by the full preview
-// dialog and the detail panel so both surfaces look the same.
+// dialog and the detail pseudo-children so both surfaces look the same.
 export function MarkdownBody({ body, emptyText = "Empty body" }: Props) {
   const html = body.trim()
     ? renderMarkdownHtml(body)
