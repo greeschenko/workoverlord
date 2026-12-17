@@ -2,6 +2,7 @@ import type { DrawingDocument } from "../drawing/types";
 import type {
   Attachment,
   ChatBootstrap,
+  ChatContext,
   ChatEvent,
   ChatModelRef,
   CanvasNodeInput,
@@ -286,13 +287,16 @@ export const api = {
 
   async chatStream(
     text: string,
+    context: ChatContext,
     onEvent: (event: ChatEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {
+    const hasContext =
+      context.map_point !== undefined || (context.note_ids !== undefined && context.note_ids.length > 0);
     const res = await fetch(`${BASE}/chat/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(hasContext ? { text, context } : { text }),
       signal,
     });
     if (!res.ok) {

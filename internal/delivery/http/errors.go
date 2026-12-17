@@ -100,6 +100,8 @@ func mapError(err error) (int, string, string) {
 		return http.StatusServiceUnavailable, "chat_unavailable", err.Error()
 	case errors.Is(err, domain.ErrChatBusy):
 		return http.StatusConflict, "chat_busy", err.Error()
+	case errors.Is(err, domain.ErrInvalidChatContext):
+		return http.StatusBadRequest, "invalid_chat_context", err.Error()
 	default:
 		return http.StatusInternalServerError, "internal", err.Error()
 	}

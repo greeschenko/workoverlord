@@ -74,6 +74,9 @@ func WithAgentTier(tier domain.AITier) Option {
 	return func(s *Services) {
 		if tier.Valid() {
 			s.Agent.tier = tier
+			if s.Chat != nil {
+				s.Chat.tier = tier
+			}
 		}
 	}
 }
@@ -115,7 +118,7 @@ func New(store repository.Store, blobs repository.BlobStore, opts ...Option) *Se
 		Goals:       &GoalService{store: store, now: func() time.Time { return time.Now().UTC() }},
 		Backup:      &BackupService{store: store, blobs: blobs, now: func() time.Time { return time.Now().UTC() }},
 		Export:      newExportService(store, blobs),
-		Chat:        &ChatService{},
+		Chat:        &ChatService{store: store, tier: domain.AITierCloud},
 	}
 	svc.Agent = &AgentService{store: store, svc: svc, tier: domain.AITierCloud, writeEnabled: true}
 	// NoteService auto-materializes instances when a task template carries a

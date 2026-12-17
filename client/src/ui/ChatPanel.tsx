@@ -15,7 +15,9 @@ import StopCircleIcon from "@mui/icons-material/StopCircle";
 import { api } from "../api/client";
 import type {
   ChatBootstrap,
+  ChatContext,
   ChatEvent,
+  ChatMapPoint,
   ChatMessage,
   ChatModelRef,
   ChatPermission,
@@ -23,9 +25,23 @@ import type {
 } from "../api/types";
 import { MarkdownBody } from "./MarkdownBody";
 
+export interface ChatDraftContext {
+  mapPoint: ChatMapPoint | null;
+  noteIDs: string[];
+}
+
+export function emptyChatContext(): ChatDraftContext {
+  return { mapPoint: null, noteIDs: [] };
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
+  context: ChatDraftContext;
+  onContextChange: (next: ChatDraftContext) => void;
+  /** Current selected note ids (selection/subtree); Attach selection uses these. */
+  selectedNoteIDs: string[];
+  noteTitles: Map<string, string>;
 }
 
 interface ModelOption {
@@ -106,7 +122,14 @@ function MessageView({ message }: { message: ChatMessage }) {
 // Right-hand chat panel backed by one persistent OpenCode session in a
 // dedicated workspace. OpenCode handles the model/tool loop; WorkOverlord only
 // proxies messages/events and keeps the workspace configured for its MCP tools.
-export function ChatPanel({ open, onClose }: Props) {
+export function ChatPanel({
+  open,
+  onClose,
+  context,
+  onContextChange,
+  selectedNoteIDs,
+  noteTitles,
+}: Props) {
   const [bootstrap, setBootstrap] = useState<ChatBootstrap | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +140,8 @@ export function ChatPanel({ open, onClose }: Props) {
   const [streamText, setStreamText] = useState("");
   const [streamTools, setStreamTools] = useState<ChatTool[]>([]);
   const [permission, setPermission] = useState<ChatPermission | null>(null);
+  const [addingIDs, setAddingIDs] = useState(false);
+  const [idsInput, setIDsInput] = useState("");
   const streamTextRef = useRef("");
   const streamToolsRef = useRef<ChatTool[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +187,8 @@ export function ChatPanel({ open, onClose }: Props) {
     setInput("");
     setSending(false);
     setError(null);
+    setAddingIDs(false);
+    setIDsInput("");
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -220,10 +247,14 @@ export function ChatPanel({ open, onClose }: Props) {
     streamToolsRef.current = [];
     setStreamText("");
     setStreamTools([]);
+    const payload: ChatContext = {};
+    if (context.mapPoint) payload.map_point = context.mapPoint;
+    if (context.noteIDs.length > 0) payload.note_ids = context.noteIDs;
+    onContextChange(emptyChatContext());
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await api.chatStream(text, (event: ChatEvent) => {
+      await api.chatStream(text, payload, (event: ChatEvent) => {
         if (!mountedRef.current) return;
         if (event.type === "delta" && event.text) {
           streamTextRef.current += event.text;
@@ -283,6 +314,34 @@ export function ChatPanel({ open, onClose }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const attachSelection = () => {
+    if (selectedNoteIDs.length === 0) return;
+    const next = [...context.noteIDs];
+    for (const id of selectedNoteIDs) {
+      if (!next.includes(id)) next.push(id);
+    }
+    onContextChange({ ...context, noteIDs: next });
+  };
+
+  const addIDs = () => {
+    const ids = idsInput
+      .split(/[\s,]+/)
+      .map((id) => id.trim())
+      .filter(Boolean);
+    if (ids.length === 0) return;
+    const next = [...context.noteIDs];
+    for (const id of ids) {
+      if (!next.includes(id)) next.push(id);
+    }
+    onContextChange({ ...context, noteIDs: next });
+    setIDsInput("");
+    setAddingIDs(false);
+  };
+
+  const removeNote = (id: string) => {
+    onContextChange({ ...context, noteIDs: context.noteIDs.filter((noteID) => noteID !== id) });
   };
 
   if (!open) return null;
@@ -405,6 +464,82 @@ export function ChatPanel({ open, onClose }: Props) {
               </Box>
             )}
           </Box>
+
+          {available && (
+            <Box
+              data-testid="chat-context"
+              sx={{
+                px: 1.5,
+                py: 1,
+                borderTop: 1,
+                borderColor: "divider",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: 0.75,
+              }}
+            >
+              {context.mapPoint && (
+                <Chip
+                  size="small"
+                  data-testid="chat-context-point"
+                  label={`📍 Map point (${context.mapPoint.x.toFixed(2)}, ${context.mapPoint.y.toFixed(2)})`}
+                  onDelete={() => onContextChange({ ...context, mapPoint: null })}
+                  sx={{ fontFamily: "monospace" }}
+                />
+              )}
+              {context.noteIDs.map((id) => (
+                <Chip
+                  key={id}
+                  size="small"
+                  data-testid="chat-context-note"
+                  title={`Note id: ${id}`}
+                  label={`Note: ${noteTitles.get(id) ?? id}`}
+                  onDelete={() => removeNote(id)}
+                  sx={{ maxWidth: 320 }}
+                />
+              ))}
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={attachSelection}
+                disabled={sending || selectedNoteIDs.length === 0}
+                data-testid="chat-attach-selection"
+              >
+                Attach selection
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setAddingIDs((v) => !v)}
+                disabled={sending}
+                data-testid="chat-add-ids"
+              >
+                Add IDs…
+              </Button>
+              {addingIDs && (
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, width: "100%" }}>
+                  <TextField
+                    size="small"
+                    fullWidth
+                    placeholder="note ids (comma, space or newline separated)"
+                    value={idsInput}
+                    onChange={(event) => setIDsInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addIDs();
+                      }
+                    }}
+                    slotProps={{ htmlInput: { "data-testid": "chat-ids-input" } }}
+                  />
+                  <Button size="small" variant="contained" onClick={addIDs} data-testid="chat-ids-add">
+                    Add
+                  </Button>
+                </Box>
+              )}
+            </Box>
+          )}
 
           {permission && (
             <Alert

@@ -28,6 +28,8 @@ interface Props {
   onTogglePanel: (key: string) => void;
   /** Files dropped on the canvas; ref is the node under the cursor, if any. */
   onDropFiles: (ref: NodeRef | null, files: File[]) => void;
+  /** Ctrl/Cmd + left click: hand world coordinates to the chat composer. */
+  onMapPoint?: (world: Vec) => void;
 }
 
 type Drag =
@@ -59,6 +61,7 @@ export function CanvasView({
   onMove,
   onTogglePanel,
   onDropFiles,
+  onMapPoint,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -236,6 +239,14 @@ export function CanvasView({
   const onPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     const screen = localPoint(e);
     const world = screenToWorld(viewport, screen);
+    // Ctrl/Cmd + primary click captures a world point for the chat without
+    // selecting, dragging or panning the map.
+    if (e.button === 0 && (e.ctrlKey || e.metaKey) && onMapPoint) {
+      e.preventDefault();
+      e.stopPropagation();
+      onMapPoint(world);
+      return;
+    }
     const hit = hitTest(world);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (hit) {
@@ -378,6 +389,9 @@ export function CanvasView({
         onPointerCancel={onPointerUp}
         onPointerLeave={() => setHover(null)}
         onDoubleClick={onDoubleClick}
+        onContextMenu={(e) => {
+          if (e.ctrlKey || e.metaKey) e.preventDefault();
+        }}
       />
       {dragOver && (
         <div

@@ -942,6 +942,29 @@ green with its own TDD red phase before the next begins.
   124/124, plus real OpenCode smoke: bootstrap/model list and a streamed MCP
   tool call (`workoverlord_search_notes`).
 
+### Stage 34.1 — Chat context: map point + notes/IDs ✅ (done)
+
+- **Ctrl/Cmd + click map**: CanvasView captures world coordinates before
+  selection/drag logic, always opens the chat and stores exactly one map point
+  (a later Ctrl+click replaces it); the map's own selection/drag behavior is
+  unchanged.
+- **Context chips**: composer shows `📍 Map point (x, y)` and `Note: title`
+  chips with remove buttons; **Attach selection** adds selected note nodes
+  (including `V` subtree), **Add IDs…** accepts comma/space/newline-separated
+  ids, deduped.
+- **Prompt context**: `/api/v1/chat/messages` accepts `context.map_point` and
+  `context.note_ids`; `ChatService.ComposePrompt` validates finite coordinates,
+  resolves note ids and formats a server-authored context block
+  (`id/title/type`) before the user message, so the agent fetches details via
+  MCP `get_note`.
+- **Privacy**: note ids are pruned with `AllowsAI` on the same tier as MCP
+  (default public); private/unknown notes are silently omitted. Chips clear
+  after Send.
+- **Tests**: ComposePrompt context/privacy/NaN + HTTP context test + Playwright
+  Ctrl+click/one-point/chips/payload test. Acceptance **125**, Vitest **146**.
+- **Verified**: `make acceptance` 125/125, `tsc`, Vitest 146, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.8.1 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

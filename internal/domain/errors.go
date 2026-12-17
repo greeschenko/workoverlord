@@ -43,4 +43,5 @@ var (
 	ErrPreviewUnavailable = errors.New("link preview is unavailable")
 	ErrChatUnavailable    = errors.New("chat is unavailable")
 	ErrChatBusy           = errors.New("chat is busy")
+	ErrInvalidChatContext = errors.New("invalid chat context")
 )

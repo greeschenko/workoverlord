@@ -1277,6 +1277,20 @@ app use OpenCode as its single agent runtime through MCP.
       146 Vitest)
 - [x] Verified with real OpenCode: bootstrap/models + streamed MCP tool call
 
+## Stage 34.1 — Chat context: map point + notes/IDs ✅ done
+
+- [x] `Ctrl/Cmd + click` captures a world coordinate, opens chat and keeps one
+      replaceable map point; no selection/drag/pan side effects
+- [x] Composer context chips: map point, `Attach selection`, `Add IDs…`
+      (comma/space/newline), dedupe, remove, clear after Send
+- [x] `/api/v1/chat/messages` accepts `context.map_point` / `context.note_ids`
+- [x] `ChatService.ComposePrompt`: finite coordinate check, visible note
+      resolution via `AllowsAI` tier, context block with id/title/type
+- [x] Tests: ComposePrompt privacy/NaN, HTTP context payload, Playwright
+      Ctrl+click + chips + captured `context` payload
+- [x] Verified: `make acceptance` 125/125, `tsc`, Vitest 146,
+      `go test`/`vet`/`gofmt`
+
 ## Backlog / decisions
 
 ### Resolved

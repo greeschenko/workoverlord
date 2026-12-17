@@ -237,6 +237,16 @@ export interface ChatBootstrap {
   messages: ChatMessage[];
 }
 
+export interface ChatMapPoint {
+  x: number;
+  y: number;
+}
+
+export interface ChatContext {
+  map_point?: ChatMapPoint;
+  note_ids?: string[];
+}
+
 export interface ChatEvent {
   type: "delta" | "tool" | "permission" | "done" | "error";
   text?: string;

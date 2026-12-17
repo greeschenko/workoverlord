@@ -65,7 +65,7 @@ func TestChatHTTPBootstrapAndModel(t *testing.T) {
 
 func TestChatHTTPMessagesStream(t *testing.T) {
 	h := newChatHTTP(t)
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/chat/messages", strings.NewReader(`{"text":"map"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/chat/messages", strings.NewReader(`{"text":"map","context":{"map_point":{"x":1,"y":2}}}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -73,7 +73,7 @@ func TestChatHTTPMessagesStream(t *testing.T) {
 		t.Fatalf("stream: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"event: delta", `"text":"echo map"`, "event: tool", `"name":"search_notes"`, "event: done"} {
+	for _, want := range []string{"event: delta", "Map point (world coordinates): x=1.00, y=2.00", "User message:", "event: tool", `"name":"search_notes"`, "event: done"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in stream:\n%s", want, body)
 		}

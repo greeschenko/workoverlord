@@ -55,6 +55,19 @@ type ChatPermission struct {
 	Resources []string `json:"resources,omitempty"`
 }
 
+// ChatMapPoint is a world coordinate attached from the map.
+type ChatMapPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// ChatContext carries optional UI-supplied context for one chat message.
+// The application resolves/prunes note ids against the active privacy tier.
+type ChatContext struct {
+	MapPoint *ChatMapPoint `json:"map_point,omitempty"`
+	NoteIDs  []string      `json:"note_ids,omitempty"`
+}
+
 // ChatEvent is the normalized stream event sent to the web chat client.
 type ChatEvent struct {
 	Type       string          `json:"type"` // delta | tool | permission | done | error

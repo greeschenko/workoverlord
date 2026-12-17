@@ -251,7 +251,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **124
+(the embedded SPA, a throwaway database, port 8791). The suite is now **125
 tests** across eighteen specs:
 
 | Spec | Covers |
@@ -265,7 +265,7 @@ tests** across eighteen specs:
 | `canvas-pointer` | click/background click, node drag, background pan, double-click panel, visual-selection drag |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
-| `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply and tool cards |
+| `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply/tool cards, Ctrl+click map point and selected/ID note context |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
@@ -390,7 +390,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 124 real-browser tests against the compiled binary
+make acceptance       # 125 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/layout`
@@ -635,7 +635,18 @@ The Go backend proxies sessions, messages, streaming events, model selection,
 interrupt and permission replies through `/api/v1/chat/*`; it never exposes the
 OpenCode server port to the browser. The right-side chat panel loads the
 session history, lets you choose a model, streams replies with tool cards and
-supports Stop/Allow/Reject. OpenCode uses its own global provider/model/auth
+supports Stop/Allow/Reject.
+
+**Chat context:** `Ctrl/Cmd + left click` on the map always opens the chat and
+attaches one world-coordinate point (`Context provided from WorkOverlord: Map
+point ...`); a later Ctrl+click replaces it. The composer can also attach the
+current selection's notes (**Attach selection**) or a comma/space/newline list
+of note ids (**Add IDs…**). The message payload carries `context.map_point` and
+`context.note_ids`; `ChatService` formats them into the prompt as
+`id/title/type` lines so the agent can call `get_note` itself. Note ids are
+filtered with the same `AllowsAI` tier as MCP (default public): private or
+unknown notes are silently omitted, never leaking titles. Context chips clear
+after sending. OpenCode uses its own global provider/model/auth
 configuration. Legacy in-app AI proposals (Ollama/OpenAI proposal pipeline) were
 removed; all agent work now goes through OpenCode + MCP.
 
@@ -762,7 +773,9 @@ HTTP/MCP writes immediately with a live indicator, silent refresh and a 2s
 fallback poll while reconnecting (127 acceptance tests). Stage 34 (done):
 removed the legacy AI proposals layer and added the embedded OpenCode chat —
 managed workspace/agent, one session per workspace, model picker, streaming UI
-and MCP-focused permissions (124 acceptance tests).
+and MCP-focused permissions. Stage 34.1 (done): chat context — Ctrl+click map
+point, Attach selection and Add IDs chips formatted into the prompt with
+privacy filtering (125 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

@@ -82,7 +82,8 @@ func (s *Server) chatPermission(w http.ResponseWriter, r *http.Request) {
 // /api/v1/chat/stop (which interrupts the OpenCode session).
 func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Text string `json:"text"`
+		Text    string                  `json:"text"`
+		Context *repository.ChatContext `json:"context"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in); err != nil {
 		writeError(w, invalidRichBody(err))
@@ -91,6 +92,15 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 	text := strings.TrimSpace(in.Text)
 	if text == "" {
 		writeError(w, invalidRichBody(fmt.Errorf("message text is required")))
+		return
+	}
+	context := repository.ChatContext{}
+	if in.Context != nil {
+		context = *in.Context
+	}
+	fullText, err := s.svc.Chat.ComposePrompt(r.Context(), text, context)
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 	flusher, ok := w.(http.Flusher)
@@ -108,7 +118,7 @@ func (s *Server) chatMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	flusher.Flush()
 
-	err := s.svc.Chat.Prompt(r.Context(), text, func(ev repository.ChatEvent) {
+	err = s.svc.Chat.PromptPrepared(r.Context(), fullText, func(ev repository.ChatEvent) {
 		payload, err := json.Marshal(ev)
 		if err != nil {
 			return

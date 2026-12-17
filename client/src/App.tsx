@@ -37,7 +37,7 @@ import { CommandBar } from "./ui/CommandBar";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
 import { DrawingDialog } from "./ui/DrawingDialog";
-import { ChatPanel } from "./ui/ChatPanel";
+import { ChatPanel, emptyChatContext, type ChatDraftContext } from "./ui/ChatPanel";
 import { ImportDialog } from "./ui/ImportDialog";
 import { LinkDialog } from "./ui/LinkDialog";
 import { Lightbox } from "./ui/Lightbox";
@@ -117,6 +117,7 @@ export default function App() {
   const [nowGoalID, setNowGoalID] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatContext, setChatContext] = useState<ChatDraftContext>(emptyChatContext);
   const [linkForNote, setLinkForNote] = useState<string | null>(null);
   const [drawingFor, setDrawingFor] = useState<{ noteID: string; attachmentID?: string } | null>(null);
   const [confirmConvertFor, setConfirmConvertFor] = useState<string | null>(null);
@@ -1082,6 +1083,35 @@ export default function App() {
     setPanelOpen(false);
   }, []);
 
+  const addChatMapPoint = useCallback((world: Vec) => {
+    setChatContext((prev) => ({
+      ...prev,
+      mapPoint: {
+        x: Math.round(world.x * 100) / 100,
+        y: Math.round(world.y * 100) / 100,
+      },
+    }));
+    setChatOpen(true);
+    setPanelOpen(false);
+  }, []);
+
+  const selectedNoteIDs = useMemo(() => {
+    const out: string[] = [];
+    for (const key of selectedKeys) {
+      const ref = parseNodeKey(key);
+      if (ref.kind === "note") out.push(ref.id);
+    }
+    return out;
+  }, [selectedKeys]);
+
+  const noteTitles = useMemo(() => {
+    const titles = new Map<string, string>();
+    if (index) {
+      for (const [id, note] of index.notes) titles.set(id, note.title);
+    }
+    return titles;
+  }, [index]);
+
   const openNow = useCallback(() => {
     setNowGoalID(null);
     setNowOpen(true);
@@ -1500,6 +1530,7 @@ export default function App() {
             }}
             onTogglePanel={togglePanelFor}
             onDropFiles={handleDrop}
+            onMapPoint={addChatMapPoint}
           />
         ) : (
           <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}>
@@ -1565,7 +1596,14 @@ export default function App() {
             }}
           />
         )}
-        <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} />
+        <ChatPanel
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          context={chatContext}
+          onContextChange={setChatContext}
+          selectedNoteIDs={selectedNoteIDs}
+          noteTitles={noteTitles}
+        />
         {error && (
           <Alert
             severity="error"

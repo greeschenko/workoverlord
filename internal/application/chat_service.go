@@ -3,6 +3,8 @@ package application
 import (
 	"context"
 	"fmt"
+	"math"
+	"strings"
 	"sync"
 
 	"workoverlord/internal/domain"
@@ -23,6 +25,8 @@ type ChatBootstrap struct {
 // and process details live behind repository.ChatBackend.
 type ChatService struct {
 	backend repository.ChatBackend
+	store   repository.Store
+	tier    domain.AITier
 	prompt  sync.Mutex
 }
 
@@ -74,7 +78,62 @@ func (s *ChatService) Bootstrap(ctx context.Context) (*ChatBootstrap, error) {
 	return out, nil
 }
 
-func (s *ChatService) Prompt(ctx context.Context, text string, emit func(repository.ChatEvent)) error {
+const maxChatContextNotes = 100
+
+// ComposePrompt validates optional map/note context and prepends the
+// server-authored context block to the user's message. Note ids are resolved
+// through the store and silently pruned with the same AllowsAI tier used by
+// MCP; unknown or hidden notes never enter the model prompt.
+func (s *ChatService) ComposePrompt(ctx context.Context, text string, in repository.ChatContext) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", fmt.Errorf("message text is required")
+	}
+	var lines []string
+	if in.MapPoint != nil {
+		if math.IsNaN(in.MapPoint.X) || math.IsNaN(in.MapPoint.Y) ||
+			math.IsInf(in.MapPoint.X, 0) || math.IsInf(in.MapPoint.Y, 0) {
+			return "", fmt.Errorf("%w: map point coordinates must be finite", domain.ErrInvalidChatContext)
+		}
+		lines = append(lines, fmt.Sprintf("- Map point (world coordinates): x=%.2f, y=%.2f", in.MapPoint.X, in.MapPoint.Y))
+	}
+	seen := map[string]bool{}
+	count := 0
+	for _, raw := range in.NoteIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] || count >= maxChatContextNotes {
+			continue
+		}
+		seen[id] = true
+		if s.store == nil {
+			continue
+		}
+		n, err := s.store.Get(ctx, id)
+		if err != nil || n == nil || n.IsDeleted() || !n.Privacy.AllowsAI(s.tier) {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("- Note: id=%s, title=%q, type=%s", n.ID, n.Title, n.Type))
+		count++
+	}
+	if len(lines) == 0 {
+		return text, nil
+	}
+	return "Context provided from WorkOverlord:\n" + strings.Join(lines, "\n") +
+		"\n\nUser message:\n" + text, nil
+}
+
+// Prompt composes context and runs one prompt behind the single-flight guard.
+func (s *ChatService) Prompt(ctx context.Context, text string, in repository.ChatContext, emit func(repository.ChatEvent)) error {
+	full, err := s.ComposePrompt(ctx, text, in)
+	if err != nil {
+		return err
+	}
+	return s.PromptPrepared(ctx, full, emit)
+}
+
+// PromptPrepared streams an already-composed prompt. The HTTP handler uses
+// ComposePrompt first so validation errors can be returned before SSE headers.
+func (s *ChatService) PromptPrepared(ctx context.Context, fullText string, emit func(repository.ChatEvent)) error {
 	if s.backend == nil {
 		return fmt.Errorf("%w: chat backend is not configured", domain.ErrChatUnavailable)
 	}
@@ -82,7 +141,7 @@ func (s *ChatService) Prompt(ctx context.Context, text string, emit func(reposit
 		return fmt.Errorf("%w: a reply is already in progress", domain.ErrChatBusy)
 	}
 	defer s.prompt.Unlock()
-	return s.backend.Prompt(ctx, text, emit)
+	return s.backend.Prompt(ctx, fullText, emit)
 }
 
 func (s *ChatService) Stop(ctx context.Context) error {
