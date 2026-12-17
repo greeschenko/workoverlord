@@ -59,7 +59,7 @@ before implementation.
 - [x] Blob garbage collection with reference counting — built in Stage 8
 - [x] EXIF/GPS metadata scrub for uploaded media — built in Stage 8 (scrub runs
       at upload for every format we can walk, regardless of privacy tier; the
-      tier only ever prunes what AI may *see*, it does not justify storing
+      tier only ever prunes what an agent may *see*, it does not justify storing
       GPS at rest)
 - [ ] Resumable chunked uploads for very large files
 - [ ] S3-compatible `BlobStore` adapter (same port)
@@ -225,7 +225,11 @@ before implementation.
   /api/v1/notes/{id}/executions/end` (body `{status, effort_min}`), `POST
   /api/v1/executions/{id}/reopen`.
 
-## Stage 5 — AI proposals + privacy
+## Stage 5 — AI proposals + privacy (removed in Stage 34)
+
+> Historical note: the proposal pipeline and providers from this stage were
+> removed in Stage 34. Only the `AITier`/`PrivacyScope.AllowsAI` privacy
+> boundary remains, shared by MCP and OpenCode chat context.
 
 - [x] Red: proposal validation tests (AI proposal passes same domain
       invariants as human input; rejected proposals leave state untouched)
@@ -949,8 +953,8 @@ binary and a real browser — not just unit-level rules.
 - [x] `files`: hidden-input upload, content-addressed dedupe, image/video/
       generic lightboxes, focus, link/unlink, drop upload
 - [x] `api-contract`: snapshot/etag, validation error codes, relation errors,
-      filters/soft delete/restore, search, `/now` read-only, AI privacy,
-      Range/GC, node-scoped graph endpoints
+      filters/soft delete/restore, search, `/now` read-only, privacy
+      filtering, Range/GC, node-scoped graph endpoints
 - [x] `persistence`: F5 keeps edits, client undo clears, a second process on
       the same DB serves the data
 - [x] Verified: `make acceptance` **88/88** (~30 s); `tsc`, Vitest 118,
@@ -1004,7 +1008,7 @@ platform, produced only from a tested commit.
   later stage, not a hidden requirement.
 - The release is gated on the full acceptance suite, not just Go tests.
 
-## Stage 24 — README audit, screenshots, AI TODO ✅ done
+## Stage 24 — README audit, screenshots, AI TODO ✅ done (AI TODO removed in Stage 34)
 
 Purpose: make the public README accurate and visual before wider sharing.
 
@@ -1021,6 +1025,7 @@ Purpose: make the public README accurate and visual before wider sharing.
       with alt text; `docs/screenshots/README.md` documents regeneration
 - [x] README `TODO / Next`: explicit AI integration plan (providers, UI,
       tier preview, contract tests) plus signing/backup/packaging
+      *(historical; superseded by MCP + OpenCode chat in Stage 34)*
 - [x] Verified: `make screenshots`, `make acceptance` 89/89, `tsc`, Vitest 118,
       `make test`, `go vet`, `gofmt`
 
@@ -1063,10 +1068,14 @@ instances and goal-next projection in the client.
 - [x] Tests: 108 acceptance, 139 Vitest, Go replacement endpoint tests
 - [x] Verified: `make acceptance` 108/108, `tsc`, `go vet`, `gofmt`
 
-## Stage 27 — AI proposals + providers ✅ done
+## Stage 27 — AI proposals + providers ✅ done (removed in Stage 34)
 
 Purpose: make the existing privacy-aware proposal pipeline usable with real
 models, while keeping AI read-only and human-applied.
+
+> Historical note: the Ollama/OpenAI/stub providers, env vars, `/api/v1/ai/*`
+> endpoints, UI and tests were removed in Stage 34. The `AllowsAI` privacy
+> boundary remains for MCP and chat context.
 
 ### Checklist
 
@@ -1084,7 +1093,7 @@ models, while keeping AI read-only and human-applied.
 ## Stage 28 — One-click backup ✅ done
 
 Purpose: let a user take a trustworthy copy of all local state before upgrades,
-restores, AI experiments or machine moves.
+restores, agent experiments or machine moves.
 
 ### Checklist
 
@@ -1114,13 +1123,18 @@ sure a published release is actually usable.
       upload-artifact v7, download-artifact v8
 - [x] Release smoke test: published linux asset + SHA256SUMS + `--version`
 - [x] Dependabot for gomod, npm and GitHub Actions
-- [x] Stale AI-provider entries resolved in the backlog
+- [x] Stale AI-provider entries resolved in the backlog (legacy layer later
+      removed in Stage 34)
 - [x] actionlint clean; CI green; `v0.5.1` release smoke-tested
 
-## Stage 30 — Keyboard completeness ✅ done
+## Stage 30 — Keyboard completeness ✅ done (AI proposal UI removed in Stage 34)
 
 Purpose: make every important action usable keyboard-first in Vim style, with
 Tab/click retained as an accessibility fallback.
+
+> Historical note: the AI proposal list and goal/instruction form mentioned
+> below were removed in Stage 34; the same listbox keyboard conventions now
+> apply to the `W` now list and other pickers.
 
 ### Checklist
 
@@ -1128,6 +1142,7 @@ Tab/click retained as an accessibility fallback.
 - [x] `gi` converts task → info with confirmation + undo; `gn` opens goal next
 - [x] `W` now and AI proposal lists: `j`/`k`, `g`/`G`, `Enter`, `Esc`
 - [x] AI proposals: first `Enter` expands details, second applies
+      (removed in Stage 34)
 - [x] Task form normal mode: rows/values/large steps, `Ctrl+Enter`, local `gi`
 - [x] Masked due `YYYY-MM-DDTHH:MM` with `t`/`T`/`w`/`c`
 - [x] Lightbox `h/j/k/l` pan and `+`/`-`/`0` zoom
@@ -1140,7 +1155,8 @@ Tab/click retained as an accessibility fallback.
 - Modals own the keyboard; editable fields keep their own keys, and the form
   normal mode starts only after the dialog opens.
 - No new dependencies: listbox/row navigation is local React state.
-- The AI goal/instruction form is deliberately unchanged in this stage.
+- The AI goal/instruction form was left unchanged in this stage (later
+  removed in Stage 34).
 
 ## Stage 31 — Portable export/import ✅ done
 
@@ -1230,7 +1246,7 @@ relations and canvas positions through a local, privacy-pruned tool surface.
 
 ### Decisions (locked)
 
-- MCP reads use the same `AllowsAI` tier boundary as AI context; default public.
+- MCP reads use the same `AllowsAI` tier boundary as chat context; default public.
 - Deletes are soft and reversible; hidden notes are indistinguishable from
   missing notes.
 - Admin/maintenance and raw blobs are not exposed through MCP.
@@ -1302,29 +1318,14 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] **Duplicate create sentinel**: `domain.ErrDuplicateNote`; the store
       contract returns it on a duplicate id (memory + SQLite adapters, covered
       by the `storetest` conformance suite); HTTP maps it to `409 duplicate_note`.
-- [x] **AI proposal kinds**: `task` proposals are delta merges on an existing
-      task note (nil = leave untouched, exact PATCH semantics); `plan`
-      proposals create a new note, optionally under an existing `part_of`
-      parent. Both validate first; rejected proposals never touch state.
-      Sentinels: `invalid_proposal` → 400, `invalid_ai_tier` → 400,
-      `ai_unavailable` → 503.
-- [x] **AI tier boundary**: the pruning rule is fail-closed —
+- [x] **MCP/chat privacy boundary**: legacy in-app AI proposals and providers
+      were removed in Stage 34. `AITier` / `PrivacyScope.AllowsAI` remains as
+      the fail-closed tier rule shared by MCP and chat context:
       `public` → any tier, `local-ai` → local only, `cloud-forbidden` → no
-      tier, unknown scope → no tier. Context assembly uses the **provider's
-      own tier** (where data physically travels); deleted notes are pruned
-      unconditionally. `GET /api/v1/ai/context?tier=` exposes the pruning.
-- [x] **AI provider port**: `repository.AIClient` (local or cloud, swappable);
-      the deterministic `internal/ai.Stub` is the reference adapter. Stage 27
-      added real Ollama and OpenAI-compatible adapters, env configuration and
-      the proposal UI. No provider configured → generation fails closed;
-      applying never depends on a provider.
+      tier; unknown scope or deleted notes are pruned.
 
 ### Possible future stages (not scheduled yet)
 
-- [x] **Real AI providers** — shipped in Stage 27: Ollama (local),
-      OpenAI-compatible (cloud) and deterministic stub behind
-      `repository.AIClient`, env-configured, with tier-pruned context and
-      proposal review/apply UI.
 - [x] **Portable Markdown/JSON export + import** — shipped in Stage 31:
       human-readable zip with bodies/blobs, JSON graph, merge/overwrite import
       with pre-write conflict validation (raw DB backup remains Stage 28).
@@ -1335,8 +1336,8 @@ app use OpenCode as its single agent runtime through MCP.
 - [ ] **PDF viewer** — local sandboxed preview (low risk, next candidate)
 - [ ] **EPUB/e-books** — deferred concept; reader vs metadata-only is open
 - [ ] **Code signing / notarization**; packaging intentionally low priority
-- [ ] **AI follow-ups** — streaming, token budgeting, provider presets,
-      proposal dismiss/undo
+- [ ] **OpenCode chat follow-ups** — context depth/token budgeting,
+      conversation UX, model presets, driven by real-world use
 - [x] **Blob GC + EXIF/GPS media scrub** — shipped as Stage 8 (`domain.
       GarbageCollect` + admin endpoint + upload-time `media.Scrub`; attachments
-      can enter AI context without carrying GPS)
+      can enter agent/MCP context without carrying GPS)

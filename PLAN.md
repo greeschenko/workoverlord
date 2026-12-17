@@ -91,7 +91,12 @@ green with its own TDD red phase before the next begins.
 - Terminal states (`done`/`cancelled`) are immutable; only `deferred` can
   reopen to `open`. Mistakes are prevented, not papered over.
 
-## Stage 5 — AI proposals + privacy (done)
+## Stage 5 — AI proposals + privacy (done; legacy layer removed in Stage 34)
+
+> Historical note: the proposal pipeline (`Proposal`, `BuildAIContext`,
+> `repository.AIClient`, `/api/v1/ai/*`) and its providers were removed in
+> Stage 34. Only the `AITier`/`PrivacyScope.AllowsAI` privacy boundary remains,
+> and it now governs MCP and OpenCode chat context.
 
 - AI → `Proposal` → application layer → domain validation → state.
   AI never writes state directly. Generation is read-only; applying
@@ -569,8 +574,8 @@ green with its own TDD red phase before the next begins.
   demote guard, privacy), all relation kinds + target pruning + unlink/focus,
   camera navigation + whole/subtree arrange, pointer interaction, position
   mode, attachments (upload/dedupe/lightbox/link/drop), the HTTP contract
-  (snapshot/etag, error codes, filters/restore, search, `/now`, AI privacy,
-  Range/GC) and persistence across reload/process.
+  (snapshot/etag, error codes, filters/restore, search, `/now`, privacy
+  filtering, Range/GC) and persistence across reload/process.
 - **Testability hooks** (no UX change): `data-testid` on status segments,
   panel title/type/privacy/tags/relations, picker list/rows/input, tags bar,
   error banner and map/drop area; camera attributes on the canvas; accessible
@@ -614,7 +619,7 @@ green with its own TDD red phase before the next begins.
 - A release never bypasses tests: formatting, vet, Go tests, client units and
   browser acceptance must all pass before the build matrix starts.
 
-## Stage 24 — README audit, screenshots, AI TODO ✅ (done)
+## Stage 24 — README audit, screenshots, AI TODO ✅ (done; AI TODO removed in Stage 34)
 
 - **Accuracy pass**: fixed duplicated `V` copy, the wrong “Intent” example and
   goal “target date”, the Tauri/mobile claim, `make test` vs `make test-all`,
@@ -627,10 +632,11 @@ green with its own TDD red phase before the next begins.
   body editor — plus an animated `demo.gif` (ffmpeg, optional) under
   `docs/screenshots/`. `make screenshots` regenerates them; the acceptance
   suite is untouched.
-- **AI TODO**: README now has a `TODO / Next` section spelling out the missing
-  AI integration work (real Ollama/OpenAI-compatible providers, proposal review
-  UI, tier/context preview, contract tests) alongside signing, backup/export
-  and packaging.
+- **AI TODO** *(historical; superseded in Stage 34)*: README had a `TODO / Next`
+  section spelling out the missing AI integration work (real Ollama/OpenAI-
+  compatible providers, proposal review UI, tier/context preview, contract
+  tests) alongside signing, backup/export and packaging. Stage 34 removed that
+  legacy pipeline and replaced it with MCP + embedded OpenCode chat.
 - **Verified**: `make screenshots`, `make acceptance` 89/89, `tsc`, Vitest 118,
   Go tests/vet/gofmt.
 
@@ -692,7 +698,11 @@ green with its own TDD red phase before the next begins.
   display unit tests (**139 Vitest**), Go tests for wholesale task replacement.
 - **Verified**: `make acceptance` 108/108, `tsc`, Vitest, Go tests/vet/gofmt.
 
-## Stage 27 — AI proposals + providers ✅ (done)
+## Stage 27 — AI proposals + providers ✅ (done; removed in Stage 34)
+
+> Historical note: all providers, env vars, endpoints, UI and tests in this
+> stage were removed in Stage 34. The `AllowsAI` privacy boundary remains for
+> MCP and chat context.
 
 - **Providers** behind the existing `repository.AIClient`:
   - Ollama (`/api/chat`, JSON mode) for local-first use;
@@ -750,22 +760,27 @@ green with its own TDD red phase before the next begins.
   the workflow itself.
 - **Dependabot**: weekly Go modules, client npm and GitHub Actions updates.
 - **Backlog cleanup**: stale “real AI providers” entries marked resolved
-  (Stage 27); remaining work explicitly lists portable export/import, signing,
-  packaging and AI follow-ups.
+  (Stage 27; the legacy AI layer was removed in Stage 34); remaining work
+  explicitly listed portable export/import, signing and packaging.
 - **Verified**: actionlint clean, CI green on the new action majors, release
   `v0.5.1` published through the smoke-tested workflow.
 
-## Stage 30 — Keyboard completeness ✅ (done)
+## Stage 30 — Keyboard completeness ✅ (done; AI proposal UI removed in Stage 34)
+
+> Historical note: the AI proposal list and goal/instruction form referenced
+> below were removed in Stage 34; the keyboard list conventions now apply to
+> the `W` now list and other pickers.
 
 - **Execution actions**: `x` starts an open work session or finishes it, `X`
   defers and `C` cancels; `executionVersion` refreshes the panel history
   without reloading the graph. `gi` demotes a selected task to info behind a
   reusable asynchronous `ConfirmDialog` (with undo), `gn` opens the selected
   goal's ranked next action.
-- **Ranked lists**: `W` now and AI proposals are real listboxes focused on open
-  — `j`/`k` (or arrows) move, `g`/`G` jump, `Enter` picks/applies, `Esc`
-  closes. AI proposals require `Enter` for details and a second `Enter` to
-  apply, so a read-only preview always precedes a write.
+- **Ranked lists**: `W` now and AI proposals (the latter removed in Stage 34)
+  were real listboxes focused on open — `j`/`k` (or arrows) move, `g`/`G`
+  jump, `Enter` picks/applies, `Esc` closes. AI proposals required `Enter`
+  for details and a second `Enter` to apply, so a read-only preview always
+  preceded a write.
 - **Task form**: form-normal mode (`j`/`k` rows, `h`/`l` values, `H`/`L` larger
   steps, `Ctrl+Enter` save, local `gi` confirmation), masked due input
   (`YYYY-MM-DDTHH:MM`) with `t`/`T`/`w`/`c` quick actions. Native fields remain
@@ -965,7 +980,7 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 125/125, `tsc`, Vitest 146, Go
   tests/vet/gofmt.
 
-## Next stage candidates (after v0.8.1 — not scheduled)
+## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.
 - **EPUB/e-books** — deliberately deferred; metadata/cover or a full reader is
@@ -976,7 +991,7 @@ green with its own TDD red phase before the next begins.
 - **Packaging** — explicitly not a priority: the single downloaded binary with
   data in its directory is the intended workflow.
 - Code signing/notarization and the Tauri desktop wrapper remain deferred;
-  AI follow-ups stay paused by product decision.
+  OpenCode chat / MCP follow-ups stay driven by real-world use.
 
 ## Cross-cutting concerns (deferred until needed)
 
@@ -988,5 +1003,5 @@ green with its own TDD red phase before the next begins.
 
 1. Domain model and business rules first; storage/UI/sync last.
 2. Red phase first for every feature.
-3. AI is an assistant, not the domain.
+3. Agents (MCP / OpenCode chat) are assistants, not the domain.
 4. Same binary runs locally, in Docker, on a VPS, later in the cloud.

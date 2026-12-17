@@ -87,9 +87,9 @@ test("capture README screenshots", async ({ page, request }) => {
   const idea = await createNote(request, {
     title: "Idea: graph search",
     type: "info",
-    tags: ["product", "ai"],
+    tags: ["product", "agent"],
     privacy: "local-ai",
-    body: "Search titles, tags and files.\nThen ask AI for next steps.",
+    body: "Search titles, tags and files.\nThen ask the agent for next steps.",
   });
   const file = await uploadFile(request, docs.id, {
     name: "release-flow.png",

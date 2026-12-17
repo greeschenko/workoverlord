@@ -711,8 +711,9 @@ make vet
 Stage 1 (done): note core + graph API. Stage 1.5 (done): attachments & media.
 Stage 2 (done): scheduler. Stage 2.5a (done): task instances & recurrence.
 Stage 2.5b (done): execution history feeding observed effort + deferral
-pressure into the scheduler. Stage 5 (done): AI proposals + privacy-scoped
-context assembly behind a swappable provider port. Stage 6 (done): full-text
+pressure into the scheduler. Stage 5 (done; legacy AI proposals removed in
+Stage 34): privacy-scoped context boundary behind a swappable provider port.
+Stage 6 (done): full-text
 search — FTS5 recall in the store, ranking as a pure domain rule.
 Stage 7 (done): next action per goal — a derived per-goal projection reusing
 the `/now` ranking rule. Stage 8 (done): blob GC + upload-time EXIF/GPS media
@@ -744,8 +745,9 @@ with deterministic API seeding, per-file cleanup and testable camera state.
 Stage 23 (done): CI + tag-driven GitHub Releases for linux/darwin/windows ×
 amd64/arm64, with checksums and a stamped `--version` (89 acceptance tests).
 Stage 24 (done): README accuracy pass, reproducible screenshots + animated
-tour, and an explicit AI-integration TODO. Stage 25 (done): manual-testing
-fixes — background click clears, visible-start navigation, one-line search
+tour, and an explicit AI-integration TODO (superseded by MCP + OpenCode chat
+in Stage 34). Stage 25 (done): manual-testing fixes — background click clears,
+visible-start navigation, one-line search
 with scrolling, markdown in the panel and node footer type/tags, high-contrast
 editor selection/command line, pinned positions, privacy locks and
 `gp`/`gd`/`gr`/`gf` relation shortcuts (97 acceptance tests). Stage 26 (done):
@@ -757,8 +759,9 @@ apply flow in the client. Stage 28 (done): one-click consistent backup download 
 blobs + manifest) with documented restore. Stage 29 (done): CI/release
 hygiene — current action majors, Dependabot and a published-asset smoke test.
 Stage 30 (done): keyboard completeness — `x/X/C` execution actions, `gi`/`gn`,
-keyboard-ranked `W` and AI lists, a keyboard task form with masked due input,
-and lightbox pan/zoom keys (119 acceptance tests). Stage 31 (done): portable
+keyboard-ranked `W` and AI-proposal lists (AI proposals later removed in
+Stage 34), a keyboard task form with masked due input, and lightbox pan/zoom
+keys (119 acceptance tests). Stage 31 (done): portable
 Markdown/JSON export + conflict-aware import, including a human-readable zip
 with note bodies and attachment blobs (121 acceptance tests). Stage 32 (done):
 typed attachments — web link cards with cached previews, map coordinates with
@@ -773,7 +776,8 @@ HTTP/MCP writes immediately with a live indicator, silent refresh and a 2s
 fallback poll while reconnecting (127 acceptance tests). Stage 34 (done):
 removed the legacy AI proposals layer and added the embedded OpenCode chat —
 managed workspace/agent, one session per workspace, model picker, streaming UI
-and MCP-focused permissions. Stage 34.1 (done): chat context — Ctrl+click map
+and MCP-focused permissions (legacy AI tests removed; 124 acceptance tests).
+Stage 34.1 (done): chat context — Ctrl+click map
 point, Attach selection and Add IDs chips formatted into the prompt with
 privacy filtering (125 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
