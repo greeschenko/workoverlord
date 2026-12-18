@@ -3,9 +3,11 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
+import Snackbar from "@mui/material/Snackbar";
 import { api } from "./api/client";
 import type { GraphSnapshot, TaskAttributes } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
+import { copyText } from "./clipboard";
 import { CanvasView } from "./canvas/CanvasView";
 import type { CommandContext } from "./commands/registry";
 import { descendantNoteIDs, movePlan, noteNodeKey, siblingParents } from "./editing/plans";
@@ -31,6 +33,7 @@ import {
   type NodeRef,
 } from "./model/graph";
 import { notesUsingAttachment } from "./model/links";
+import { renderMarkdownText } from "./markdown/markdown";
 import { buildDetailTree } from "./details/tree";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
@@ -130,6 +133,7 @@ export default function App() {
   } | null>(null);
   const [executionVersion, setExecutionVersion] = useState(0);
   const [syncVersion, setSyncVersion] = useState(0);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
 
   const applySnapshot = useCallback((snap: GraphSnapshot) => {
     const nextIndex = buildIndex(snap);
@@ -954,6 +958,27 @@ export default function App() {
     [index],
   );
 
+  const copySelectedBody = useCallback(
+    async (selectedKey: string | null) => {
+      const id = noteIDFromKey(selectedKey);
+      const note = id ? index?.notes.get(id) : undefined;
+      if (!note) return;
+      const text = renderMarkdownText(note.body ?? "");
+      if (!text) {
+        setError("This note has no body text to copy.");
+        return;
+      }
+      try {
+        await copyText(text);
+        setError(null);
+        setCopyNotice("Body copied as plain text");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [index],
+  );
+
   const startEditTask = useCallback(
     (selectedKey: string | null) => {
       const id = noteIDFromKey(selectedKey);
@@ -1400,6 +1425,9 @@ export default function App() {
       onHelp: () => setHelpOpen(true),
       onProperties: startProperties,
       onPreviewBody: startPreviewBody,
+      onCopyBody: () => {
+        void copySelectedBody(selected);
+      },
     },
   );
 
@@ -1478,6 +1506,9 @@ export default function App() {
     help: () => setHelpOpen(true),
     properties: () => startProperties(selected),
     previewBody: () => startPreviewBody(selected),
+    copyBody: () => {
+      void copySelectedBody(selected);
+    },
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -1554,6 +1585,7 @@ export default function App() {
             onViewportChange={setViewport}
             pinned={pinned.has(selected)}
             executionVersion={executionVersion + syncVersion}
+            onCopied={() => setCopyNotice("Body copied as plain text")}
             actions={{
               busy,
               onAttach: (noteID, files) => {
@@ -1720,6 +1752,7 @@ export default function App() {
         open={!!bodyPreviewFor}
         title={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.title ?? "Note" : "Note"}
         body={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.body ?? "" : ""}
+        onCopied={() => setCopyNotice("Body copied as plain text")}
         onClose={() => setBodyPreviewFor(null)}
       />
       <TaskDialog
@@ -1812,6 +1845,21 @@ export default function App() {
           onClose={() => setBodyEdit(null)}
         />
       </Suspense>
+      <Snackbar
+        open={copyNotice !== null}
+        autoHideDuration={1800}
+        onClose={() => setCopyNotice(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          severity="success"
+          variant="filled"
+          data-testid="copy-notice"
+          onClose={() => setCopyNotice(null)}
+        >
+          {copyNotice}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

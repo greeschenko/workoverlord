@@ -29,6 +29,7 @@ import { api } from "../api/client";
 import type { Attachment, Note } from "../api/types";
 import { panBy, zoomAt, type Vec, type Viewport } from "../canvas/viewport";
 import { layoutDetailTree, type DetailRect } from "../details/layout";
+import { renderMarkdownText } from "../markdown/markdown";
 import type { DetailNode, DetailTree } from "../details/tree";
 import type { GraphIndex } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
@@ -41,6 +42,7 @@ import {
   youtubeEmbedURL,
 } from "../model/links";
 import { ListPicker, type PickerItem } from "./ListPicker";
+import { CopyBodyButton } from "./CopyBodyButton";
 import { MarkdownBody } from "./MarkdownBody";
 import { TaskRuntime } from "./TaskRuntime";
 import { TaskSchedule } from "./TaskSchedule";
@@ -92,6 +94,7 @@ interface Props {
   pinned: boolean;
   executionVersion: number;
   actions: NodeActions;
+  onCopied?: () => void;
 }
 
 interface PanState {
@@ -126,6 +129,7 @@ export function DetailChildren({
   pinned,
   executionVersion,
   actions,
+  onCopied,
 }: Props) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef(viewport);
@@ -362,6 +366,7 @@ export function DetailChildren({
               pinned={pinned}
               executionVersion={executionVersion}
               actions={actions}
+              onCopied={onCopied}
               onPickLinkForNote={setPickingLinkFor}
               onPickNoteForAttachment={setPickingNoteFor}
             />
@@ -411,6 +416,7 @@ function DetailItem({
   pinned,
   executionVersion,
   actions,
+  onCopied,
   onPickLinkForNote,
   onPickNoteForAttachment,
 }: {
@@ -419,6 +425,7 @@ function DetailItem({
   pinned: boolean;
   executionVersion: number;
   actions: NodeActions;
+  onCopied?: () => void;
   onPickLinkForNote: (noteID: string | null) => void;
   onPickNoteForAttachment: (attachmentID: string | null) => void;
 }) {
@@ -480,20 +487,31 @@ function DetailItem({
       return note ? <TaskRuntime note={note} refreshKey={executionVersion} /> : null;
     case "schedule":
       return note ? <TaskSchedule note={note} /> : null;
-    case "body":
+    case "body": {
+      const bodyText = note?.body ?? node.value ?? "";
       return (
-        <Box
-          sx={{
-            bgcolor: "background.default",
-            borderRadius: 1,
-            p: 1,
-            fontSize: 13,
-            wordBreak: "break-word",
-          }}
-        >
-          <MarkdownBody body={node.value ?? ""} />
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
+          <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+            <CopyBodyButton
+              text={renderMarkdownText(bodyText)}
+              testId="copy-body-detail"
+              onCopied={onCopied}
+            />
+          </Box>
+          <Box
+            sx={{
+              bgcolor: "background.default",
+              borderRadius: 1,
+              p: 1,
+              fontSize: 13,
+              wordBreak: "break-word",
+            }}
+          >
+            <MarkdownBody body={bodyText} />
+          </Box>
         </Box>
       );
+    }
     case "relation": {
       const rel = node.relation;
       if (!rel) return null;

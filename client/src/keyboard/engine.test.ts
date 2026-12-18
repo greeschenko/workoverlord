@@ -85,6 +85,10 @@ describe("vim engine — normal mode", () => {
     expect(run(["a"]).commands).toEqual([{ type: "edit-task" }]);
   });
 
+  test("Ctrl+y copies the selected note body", () => {
+    expect(run(["ctrl-y"]).commands).toEqual([{ type: "copy-body" }]);
+  });
+
   test("f, R, Enter, Space and Escape map to commands", () => {
     expect(run(["f"]).commands).toEqual([{ type: "fit" }]);
     expect(run(["R"]).commands).toEqual([{ type: "reload" }]);

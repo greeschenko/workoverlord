@@ -36,6 +36,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     help: noop,
     properties: noop,
     previewBody: noop,
+    copyBody: noop,
     ...overrides,
   };
 }
@@ -52,7 +53,10 @@ describe("command registry", () => {
   test("note commands become available with a note selected", () => {
     const withNote = context({ hasSelection: true, hasNoteSelection: true });
     expect(commandEnabled(COMMANDS.find((c) => c.id === "body")!, withNote)).toBe(true);
+    expect(commandEnabled(COMMANDS.find((c) => c.id === "copy-body")!, withNote)).toBe(true);
+    expect(commandEnabled(COMMANDS.find((c) => c.id === "copy-body")!, context())).toBe(false);
     expect(filterCommands("rename", withNote).map((c) => c.id)).toEqual(["rename"]);
+    expect(filterCommands("clipboard", withNote).map((c) => c.id)).toEqual(["copy-body"]);
   });
 
   test("filters by label, id and keywords, case-insensitively", () => {

@@ -1009,6 +1009,30 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 128/128, `tsc`, Vitest 154, Go
   tests/vet/gofmt; screenshots regenerated.
 
+## Stage 36 — Copy body text (plain text) ✅ (done)
+
+- **Plain-text projection**: `renderMarkdownText` in `src/markdown/markdown.ts`
+  strips the supported Markdown syntax (headings, emphasis, inline code, links,
+  list bullets/numbering, blockquotes, fenced code) into readable plain text;
+  raw Markdown stays available in the body editor (`e`).
+- **Copy actions**: `CopyBodyButton` uses `copyText` (`navigator.clipboard`
+  with a hidden-textarea `execCommand` fallback) and shows a transient
+  `Copied` label. Added to the Body pseudo-child (`copy-body-detail`) and
+  `MarkdownPreviewDialog` (`copy-body-preview`); empty bodies disable it.
+- **Partial copy**: Preview dialog content is explicitly selectable
+  (`preview-body`), so mouse/keyboard selection + `Ctrl/Cmd+C` copies plain
+  text; the editor remains selectable for raw Markdown.
+- **Shortcut/palette**: `Ctrl/Cmd+y` maps to `copy-body` in the Vim engine and
+  hook, copies the selected note's plain-text body, shows a `Body copied as
+  plain text` Snackbar, and reports an error for empty bodies; `:` palette
+  lists **Copy body text** with `Ctrl+y` (requires a note selection).
+- **Tests**: Vitest plain-text projection + `ctrl-y` engine + registry context
+  (157 total); Playwright `copy-body` spec with clipboard permissions (detail
+  and preview buttons, partial selection + Ctrl+C, Ctrl+Y notice, empty-body
+  guard). Acceptance **131**, 20 specs.
+- **Verified**: `make acceptance` 131/131, `tsc`, Vitest 157, Go
+  tests/vet/gofmt; screenshots regenerated (Body child shows Copy text).
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

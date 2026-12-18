@@ -38,6 +38,7 @@ export interface CommandContext {
   help: () => void;
   properties: () => void;
   previewBody: () => void;
+  copyBody: () => void;
 }
 
 export interface AppCommand {
@@ -275,6 +276,14 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["markdown", "read", "view", "full text"],
     needs: "note",
     run: (ctx) => ctx.previewBody(),
+  },
+  {
+    id: "copy-body",
+    label: "Copy body text",
+    keys: "Ctrl+y",
+    keywords: ["clipboard", "copy", "plain", "text", "body", "yank"],
+    needs: "note",
+    run: (ctx) => ctx.copyBody(),
   },
   {
     id: "delete",

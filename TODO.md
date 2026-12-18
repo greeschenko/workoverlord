@@ -1330,6 +1330,26 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 128/128, `tsc`, Vitest 154, Go
       tests/vet/gofmt
 
+## Stage 36 — Copy body text (plain text) ✅ done
+
+- [x] `renderMarkdownText`: pure plain-text projection (no Markdown syntax or
+      link URLs; headings/paragraphs/lists/quotes/code preserved as text)
+- [x] `copyText` clipboard helper: async Clipboard API with legacy textarea +
+      `execCommand` fallback and selection restore
+- [x] `CopyBodyButton` with transient Copied label; Body pseudo-child
+      (`copy-body-detail`) and Preview dialog (`copy-body-preview`); disabled
+      when body text is empty
+- [x] Preview content explicitly selectable for partial plain-text copy; body
+      editor remains the raw-Markdown copy path
+- [x] `Ctrl/Cmd+y` shortcut (`copy-body` engine command) + command palette
+      action **Copy body text**; success Snackbar (`copy-notice`) and
+      empty-body error banner
+- [x] Tests: Markdown plain-text + engine/registry Vitest (157 total);
+      Playwright `copy-body` spec (clipboard permissions, partial selection,
+      shortcut, empty guard) → acceptance 131, 20 specs
+- [x] Verified: `make acceptance` 131/131, `tsc`, Vitest 157, Go
+      tests/vet/gofmt; screenshots regenerated
+
 ## Backlog / decisions
 
 ### Resolved

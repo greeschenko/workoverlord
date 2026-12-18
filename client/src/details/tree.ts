@@ -359,7 +359,7 @@ function buildNoteTree(index: GraphIndex, rootKey: string, noteID: string): Deta
     ...(note.type === "goal" ? [{ id: "goal-next" as const, title: "Next action", testId: "goal-next" }] : []),
     { id: "rename", title: "Rename" },
     { id: "body", title: "Body" },
-    { id: "preview-body", title: "Preview", testId: "preview-body" },
+    { id: "preview-body", title: "Preview", testId: "detail-preview-body" },
     { id: "tags", title: "Tags" },
     { id: "move", title: "Move" },
     { id: "relate", title: "Relate" },

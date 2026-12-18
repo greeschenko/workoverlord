@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseMarkdown, renderMarkdownHtml } from "./markdown";
+import { parseMarkdown, renderMarkdownHtml, renderMarkdownText } from "./markdown";
 
 describe("parseMarkdown", () => {
   test("headings, paragraphs and lists", () => {
@@ -55,5 +55,42 @@ describe("renderMarkdownHtml", () => {
   test("rejects javascript: links", () => {
     const html = renderMarkdownHtml("[x](javascript:alert(1))");
     expect(html).not.toContain("javascript:");
+  });
+});
+
+describe("renderMarkdownText", () => {
+  test("strips markdown syntax and keeps readable plain text", () => {
+    const source = [
+      "# Heading",
+      "",
+      "Some **bold** and *italic* with `code` and [site](https://example.com).",
+      "",
+      "- first item",
+      "- second item",
+      "",
+      "1. one",
+      "2. two",
+      "",
+      "> quoted text",
+      "",
+      "```go",
+      "fmt.Println(\"hi\")",
+      "```",
+    ].join("\n");
+    expect(renderMarkdownText(source)).toBe(
+      [
+        "Heading",
+        "Some bold and italic with code and site.",
+        "- first item\n- second item",
+        "1. one\n2. two",
+        "quoted text",
+        "fmt.Println(\"hi\")",
+      ].join("\n\n"),
+    );
+  });
+
+  test("empty or whitespace-only bodies produce empty text", () => {
+    expect(renderMarkdownText("")).toBe("");
+    expect(renderMarkdownText("  \n\n  ")).toBe("");
   });
 });

@@ -251,8 +251,8 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **128
-tests** across nineteen specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **131
+tests** across twenty specs:
 
 | Spec | Covers |
 |---|---|
@@ -264,6 +264,7 @@ tests** across nineteen specs:
 | `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, no detail right inset, whole-map vs subtree arrange |
 | `canvas-pointer` | click/background click, node drag, background pan, double-click detail pseudo-children, visual-selection drag |
 | `detail-children` | Space/double-click-only opening, nested virtual state/action nodes, magenta dashed accent, wheel zoom + drag pan over cards, no persistence |
+| `copy-body` | detail and preview Copy text buttons copy plain text, preview partial selection + Ctrl+C, Ctrl+Y full-body shortcut and notice, empty-body guard |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
 | `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply/tool cards, Ctrl+click map point and selected/ID note context |
@@ -338,7 +339,11 @@ Notes render their markdown body directly on the map (up to 10 formatted lines:
 headings, bold/italic, inline code, lists, quotes, code; blank source lines stay
 visible as paragraph gaps); the detail pseudo-children and
 `p` — or the **Preview** action, when the body is not empty — show the same
-formatted body (inline in the Body child, `p` in a read-only dialog). Type/status
+formatted body (inline in the Body child, `p` in a read-only dialog). The Body
+child and Preview dialog expose **Copy text** for the whole body as plain text;
+Preview text can also be selected partially and copied, while `e` keeps the
+raw Markdown selectable/copyable. `Ctrl+y` copies the selected note's plain-text
+body from anywhere (with a brief confirmation notice). Type/status
 and tags live in the node footer; a lock badge marks non-public privacy.
 
 `V` selects the current note **and its whole part_of subtree**: dragging any
@@ -357,7 +362,8 @@ markdown body in a CodeMirror editor with vim keys and an app-matched dark
 theme (starts in insert mode; `:w` saves, `:q` closes, `:wq` both), `L` creates
 a relation (kind first, then the target note), and `gp`/`gd`/`gr`/`gf` jump
 straight to the target picker for `part_of`/`depends_on`/`related_to`/
-`derived_from`. `u` undoes the last
+`derived_from`. `Ctrl+y` copies the selected note body as plain text (also in
+the `:` palette as **Copy body text**). `u` undoes the last
 create/rename/body/tags/type/privacy/relation/delete/move (delete restores the
 note with its relations). Detail pseudo-children list each relation as its own
 child node with a **focus** button (camera only — selection and details stay
@@ -396,11 +402,12 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 128 real-browser tests against the compiled binary
+make acceptance       # 131 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
-(pure detail-tree builder + deterministic pseudo-child layout), `src/layout`
+(pure detail-tree builder + deterministic pseudo-child layout), `src/clipboard`
+(async copy with legacy fallback), `src/layout`
 (pure deterministic layout, no React), `src/canvas` (imperative renderer +
 pointer interaction; React never reconciles nodes), `src/ui` (MUI overlays +
 virtual detail children),
@@ -792,7 +799,10 @@ privacy filtering (125 acceptance tests). Stage 35 (done): detail
 pseudo-children — the side detail panel was removed and replaced by nested
 virtual child nodes on the map showing selected-element state and actions
 (magenta dashed accent, Space/double-click toggle, no persistence, map
-pan/zoom over cards; 128 acceptance tests).
+pan/zoom over cards; 128 acceptance tests). Stage 36 (done): copy body text —
+plain-text Markdown projection, Copy text buttons in the Body child and
+Preview dialog, partial selection in Preview, editor raw Markdown, Ctrl+y
+shortcut and command-palette action (131 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

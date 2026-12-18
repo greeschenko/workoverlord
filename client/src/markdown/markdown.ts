@@ -184,3 +184,40 @@ export function renderMarkdownHtml(source: string): string {
   closeList();
   return out.join("");
 }
+
+function plainRuns(runs: MdRun[]): string {
+  return runs.map((run) => run.text).join("");
+}
+
+// Plain-text projection of the supported markdown subset (no syntax markers,
+// link URLs or HTML). Used by the copy-body actions; raw markdown remains
+// available in the body editor.
+export function renderMarkdownText(source: string): string {
+  const blocks = parseMarkdown(source);
+  const out: string[] = [];
+  let listLines: string[] = [];
+  let listOrdered = false;
+  let orderedNo = 1;
+
+  const flushList = () => {
+    if (listLines.length === 0) return;
+    out.push(listLines.join("\n"));
+    listLines = [];
+    orderedNo = 1;
+  };
+
+  for (const block of blocks) {
+    if (block.type === "list") {
+      if (listLines.length > 0 && listOrdered !== block.ordered) flushList();
+      if (listLines.length === 0) listOrdered = block.ordered;
+      const prefix = block.ordered ? `${orderedNo++}. ` : "- ";
+      listLines.push(prefix + plainRuns(block.runs));
+      continue;
+    }
+    flushList();
+    const text = block.type === "code" ? block.text : plainRuns(block.runs);
+    if (text) out.push(text);
+  }
+  flushList();
+  return out.join("\n\n");
+}

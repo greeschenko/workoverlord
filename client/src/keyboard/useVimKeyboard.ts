@@ -54,6 +54,7 @@ export interface VimHandlers {
   onHelp: () => void;
   onProperties: (selected: string | null) => void;
   onPreviewBody: (selected: string | null) => void;
+  onCopyBody: () => void;
 }
 
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
@@ -234,6 +235,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
         case "preview-body":
           h.onPreviewBody(ctx.selected);
           break;
+        case "copy-body":
+          h.onCopyBody();
+          break;
       }
     };
 
@@ -247,7 +251,14 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
       // arrange, so plain "a" stays free.
       const mod = event.ctrlKey || event.metaKey;
       const lower = event.key.toLowerCase();
-      const alias = mod && lower === "p" ? ":" : mod && lower === "a" ? "ctrl-a" : event.key;
+      const alias =
+        mod && lower === "p"
+          ? ":"
+          : mod && lower === "a"
+            ? "ctrl-a"
+            : mod && lower === "y"
+              ? "ctrl-y"
+              : event.key;
       const { state, commands } = reduce(before, alias);
       if (commands.length === 0 && state === before) return;
 

@@ -51,6 +51,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["a", "task attributes (status, importance, effort, due, recurrence)"],
       ["e", "edit the markdown body"],
       ["p", "preview the formatted body"],
+      ["Ctrl+y", "copy the selected note body as plain text"],
       ["o / O / Tab", "new sibling / root / child"],
       ["dd", "delete (undo with u)"],
       ["m", "move under…"],

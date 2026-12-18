@@ -59,7 +59,8 @@ export type Command =
   | { type: "pan"; dx: number; dy: number }
   | { type: "help" }
   | { type: "properties" }
-  | { type: "preview-body" };
+  | { type: "preview-body" }
+  | { type: "copy-body" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -147,6 +148,8 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "last-root" }] };
     case "ctrl-a":
       return { state: reset(state), commands: [{ type: "arrange" }] };
+    case "ctrl-y":
+      return { state: reset(state), commands: [{ type: "copy-body" }] };
     case "f":
       return { state: reset(state), commands: [{ type: "fit" }] };
     case "R":
