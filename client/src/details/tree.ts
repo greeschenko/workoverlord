@@ -290,7 +290,7 @@ function buildNoteTree(index: GraphIndex, rootKey: string, noteID: string): Deta
         title: "BODY",
         value: note.body,
         noteID: note.id,
-        w: 300,
+        w: 600,
         h: 220,
       }),
     );

@@ -368,20 +368,17 @@ export default function App() {
       if (files.length === 0) return;
       setBusy(true);
       try {
-        let lastID: string | null = null;
         for (const file of files) {
-          const uploaded = await api.uploadAttachment(noteID, file);
-          lastID = uploaded.id;
+          await api.uploadAttachment(noteID, file);
         }
         await load();
-        if (lastID) selectOnly(nodeKey(attachmentRef(lastID)));
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
         setBusy(false);
       }
     },
-    [load, selectOnly],
+    [load],
   );
 
   const linkAttachment = useCallback(
@@ -1581,6 +1578,7 @@ export default function App() {
             index={index}
             tree={detailTree}
             rootPos={selectedPosition}
+            positions={positions}
             viewport={viewport}
             onViewportChange={setViewport}
             pinned={pinned.has(selected)}
@@ -1773,12 +1771,8 @@ export default function App() {
       <LinkDialog
         open={!!linkForNote}
         noteID={linkForNote}
-        onAdded={(attachment) => {
-          void load().then(() => {
-            const key = nodeKey(attachmentRef(attachment.id));
-            selectOnly(key);
-            setDetailsOpen(true);
-          });
+        onAdded={() => {
+          void load();
         }}
         onClose={() => setLinkForNote(null)}
       />
@@ -1788,12 +1782,8 @@ export default function App() {
         attachment={
           drawingFor?.attachmentID ? index?.attachments.get(drawingFor.attachmentID) ?? null : null
         }
-        onSaved={(saved) => {
-          void load().then(() => {
-            const key = nodeKey(attachmentRef(saved.id));
-            selectOnly(key);
-            setDetailsOpen(true);
-          });
+        onSaved={() => {
+          void load();
         }}
         onClose={() => setDrawingFor(null)}
       />

@@ -1033,6 +1033,32 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 131/131, `tsc`, Vitest 157, Go
   tests/vet/gofmt; screenshots regenerated (Body child shows Copy text).
 
+## Stage 37 — Wider free-standing Body wing + keep focus when adding attachments ✅ (done)
+
+- **Body width**: Body detail leaf changes from 300 to **600 world px** (2×),
+  rendered as a vertical wing: `STATE · BODY` section stacked above the Body
+  card.
+- **Obstacle-aware placement**: `layoutDetailTree` accepts real map obstacles
+  (`buildDetailObstacles` from snapshot positions + conservative node boxes),
+  measured sizes and root size. The Body wing computes free horizontal edges
+  on both sides of the root across its vertical band (real nodes, other pseudo
+  cards, 24 px margin) and picks the nearer clear side; if both sides are
+  blocked it pushes beyond the blocker. Deterministic, no collision solver for
+  compact cards, map still pans/zooms.
+- **Measured height**: `DetailChildren` observes the rendered Body card with
+  `ResizeObserver` and feeds its actual height into layout so the collision
+  band covers the whole rendered card.
+- **Attachment focus**: `uploadFiles` (Attach file/paste/drop), `LinkDialog`
+  onAdded (Add link) and `DrawingDialog` onSaved (Draw/edit) only reload the
+  snapshot; they no longer select the new attachment or reopen details.
+  Current note selection/details stay in place and update with the new child.
+- **Tests**: 4 new layout Vitest cases (body width 600 + stacking, clear-side
+  move, both-sides push, measured size override; 161 Vitest total); Playwright
+  detail-children body width/no-overlap test + updated files/rich-attachments
+  focus expectations. Acceptance **132**, 20 specs.
+- **Verified**: `make acceptance` 132/132, `tsc`, Vitest 161, Go
+  tests/vet/gofmt; screenshots regenerated.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

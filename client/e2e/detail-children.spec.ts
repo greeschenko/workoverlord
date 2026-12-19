@@ -13,6 +13,7 @@ import {
   setPositions,
   textFile,
   uploadFile,
+  worldPoint,
 } from "./helpers";
 
 const P = runPrefix("Details");
@@ -123,6 +124,39 @@ test.describe("detail pseudo-children", () => {
     expect(after.canvas_nodes.length).toBe(before.canvas_nodes.length);
     expect(after.notes.length).toBe(before.notes.length);
     expect(after.relations.length).toBe(before.relations.length);
+  });
+
+  test("body pseudo-child is double-width and moves clear of real nodes", async ({ page, api }) => {
+    const a = await createNote(api, {
+      title: `${P} wide body`,
+      body: "# Wide heading\n\nSome body text that should wrap across a wider card.\n\n- one\n- two",
+    });
+    const right = await createNote(api, { title: `${P} right blocker` });
+    const left = await createNote(api, { title: `${P} left blocker` });
+    await setPositions(api, [
+      { id: a.id, x: 0, y: 0 },
+      { id: right.id, x: 900, y: 0 },
+      { id: left.id, x: -900, y: 0 },
+    ]);
+    await openApp(page);
+    await selectBySearch(page, a.title);
+    const body = page.locator('[data-testid="detail-children"] [data-detail-kind="body"]');
+    await expect(body).toBeVisible();
+    await expect.poll(async () => (await body.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(590);
+    const bodyBox = (await body.boundingBox())!;
+    expect(bodyBox.width).toBeCloseTo(600, 0);
+
+    const blockers = [right, left];
+    for (const blocker of blockers) {
+      const p = await worldPoint(page, blocker.id === right.id ? { x: 900, y: 0 } : { x: -900, y: 0 });
+      const blockerBox = { x: p.x - 130, y: p.y - 35, w: 260, h: 70 };
+      const overlaps =
+        bodyBox.x < blockerBox.x + blockerBox.w &&
+        bodyBox.x + bodyBox.width > blockerBox.x &&
+        bodyBox.y < blockerBox.y + blockerBox.h &&
+        bodyBox.y + bodyBox.height > blockerBox.y;
+      expect(overlaps, `body overlaps ${blocker.title}`).toBe(false);
+    }
   });
 
   test("wheel zoom and background drag pan work over pseudo-child cards", async ({ page, api }) => {

@@ -1350,6 +1350,24 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 131/131, `tsc`, Vitest 157, Go
       tests/vet/gofmt; screenshots regenerated
 
+## Stage 37 — Wider free-standing Body wing + focus retention ✅ done
+
+- [x] Body leaf width 300 → 600 (2×), section `STATE · BODY` stacked above it
+- [x] Obstacle-aware Body wing layout: real node boxes + other pseudo cards,
+      24 px margin, free side chosen by nearest clear edge, push beyond blockers
+      when both sides are occupied; deterministic
+- [x] Measure rendered Body height with ResizeObserver and feed sizes/rootSize
+      into `layoutDetailTree`; keep compact cards unchanged
+- [x] Stop selecting attachments after creation: uploadFiles (Attach file,
+      paste, drop), LinkDialog onAdded, DrawingDialog onSaved keep current note
+      selected/details live-updated
+- [x] Tests: 4 layout Vitest cases (body width/stacking, side selection,
+      blocked both sides, measured size); Playwright body width/no-overlap and
+      updated files/rich-attachments focus assertions (Vitest 161, acceptance
+      132, 20 specs)
+- [x] Verified: `make acceptance` 132/132, `tsc`, Vitest 161, Go
+      tests/vet/gofmt; screenshots regenerated
+
 ## Backlog / decisions
 
 ### Resolved

@@ -31,7 +31,10 @@ test.describe("rich attachments: links, maps, drawings", () => {
     await page.getByTestId("add-link").click();
     await page.getByTestId("link-url").fill("https://www.youtube.com/watch?v=abc123");
     await page.getByTestId("link-add").click();
+    await expect(page.getByTestId("link-dialog")).toHaveCount(0);
 
+    await expect(page.getByTestId("status-title")).toHaveText(`${P} links`);
+    await expect(page.getByTestId("panel-title")).toHaveText(`${P} links`);
     await expect(page.getByTestId("detail-children")).toContainText("Preview of youtube.com");
     const snapshot = await graph(api);
     const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
@@ -39,6 +42,9 @@ test.describe("rich attachments: links, maps, drawings", () => {
     expect(link.provider).toBe("youtube");
     expect(link.preview_key).toBeTruthy();
 
+    // Select the link explicitly to inspect its card; adding it kept the note.
+    await selectBySearch(page, link.filename);
+    await expect(page.getByTestId("link-card-title")).toContainText("youtube.com");
     // No iframe until the user explicitly asks for it.
     await expect(page.locator("iframe")).toHaveCount(0);
     await page.getByTestId("link-play").click();
@@ -53,13 +59,17 @@ test.describe("rich attachments: links, maps, drawings", () => {
     await page.getByTestId("add-link").click();
     await page.getByTestId("link-url").fill("https://www.google.com/maps/@50.45,30.52,15z");
     await page.getByTestId("link-add").click();
+    await expect(page.getByTestId("link-dialog")).toHaveCount(0);
 
-    await expect(page.getByTestId("detail-children")).toContainText("50.4500, 30.5200");
+    await expect(page.getByTestId("status-title")).toHaveText(`${P} links`);
+    await expect(page.getByTestId("panel-title")).toHaveText(`${P} links`);
     const snapshot = await graph(api);
     const note = snapshot.notes.find((n) => n.title === `${P} links`)!;
     const map = (await attached(api, note.id)).find((a) => a.provider === "maps")!;
     expect(map.geo).toMatchObject({ lat: 50.45, lng: 30.52, zoom: 15 });
 
+    await selectBySearch(page, map.filename);
+    await expect(page.getByTestId("detail-children")).toContainText("50.4500, 30.5200");
     await expect(page.locator("iframe")).toHaveCount(0);
     await page.getByTestId("link-map").click();
     await expect(page.locator("iframe")).toHaveAttribute("src", /openstreetmap\.org\/export\/embed/);
@@ -86,8 +96,15 @@ test.describe("rich attachments: links, maps, drawings", () => {
     const drawing = (await attached(api, note.id)).find((a) => a.kind === "drawing")!;
     expect(drawing.source_key).toBeTruthy();
     expect(drawing.mime).toBe("image/png");
+    await expect(page.getByTestId("status-title")).toHaveText(`${P} links`);
+    await expect(page.getByTestId("panel-title")).toHaveText(`${P} links`);
 
-    await page.getByTestId("edit-drawing").click();
+    await page
+      .getByTestId("detail-children")
+      .locator('[data-detail-kind="attachment"]')
+      .filter({ hasText: drawing.filename })
+      .getByRole("button", { name: "edit drawing" })
+      .click();
     await expect(page.getByTestId("drawing-dialog")).toBeVisible();
     await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.7);
     await page.mouse.down();
@@ -95,6 +112,8 @@ test.describe("rich attachments: links, maps, drawings", () => {
     await page.mouse.up();
     await page.getByTestId("drawing-save").click();
     await expect(page.getByTestId("drawing-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("status-title")).toHaveText(`${P} links`);
+    await expect(page.getByTestId("panel-title")).toHaveText(`${P} links`);
 
     const after = (await attached(api, note.id)).find((a) => a.kind === "drawing")!;
     expect(after.source_key).not.toBe(drawing.source_key);

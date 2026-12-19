@@ -128,6 +128,9 @@ test("capture README screenshots", async ({ page, request }) => {
   await page.keyboard.press("-"); // fit only knows node centres; one step out keeps boxes on screen
   await page.keyboard.press("z"); // centre the selected node so its pseudo-children are in frame
   await page.keyboard.press("z");
+  // The wide obstacle-aware Body wing sits beyond the left detail column.
+  await page.keyboard.press("-");
+  await page.keyboard.press("-");
   await expect(page.getByTestId("detail-children")).toContainText("ATTACHMENTS (1)");
   await shot(page, "overview.png");
 

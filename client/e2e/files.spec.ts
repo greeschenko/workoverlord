@@ -113,10 +113,11 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
     await expect
       .poll(async () => (await listAttachments(api, owner.id)).length)
       .toBe(2);
-    // The upload selects the new file node; the owner details are one search away.
-    await expect(page.getByTestId("panel-title")).toHaveText(`${P}-ui-upload.png`);
-    await selectBySearch(page, owner.title);
+    // Adding an attachment keeps the current note selected and focused.
+    await expect(page.getByTestId("status-title")).toHaveText(owner.title);
+    await expect(page.getByTestId("panel-title")).toHaveText(owner.title);
     await expect(page.getByTestId("detail-children")).toContainText("ATTACHMENTS (2)");
+    await expect(page.getByTestId("detail-children")).toContainText(`${P}-ui-upload.png`);
   });
 
   test("identical bytes dedupe to one content-addressed blob", async ({ api }) => {
@@ -214,6 +215,7 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
 
   test("dropping a file on a note uploads it to that note", async ({ page, api }) => {
     await openApp(page);
+    await selectBySearch(page, owner.title);
     const point = await worldPoint(page, POS.owner);
     const name = `${P}-dropped.txt`;
 
@@ -237,7 +239,8 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
     await expect
       .poll(async () => (await listAttachments(api, owner.id)).some((a) => a.filename === name))
       .toBe(true);
-    await expectTitle(page, name);
-    await expect(page.getByTestId("panel-title")).toHaveCount(0);
+    await expectTitle(page, owner.title);
+    await expect(page.getByTestId("panel-title")).toHaveText(owner.title);
+    await expect(page.getByTestId("detail-children")).toContainText(name);
   });
 });

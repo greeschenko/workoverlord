@@ -251,7 +251,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **131
+(the embedded SPA, a throwaway database, port 8791). The suite is now **132
 tests** across twenty specs:
 
 | Spec | Covers |
@@ -263,7 +263,7 @@ tests** across twenty specs:
 | `relations` | all four kinds, canonical `related_to`, target pruning, unlink + undo, camera-only focus |
 | `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, no detail right inset, whole-map vs subtree arrange |
 | `canvas-pointer` | click/background click, node drag, background pan, double-click detail pseudo-children, visual-selection drag |
-| `detail-children` | Space/double-click-only opening, nested virtual state/action nodes, magenta dashed accent, wheel zoom + drag pan over cards, no persistence |
+| `detail-children` | Space/double-click-only opening, nested virtual state/action nodes, magenta dashed accent, double-width obstacle-aware Body wing, wheel zoom + drag pan over cards, no persistence |
 | `copy-body` | detail and preview Copy text buttons copy plain text, preview partial selection + Ctrl+C, Ctrl+Y full-body shortcut and notice, empty-body guard |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
@@ -312,8 +312,10 @@ note selected, or the **Attach file** action; **Link existing** reuses a stored
 file on another note and **Link to note** does the same from the file node
 (both unlinkable). **Add link** stores a YouTube/Maps/generic URL as a link
 node with a cached OpenGraph preview; **Draw** opens a Google-Keep-style pad
-and saves an editable drawing node. Link and map cards never load a
-third-party iframe until you press Play/Show map.
+and saves an editable drawing node. Adding attachments (upload/paste/drop,
+**Add link**, **Draw**) keeps the current note selected and focused; the new
+attachment appears in its detail pseudo-children. Link and map cards never load
+a third-party iframe until you press Play/Show map.
 
 Keyboard is Vim-style: `hjkl` moves the selection spatially (the first key
 selects the first root), `gg`/`G` jump to the first/last root, `zz` or `Enter`
@@ -339,8 +341,10 @@ Notes render their markdown body directly on the map (up to 10 formatted lines:
 headings, bold/italic, inline code, lists, quotes, code; blank source lines stay
 visible as paragraph gaps); the detail pseudo-children and
 `p` — or the **Preview** action, when the body is not empty — show the same
-formatted body (inline in the Body child, `p` in a read-only dialog). The Body
-child and Preview dialog expose **Copy text** for the whole body as plain text;
+formatted body (inline in the wider Body child, `p` in a read-only dialog). The
+Body child is twice as wide as other detail cards and its wing is placed on a
+clear side of the map, pushed beyond real nodes/other cards when needed. The
+Body child and Preview dialog expose **Copy text** for the whole body as plain text;
 Preview text can also be selected partially and copied, while `e` keeps the
 raw Markdown selectable/copyable. `Ctrl+y` copies the selected note's plain-text
 body from anywhere (with a brief confirmation notice). Type/status
@@ -402,7 +406,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 131 real-browser tests against the compiled binary
+make acceptance       # 132 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -802,7 +806,11 @@ virtual child nodes on the map showing selected-element state and actions
 pan/zoom over cards; 128 acceptance tests). Stage 36 (done): copy body text —
 plain-text Markdown projection, Copy text buttons in the Body child and
 Preview dialog, partial selection in Preview, editor raw Markdown, Ctrl+y
-shortcut and command-palette action (131 acceptance tests).
+shortcut and command-palette action (131 acceptance tests). Stage 37 (done):
+double-width Body pseudo-child placed as an obstacle-aware free wing (sections
+stacked above it, real node boxes avoided, measured height); attachment
+creation (upload/paste/drop/Add link/Draw) keeps the current note selected
+(132 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

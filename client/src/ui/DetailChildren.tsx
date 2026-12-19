@@ -28,7 +28,7 @@ import VisibilityIcon from "@mui/icons-material/Visibility";
 import { api } from "../api/client";
 import type { Attachment, Note } from "../api/types";
 import { panBy, zoomAt, type Vec, type Viewport } from "../canvas/viewport";
-import { layoutDetailTree, type DetailRect } from "../details/layout";
+import { buildDetailObstacles, layoutDetailTree, type DetailRect } from "../details/layout";
 import { renderMarkdownText } from "../markdown/markdown";
 import type { DetailNode, DetailTree } from "../details/tree";
 import type { GraphIndex } from "../model/graph";
@@ -89,6 +89,7 @@ interface Props {
   index: GraphIndex;
   tree: DetailTree;
   rootPos: Vec;
+  positions: Map<string, Vec>;
   viewport: Viewport;
   onViewportChange: (viewport: Viewport) => void;
   pinned: boolean;
@@ -124,6 +125,7 @@ export function DetailChildren({
   index,
   tree,
   rootPos,
+  positions,
   viewport,
   onViewportChange,
   pinned,
@@ -139,8 +141,58 @@ export function DetailChildren({
   const panRef = useRef<PanState | null>(null);
   const [pickingLinkFor, setPickingLinkFor] = useState<string | null>(null);
   const [pickingNoteFor, setPickingNoteFor] = useState<string | null>(null);
+  const [bodyMeasure, setBodyMeasure] = useState<{ id: string; height: number } | null>(null);
 
-  const rects = useMemo(() => layoutDetailTree(tree, rootPos), [tree, rootPos.x, rootPos.y]);
+  const bodyID = tree.items.find((node) => node.kind === "body")?.id ?? null;
+  const rootRef = parseNodeKey(tree.rootKey);
+  const rootNote = rootRef.kind === "note" ? index.notes.get(rootRef.id) : undefined;
+  const rootBoxW = rootRef.kind === "note" ? NOTE_W : FILE_W;
+  const rootBoxH =
+    rootRef.kind === "note" ? (rootNote?.body?.trim() ? 220 : NOTE_H) : FILE_H;
+  const obstacles = useMemo(
+    () => buildDetailObstacles(index, positions, tree.rootKey),
+    [index, positions, tree.rootKey],
+  );
+  const sizes = useMemo(
+    () =>
+      bodyID && bodyMeasure?.id === bodyID
+        ? new Map([[bodyID, { h: bodyMeasure.height }]])
+        : undefined,
+    [bodyID, bodyMeasure],
+  );
+  const rects = useMemo(
+    () =>
+      layoutDetailTree(tree, rootPos, {
+        obstacles,
+        sizes,
+        rootSize: { w: rootBoxW, h: rootBoxH },
+      }),
+    [tree, rootPos.x, rootPos.y, obstacles, sizes, rootBoxW, rootBoxH],
+  );
+
+  // Body height is content-dependent; measure the real DOM card so the wing
+  // collision band covers the whole rendered card before/when it relocates.
+  useEffect(() => {
+    if (!bodyID) {
+      setBodyMeasure(null);
+      return;
+    }
+    const el = layerRef.current?.querySelector('[data-detail-kind="body"]') as HTMLElement | null;
+    if (!el) return;
+    const measure = () => {
+      const height = el.offsetHeight;
+      if (height <= 0) return;
+      setBodyMeasure((previous) =>
+        previous && previous.id === bodyID && Math.abs(previous.height - height) < 0.5
+          ? previous
+          : { id: bodyID, height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [bodyID, tree.rootKey]);
 
   // Wheel over the cards still zooms the map (no inner scrolling); the native
   // listener is required because React wheel handlers are passive.
@@ -193,12 +245,8 @@ export function DetailChildren({
   });
   const rectScreen = (r: DetailRect): Vec => toScreen({ x: r.x, y: r.y });
   const rootScreen = toScreen(rootPos);
-  const rootRef = parseNodeKey(tree.rootKey);
-  const rootNote = rootRef.kind === "note" ? index.notes.get(rootRef.id) : undefined;
-  const rootW = (rootRef.kind === "note" ? NOTE_W : FILE_W) * viewport.zoom;
-  const rootH =
-    (rootRef.kind === "note" ? (rootNote?.body?.trim() ? 220 : NOTE_H) : FILE_H) *
-    viewport.zoom;
+  const rootW = rootBoxW * viewport.zoom;
+  const rootH = rootBoxH * viewport.zoom;
 
   const sectionCount = (node: DetailNode): number => {
     const children = tree.items.filter((n) => n.parent === node.id);
