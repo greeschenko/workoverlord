@@ -555,7 +555,11 @@ never served.
 raster preview image with an SSRF-safe client (no loopback/private targets,
 redirect and size limits, no script execution); `off` stores URL-only cards;
 `stub` is the deterministic provider used by acceptance tests. The app never
-embeds a YouTube or map iframe until you explicitly click Play/Show map.
+embeds a YouTube or map iframe until you explicitly click Play/Show map. The
+YouTube iframe uses `referrerpolicy="strict-origin-when-cross-origin"`: it
+sends only the app origin (no path/query) to `youtube-nocookie.com`, which
+YouTube requires to avoid player **Error 153**; map iframes keep
+`no-referrer`.
 
 **Media scrub (privacy at rest):** uploads in formats we can walk safely —
 JPEG, PNG, WebP, sniffed by magic bytes — are scrubbed *before* they reach the
@@ -818,6 +822,9 @@ creation (upload/paste/drop/Add link/Draw) keeps the current note selected
 four-side (`left`/`right`/`top`/`bottom`) packed layout, so tall focused link
 previews keep Play/Open buttons clear of following sections; Body wing also
 chooses top/bottom when horizontal sides are blocked (133 acceptance tests).
+Stage 39 (done): fix YouTube embed Error 153 by sending only the app origin as
+Referer (`strict-origin-when-cross-origin`) for video iframes; map iframes
+remain `no-referrer` (133 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

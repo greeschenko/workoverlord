@@ -1088,6 +1088,23 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 133/133, `tsc`, Vitest 161, Go
   tests/vet/gofmt; screenshots regenerated.
 
+## Stage 39 — Fix YouTube embed Error 153 ✅ (done)
+
+- **Cause**: the YouTube preview iframe used `referrerPolicy="no-referrer"`,
+  so the browser sent no `Referer`; YouTube's player now returns
+  **Error 153 — Video player configuration error** for embed requests without
+  a referrer.
+- **Fix**: video iframe uses `referrerPolicy="strict-origin-when-cross-origin"`;
+  the browser sends only the app origin (`http://127.0.0.1:<port>/`), never
+  path/query or note state. `youtube-nocookie.com` URL and lazy Play click
+  remain unchanged. OpenStreetMap iframe keeps `no-referrer`.
+- **Regression test**: Playwright `rich-attachments` intercepts the
+  `youtube-nocookie.com/**` embed request, fulfills a local stub and asserts
+  the iframe attribute plus captured `Referer` (non-empty, origin-only, path
+  `/`, no query).
+- **Verified**: `make acceptance` 133/133 (20 specs), `tsc`, Vitest 161, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

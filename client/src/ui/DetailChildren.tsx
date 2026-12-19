@@ -1176,7 +1176,9 @@ function LinkDetails({ attachment, actions }: { attachment: Attachment; actions:
           src={video}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
-          referrerPolicy="no-referrer"
+          // YouTube rejects embeds without a Referer (Error 153). This policy
+          // sends only the app origin, never the path/query.
+          referrerPolicy="strict-origin-when-cross-origin"
           sx={{ width: "100%", aspectRatio: "16 / 9", border: 0, borderRadius: 1 }}
         />
       )}

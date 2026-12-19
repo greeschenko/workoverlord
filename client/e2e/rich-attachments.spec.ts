@@ -47,10 +47,33 @@ test.describe("rich attachments: links, maps, drawings", () => {
     await expect(page.getByTestId("link-card-title")).toContainText("youtube.com");
     // No iframe until the user explicitly asks for it.
     await expect(page.locator("iframe")).toHaveCount(0);
+    let embedRequest: { url: string; headers: Record<string, string> } | null = null;
+    await page.route("https://www.youtube-nocookie.com/**", async (route) => {
+      embedRequest = {
+        url: route.request().url(),
+        headers: route.request().headers(),
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><title>embed stub</title>",
+      });
+    });
     await page.getByTestId("link-play").click();
     const frame = page.locator("iframe");
     await expect(frame).toHaveCount(1);
     await expect(frame).toHaveAttribute("src", /youtube-nocookie\.com\/embed\/abc123/);
+    // YouTube's player returns Error 153 without a Referer. The embed sends
+    // only the app origin (not the path/query) as required by YouTube.
+    await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    await expect.poll(() => embedRequest !== null).toBe(true);
+    expect(embedRequest!.url).toContain("/embed/abc123");
+    const referer = embedRequest!.headers.referer;
+    expect(referer).toBeTruthy();
+    const refURL = new URL(referer);
+    expect(refURL.origin).toBe(new URL(page.url()).origin);
+    expect(refURL.pathname).toBe("/");
+    expect(refURL.search).toBe("");
   });
 
   test("a map link extracts coordinates and loads OSM only on demand", async ({ page, api }) => {

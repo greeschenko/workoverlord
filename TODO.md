@@ -1387,6 +1387,17 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 133/133, `tsc`, Vitest 161, Go
       tests/vet/gofmt; screenshots regenerated
 
+## Stage 39 — Fix YouTube embed Error 153 ✅ done
+
+- [x] Change YouTube iframe `referrerPolicy` from `no-referrer` to
+      `strict-origin-when-cross-origin` (origin-only Referer accepted by
+      YouTube; path/query never sent)
+- [x] Keep `youtube-nocookie.com`, Play gating and OSM iframe `no-referrer`
+- [x] Playwright regression intercepts embed request and verifies origin-only
+      Referer header + iframe referrerpolicy attribute
+- [x] Update README/PLAN/TODO; verified acceptance 133/133, tsc, Vitest 161,
+      Go tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved
