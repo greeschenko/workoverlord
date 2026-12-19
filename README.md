@@ -251,7 +251,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **132
+(the embedded SPA, a throwaway database, port 8791). The suite is now **133
 tests** across twenty specs:
 
 | Spec | Covers |
@@ -263,7 +263,7 @@ tests** across twenty specs:
 | `relations` | all four kinds, canonical `related_to`, target pruning, unlink + undo, camera-only focus |
 | `canvas-nav` | `hjkl`/counts, `gg`/`G`, `zz`/Enter, arrow pan, zoom, fit, no detail right inset, whole-map vs subtree arrange |
 | `canvas-pointer` | click/background click, node drag, background pan, double-click detail pseudo-children, visual-selection drag |
-| `detail-children` | Space/double-click-only opening, nested virtual state/action nodes, magenta dashed accent, double-width obstacle-aware Body wing, wheel zoom + drag pan over cards, no persistence |
+| `detail-children` | Space/double-click-only opening, nested virtual state/action nodes, magenta dashed accent, four-side measured layout, double-width obstacle-aware Body wing, focused link preview buttons stay clear, wheel zoom + drag pan over cards, no persistence |
 | `copy-body` | detail and preview Copy text buttons copy plain text, preview partial selection + Ctrl+C, Ctrl+Y full-body shortcut and notice, empty-body guard |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
@@ -341,9 +341,13 @@ Notes render their markdown body directly on the map (up to 10 formatted lines:
 headings, bold/italic, inline code, lists, quotes, code; blank source lines stay
 visible as paragraph gaps); the detail pseudo-children and
 `p` — or the **Preview** action, when the body is not empty — show the same
-formatted body (inline in the wider Body child, `p` in a read-only dialog). The
-Body child is twice as wide as other detail cards and its wing is placed on a
-clear side of the map, pushed beyond real nodes/other cards when needed. The
+formatted body (inline in the wider Body child, `p` in a read-only dialog).
+Pseudo-children are packed around the selected node on all four sides
+(`left`, `right`, `top`, `bottom`) using measured card heights, so tall link
+previews never cover their own Play/Open buttons or later sections. The Body
+child is twice as wide as other detail cards and its wing picks the nearest
+clear side of the map (including top/bottom), pushed beyond real nodes/other
+cards when needed. The
 Body child and Preview dialog expose **Copy text** for the whole body as plain text;
 Preview text can also be selected partially and copied, while `e` keeps the
 raw Markdown selectable/copyable. `Ctrl+y` copies the selected note's plain-text
@@ -406,7 +410,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 132 real-browser tests against the compiled binary
+make acceptance       # 133 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -810,7 +814,10 @@ shortcut and command-palette action (131 acceptance tests). Stage 37 (done):
 double-width Body pseudo-child placed as an obstacle-aware free wing (sections
 stacked above it, real node boxes avoided, measured height); attachment
 creation (upload/paste/drop/Add link/Draw) keeps the current note selected
-(132 acceptance tests).
+(132 acceptance tests). Stage 38 (done): measured all pseudo cards and a
+four-side (`left`/`right`/`top`/`bottom`) packed layout, so tall focused link
+previews keep Play/Open buttons clear of following sections; Body wing also
+chooses top/bottom when horizontal sides are blocked (133 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

@@ -141,58 +141,67 @@ export function DetailChildren({
   const panRef = useRef<PanState | null>(null);
   const [pickingLinkFor, setPickingLinkFor] = useState<string | null>(null);
   const [pickingNoteFor, setPickingNoteFor] = useState<string | null>(null);
-  const [bodyMeasure, setBodyMeasure] = useState<{ id: string; height: number } | null>(null);
+  const [measuredSizes, setMeasuredSizes] = useState<Map<string, { w: number; h: number }>>(
+    () => new Map(),
+  );
+  const measuredRef = useRef(measuredSizes);
+  measuredRef.current = measuredSizes;
 
-  const bodyID = tree.items.find((node) => node.kind === "body")?.id ?? null;
   const rootRef = parseNodeKey(tree.rootKey);
   const rootNote = rootRef.kind === "note" ? index.notes.get(rootRef.id) : undefined;
   const rootBoxW = rootRef.kind === "note" ? NOTE_W : FILE_W;
   const rootBoxH =
-    rootRef.kind === "note" ? (rootNote?.body?.trim() ? 220 : NOTE_H) : FILE_H;
+    rootRef.kind === "note" ? (rootNote?.body?.trim() ? 340 : NOTE_H) : FILE_H;
   const obstacles = useMemo(
     () => buildDetailObstacles(index, positions, tree.rootKey),
     [index, positions, tree.rootKey],
-  );
-  const sizes = useMemo(
-    () =>
-      bodyID && bodyMeasure?.id === bodyID
-        ? new Map([[bodyID, { h: bodyMeasure.height }]])
-        : undefined,
-    [bodyID, bodyMeasure],
   );
   const rects = useMemo(
     () =>
       layoutDetailTree(tree, rootPos, {
         obstacles,
-        sizes,
+        sizes: measuredSizes,
         rootSize: { w: rootBoxW, h: rootBoxH },
       }),
-    [tree, rootPos.x, rootPos.y, obstacles, sizes, rootBoxW, rootBoxH],
+    [tree, rootPos.x, rootPos.y, obstacles, measuredSizes, rootBoxW, rootBoxH],
   );
 
-  // Body height is content-dependent; measure the real DOM card so the wing
-  // collision band covers the whole rendered card before/when it relocates.
+  // Every card's height is content-dependent (link previews with images,
+  // wrapping titles/descriptions, Body text). Measure the real DOM boxes so
+  // layout stacks complete cards without later sections covering buttons.
   useEffect(() => {
-    if (!bodyID) {
-      setBodyMeasure(null);
-      return;
-    }
-    const el = layerRef.current?.querySelector('[data-detail-kind="body"]') as HTMLElement | null;
-    if (!el) return;
+    const layer = layerRef.current;
+    if (!layer) return;
     const measure = () => {
-      const height = el.offsetHeight;
-      if (height <= 0) return;
-      setBodyMeasure((previous) =>
-        previous && previous.id === bodyID && Math.abs(previous.height - height) < 0.5
-          ? previous
-          : { id: bodyID, height },
-      );
+      const next = new Map(measuredRef.current);
+      let changed = false;
+      for (const el of layer.querySelectorAll<HTMLElement>("[data-detail-node]")) {
+        const id = el.dataset.detailNode;
+        if (!id) continue;
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w <= 0 || h <= 0) continue;
+        const previous = next.get(id);
+        if (
+          !previous ||
+          Math.abs(previous.w - w) > 0.5 ||
+          Math.abs(previous.h - h) > 0.5
+        ) {
+          next.set(id, { w, h });
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      measuredRef.current = next;
+      setMeasuredSizes(next);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    for (const el of layer.querySelectorAll<HTMLElement>("[data-detail-node]")) {
+      observer.observe(el);
+    }
     return () => observer.disconnect();
-  }, [bodyID, tree.rootKey]);
+  }, [tree]);
 
   // Wheel over the cards still zooms the map (no inner scrolling); the native
   // listener is required because React wheel handlers are passive.

@@ -1059,6 +1059,35 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 132/132, `tsc`, Vitest 161, Go
   tests/vet/gofmt; screenshots regenerated.
 
+## Stage 38 — Measured all-card layout on four sides ✅ (done)
+
+- **Measure every pseudo card**: `DetailChildren` observes every
+  `[data-detail-node]` card with `ResizeObserver` and feeds actual `w/h` into
+  `layoutDetailTree` (Body was no longer the only measured box). Tall link
+  `PREVIEW` cards with image/title/description/URL/Play-Open-Refresh buttons
+  reserve their real height, so `USED BY (n)`, metadata and action cards shift
+  instead of overlapping buttons.
+- **No pseudo-card overlap**: section + items form a measured group; items
+  stack/row-wrap (720 px max row width on top/bottom); groups are placed on a
+  free axis interval against root + already placed virtual cards. Compact
+  cards may overlap real nodes (map pans/zooms), but not each other; the Body
+  wing also clears real nodes.
+- **Four sides**: `right`, `left`, `bottom`, `top` around the focused node.
+  Horizontal sides stack sections vertically; vertical sides wrap items in
+  rows along x with sections closest to root. Deterministic greedy side
+  choice: lowest axis shift from root, priority right → left → bottom → top,
+  so the first four sections fill all four sides.
+- **Body wing**: evaluates all four clear edges (obstacles + other virtual
+  cards, 24 px margin), picks nearest free side; on top the `STATE · BODY`
+  section is nearest root with the body card outward.
+- **Tests**: layout Vitest (6 cases: 4 sides + no overlaps, deterministic
+  boxes, Body width/wing clear, top/bottom fallback, all-side obstacles,
+  measured 420 px link preview); Playwright focused YouTube preview with long
+  title asserting zero card overlaps + Play iframe. Acceptance **133**,
+  20 specs; Vitest **161**.
+- **Verified**: `make acceptance` 133/133, `tsc`, Vitest 161, Go
+  tests/vet/gofmt; screenshots regenerated.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

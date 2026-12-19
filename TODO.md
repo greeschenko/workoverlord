@@ -1368,6 +1368,25 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 132/132, `tsc`, Vitest 161, Go
       tests/vet/gofmt; screenshots regenerated
 
+## Stage 38 — Measured all-card four-side layout ✅ done
+
+- [x] `DetailChildren`: ResizeObserver over every `[data-detail-node]`;
+      measured `Map<id,{w,h}>` passed to layout (Body + all previews/cards)
+- [x] `layoutDetailTree`: section groups packed via free-axis interval search;
+      measured sizes used for heights/widths, rows wrap at 720 px; no
+      pseudo-card overlaps (compact cards may still overlap real nodes)
+- [x] Place sections on `right`, `left`, `bottom`, `top`; greedy lowest axis
+      shift with right/left/bottom/top priority; vertical sides wrap items
+- [x] Body wing evaluates all four clear sides (obstacles + other virtual
+      cards); top side orders section closest to root, body outward
+- [x] Regression: focused YouTube link preview with long title keeps
+      Play/Open buttons clear and no detail cards intersect; Play loads iframe
+- [x] Vitest layout tests (six cases incl. four sides, no overlap, measured
+      link preview 420 px, top/bottom fallback, all-side obstacles);
+      Playwright detail-children specs; acceptance 133, Vitest 161, 20 specs
+- [x] Verified: `make acceptance` 133/133, `tsc`, Vitest 161, Go
+      tests/vet/gofmt; screenshots regenerated
+
 ## Backlog / decisions
 
 ### Resolved

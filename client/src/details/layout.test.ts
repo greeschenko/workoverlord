@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { buildDetailTree } from "./tree";
 import { layoutDetailTree, type DetailRect } from "./layout";
-import type { GraphSnapshot, Note } from "../api/types";
+import type { Attachment, GraphSnapshot, Note } from "../api/types";
 import { buildIndex } from "../model/graph";
 
 function note(id: string, extra: Partial<Note> = {}): Note {
@@ -13,6 +13,28 @@ function note(id: string, extra: Partial<Note> = {}): Note {
     created_at: "2026-10-01T00:00:00Z",
     updated_at: "2026-10-01T00:00:00Z",
     ...extra,
+  };
+}
+
+function attachment(id: string, noteID: string): Attachment {
+  return {
+    id,
+    note_id: noteID,
+    kind: "link",
+    filename: "link-youtube.url",
+    mime: "text/uri-list",
+    size: 0,
+    checksum: id.padEnd(64, "0"),
+    storage_key: id.padEnd(64, "0"),
+    privacy: "public",
+    scrubbed: true,
+    width: 0,
+    height: 0,
+    url: "https://www.youtube.com/watch?v=abc123",
+    provider: "youtube",
+    title: "Preview of youtube.com",
+    created_at: "2026-10-01T00:00:00Z",
+    updated_at: "2026-10-01T00:00:00Z",
   };
 }
 
@@ -33,6 +55,25 @@ function overlaps(a: DetailRect, b: DetailRect, margin = 0): boolean {
     Math.abs(a.x - b.x) < (a.w + b.w) / 2 + margin &&
     Math.abs(a.y - b.y) < (a.h + b.h) / 2 + margin
   );
+}
+
+function expectNoOverlap(rects: Map<string, DetailRect>): void {
+  const entries = [...rects.entries()];
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const [aID, a] = entries[i];
+      const [bID, b] = entries[j];
+      expect(overlaps(a, b), `${aID} overlaps ${bID}`).toBe(false);
+    }
+  }
+}
+
+function sideOf(section: DetailRect, root: { x: number; y: number }): string {
+  const dx = section.x - root.x;
+  const dy = section.y - root.y;
+  if (Math.abs(dx) > 140) return dx > 0 ? "right" : "left";
+  if (Math.abs(dy) > 40) return dy > 0 ? "bottom" : "top";
+  return "center";
 }
 
 describe("layoutDetailTree", () => {
@@ -68,23 +109,29 @@ describe("layoutDetailTree", () => {
     }
   });
 
-  test("places sections around the root and their items further out on the same side", () => {
+  test("uses left, right, top and bottom sides and keeps every pseudo card apart", () => {
     const rects = layoutDetailTree(tree, root);
+    expectNoOverlap(rects);
+    const sides = new Set<string>();
     for (const section of tree.sections) {
       if (section.section === "body") continue;
       const sr = rects.get(section.id)!;
-      expect(Math.hypot(sr.x - root.x, sr.y - root.y)).toBeGreaterThan(100);
+      sides.add(sideOf(sr, root));
       const items = tree.items.filter((n) => n.parent === section.id);
       for (const item of items) {
         const ir = rects.get(item.id)!;
-        const side = Math.sign(sr.x - root.x);
-        expect(Math.sign(ir.x - root.x)).toBe(side);
-        expect(Math.abs(ir.x - root.x)).toBeGreaterThan(Math.abs(sr.x - root.x));
+        // Items sit further outward from the root than their section.
+        const dx = Math.abs(ir.x - root.x);
+        const dy = Math.abs(ir.y - root.y);
+        const sx = Math.abs(sr.x - root.x);
+        const sy = Math.abs(sr.y - root.y);
+        expect(Math.max(dx, dy)).toBeGreaterThan(Math.max(sx, sy));
       }
     }
+    expect(sides).toEqual(new Set(["left", "right", "top", "bottom"]));
   });
 
-  test("renders the body card at double width stacked under its section", () => {
+  test("renders the body card at double width and keeps its whole wing clear", () => {
     const bodySection = tree.sections.find((s) => s.section === "body")!;
     const bodyItem = tree.items.find((n) => n.kind === "body")!;
     expect(bodyItem.w).toBe(600);
@@ -92,53 +139,64 @@ describe("layoutDetailTree", () => {
     const sr = rects.get(bodySection.id)!;
     const br = rects.get(bodyItem.id)!;
     expect(br.w).toBe(600);
-    expect(br.x).toBeCloseTo(sr.x, 6);
-    expect(sr.y).toBeLessThan(br.y);
+    expectNoOverlap(rects);
+    expect(overlaps(br, sr)).toBe(false);
   });
 
-  test("moves the whole body wing to a side clear of real nodes and other cards", () => {
-    const bodySection = tree.sections.find((s) => s.section === "body")!;
+  test("places the wide body wing clear of real nodes on all four sides", () => {
     const bodyItem = tree.items.find((n) => n.kind === "body")!;
-    const rightBlocker: DetailRect = { x: root.x + 760, y: root.y, w: 360, h: 420 };
-    const rects = layoutDetailTree(tree, root, { obstacles: [rightBlocker] });
-    const br = rects.get(bodyItem.id)!;
-    const sr = rects.get(bodySection.id)!;
-
-    expect(overlaps(br, rightBlocker)).toBe(false);
-    expect(overlaps(sr, rightBlocker)).toBe(false);
-    // The blocked right side should push the wing to the clear left side.
-    expect(br.x).toBeLessThan(root.x);
-    for (const [id, rect] of rects) {
-      if (id === bodyItem.id || id === bodySection.id) continue;
-      expect(overlaps(br, rect), `body overlaps ${id}`).toBe(false);
-      expect(overlaps(sr, rect), `body section overlaps ${id}`).toBe(false);
-    }
-  });
-
-  test("moves the body wing farther out when both sides are blocked", () => {
     const bodySection = tree.sections.find((s) => s.section === "body")!;
-    const bodyItem = tree.items.find((n) => n.kind === "body")!;
     const obstacles: DetailRect[] = [
-      { x: root.x + 780, y: root.y, w: 420, h: 500 },
-      { x: root.x - 780, y: root.y, w: 420, h: 500 },
+      { x: root.x + 900, y: root.y, w: 420, h: 600 },
+      { x: root.x - 900, y: root.y, w: 420, h: 600 },
+      { x: root.x, y: root.y + 900, w: 1200, h: 420 },
+      { x: root.x, y: root.y - 900, w: 1200, h: 420 },
     ];
     const rects = layoutDetailTree(tree, root, { obstacles });
     const br = rects.get(bodyItem.id)!;
+    const sr = rects.get(bodySection.id)!;
     for (const obstacle of obstacles) {
       expect(overlaps(br, obstacle)).toBe(false);
+      expect(overlaps(sr, obstacle)).toBe(false);
     }
-    expect(Math.abs(br.x - root.x)).toBeGreaterThan(780);
-    expect(rects.get(bodySection.id)!.x).toBeCloseTo(br.x, 6);
+    expectNoOverlap(rects);
   });
 
-  test("uses measured size overrides for the body wing and keeps it clear", () => {
-    const bodySection = tree.sections.find((s) => s.section === "body")!;
+  test("uses the free top/bottom side when left and right are blocked", () => {
+    const bodyItem = tree.items.find((n) => n.kind === "body")!;
+    const obstacles: DetailRect[] = [
+      { x: root.x + 860, y: root.y, w: 420, h: 620 },
+      { x: root.x - 860, y: root.y, w: 420, h: 620 },
+    ];
+    const rects = layoutDetailTree(tree, root, { obstacles });
+    const br = rects.get(bodyItem.id)!;
+    for (const obstacle of obstacles) expect(overlaps(br, obstacle)).toBe(false);
+    // Blocked left/right would push x far out; top/bottom is closer and clear.
+    expect(Math.abs(br.x - root.x)).toBeLessThan(860);
+    expect(Math.abs(br.y - root.y)).toBeGreaterThan(100);
+  });
+
+  test("uses measured size overrides and keeps measured preview cards clear", () => {
     const bodyItem = tree.items.find((n) => n.kind === "body")!;
     const sizes = new Map([[bodyItem.id, { w: 600, h: 520 }]]);
     const rects = layoutDetailTree(tree, root, { sizes });
-    const br = rects.get(bodyItem.id)!;
-    expect(br.h).toBe(520);
-    expect(overlaps(br, rects.get(bodySection.id)!)).toBe(false);
-    expect(rects.get(bodySection.id)!.y).toBeLessThan(br.y);
+    expect(rects.get(bodyItem.id)!.h).toBe(520);
+    expectNoOverlap(rects);
+
+    const linkIndex = buildIndex(
+      snapshot({
+        notes: [note("owner", { title: "Owner note" })],
+        attachments: [attachment("f1", "owner")],
+      }),
+    );
+    const linkTree = buildDetailTree(linkIndex, "attachment:f1")!;
+    const preview = linkTree.items.find((n) => n.kind === "preview")!;
+    expect(preview.w).toBe(300);
+    const previewRects = layoutDetailTree(linkTree, root, {
+      rootSize: { w: 132, h: 132 },
+      sizes: new Map([[preview.id, { w: 300, h: 420 }]]),
+    });
+    expect(previewRects.get(preview.id)!.h).toBe(420);
+    expectNoOverlap(previewRects);
   });
 });

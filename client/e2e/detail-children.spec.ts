@@ -126,6 +126,62 @@ test.describe("detail pseudo-children", () => {
     expect(after.relations.length).toBe(before.relations.length);
   });
 
+  test("focused link preview is fully measured so its buttons stay clear", async ({ page, api }) => {
+    const note = await createNote(api, {
+      title: `${P} link preview`,
+      body: "Body below the link details",
+    });
+    await openApp(page);
+    await selectBySearch(page, note.title);
+    await page.getByTestId("add-link").click();
+    await page.getByTestId("link-url").fill("https://www.youtube.com/watch?v=abc123");
+    await page
+      .getByTestId("link-title")
+      .fill("A long YouTube title that wraps onto multiple lines in the preview card");
+    await page.getByTestId("link-add").click();
+    await expect(page.getByTestId("link-dialog")).toHaveCount(0);
+    const snapshot = await graph(api);
+    const link = snapshot.attachments.find(
+      (a) => a.note_id === note.id && a.kind === "link" && a.provider === "youtube",
+    )!;
+    await selectBySearch(page, link.filename);
+    await expect(page.getByTestId("link-card-title")).toContainText("long YouTube title");
+
+    const overlapping = () =>
+      page.locator('[data-detail-node]').evaluateAll((els) => {
+        const boxes = els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            id: el.getAttribute("data-detail-node") ?? "?",
+            x: r.x,
+            y: r.y,
+            w: r.width,
+            h: r.height,
+          };
+        });
+        const hits: string[] = [];
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i];
+            const b = boxes[j];
+            if (
+              a.x < b.x + b.w - 0.5 &&
+              a.x + a.w > b.x + 0.5 &&
+              a.y < b.y + b.h - 0.5 &&
+              a.y + a.h > b.y + 0.5
+            ) {
+              hits.push(`${a.id} <> ${b.id}`);
+            }
+          }
+        }
+        return hits;
+      });
+    await expect.poll(overlapping, { timeout: 5000 }).toEqual([]);
+
+    await page.getByTestId("link-play").click();
+    await expect(page.locator("iframe")).toHaveCount(1);
+  });
+
   test("body pseudo-child is double-width and moves clear of real nodes", async ({ page, api }) => {
     const a = await createNote(api, {
       title: `${P} wide body`,
