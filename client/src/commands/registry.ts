@@ -39,6 +39,7 @@ export interface CommandContext {
   properties: () => void;
   previewBody: () => void;
   copyBody: () => void;
+  trash: () => void;
 }
 
 export interface AppCommand {
@@ -284,6 +285,13 @@ export const COMMANDS: AppCommand[] = [
     keywords: ["clipboard", "copy", "plain", "text", "body", "yank"],
     needs: "note",
     run: (ctx) => ctx.copyBody(),
+  },
+  {
+    id: "trash",
+    label: "Open trash",
+    keys: "T",
+    keywords: ["deleted", "restore", "bin", "removed", "trash"],
+    run: (ctx) => ctx.trash(),
   },
   {
     id: "delete",

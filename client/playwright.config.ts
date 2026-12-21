@@ -18,7 +18,8 @@ export default defineConfig({
     command:
       "rm -f /tmp/wo-e2e.db*; rm -rf /tmp/wo-e2e-blobs; cd .. && " +
       `ADDR=127.0.0.1:${PORT} DB_PATH=/tmp/wo-e2e.db BLOB_DIR=/tmp/wo-e2e-blobs ` +
-      `LINK_PREVIEW=stub OPENCODE_BIN=/nonexistent-opencode CHAT_DIR=/tmp/wo-e2e-chat ./bin/workoverlord --no-open`,
+      `LINK_PREVIEW=stub OPENCODE_BIN=/nonexistent-opencode CHAT_DIR=/tmp/wo-e2e-chat ` +
+      `BACKUP_DIR=/tmp/wo-e2e-backups BACKUP_INTERVAL_HOURS=0 ./bin/workoverlord --no-open`,
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: false,
     timeout: 30_000,

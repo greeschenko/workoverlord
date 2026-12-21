@@ -19,3 +19,9 @@ func (s *Server) adminBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 }
+
+// adminBackupStatus reports automatic rolling-backup configuration and
+// the last run without exposing filesystem paths outside the backup dir.
+func (s *Server) adminBackupStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.svc.Backup.Status())
+}

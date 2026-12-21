@@ -100,6 +100,8 @@ test.describe("persistence across reloads and processes", () => {
         ADDR: "127.0.0.1:8792",
         DB_PATH: "/tmp/wo-e2e.db",
         BLOB_DIR: "/tmp/wo-e2e-blobs",
+        BACKUP_DIR: "/tmp/wo-e2e-backups",
+        BACKUP_INTERVAL_HOURS: "0",
       },
     });
     let output = "";

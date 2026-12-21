@@ -43,13 +43,18 @@ type Config struct {
 	OpenCodeBin  string
 	ChatDir      string
 	ChatDisabled bool
+	// Automatic rolling backups of the database + blobs.
+	BackupDir           string
+	BackupIntervalHours int // 0 disables the background scheduler
+	BackupKeep          int // 0 keeps every archive (no pruning)
 }
 
 // Load reads configuration from the environment, applying defaults.
 func Load() Config {
+	dbPath := getenv("DB_PATH", "workoverlord.db")
 	return Config{
 		Addr:                     getenv("ADDR", "127.0.0.1:8080"),
-		DBPath:                   getenv("DB_PATH", "workoverlord.db"),
+		DBPath:                   dbPath,
 		BlobDir:                  getenv("BLOB_DIR", "blobs"),
 		MaxUploadBytes:           getenvInt64("MAX_UPLOAD_BYTES", 512<<20),
 		AttachmentPurgeGraceDays: getenvInt("ATTACHMENT_PURGE_GRACE_DAYS", 30),
@@ -59,8 +64,11 @@ func Load() Config {
 		MCPTier:                  getenv("MCP_TIER", "cloud"),
 		MCPWrite:                 getenvBool("MCP_WRITE", true),
 		OpenCodeBin:              getenv("OPENCODE_BIN", ""),
-		ChatDir:                  getenv("CHAT_DIR", defaultChatDir(getenv("DB_PATH", "workoverlord.db"))),
+		ChatDir:                  getenv("CHAT_DIR", defaultChatDir(dbPath)),
 		ChatDisabled:             getenvBool("CHAT_DISABLED", false),
+		BackupDir:                getenv("BACKUP_DIR", defaultBackupDir(dbPath)),
+		BackupIntervalHours:      getenvInt("BACKUP_INTERVAL_HOURS", 24),
+		BackupKeep:               getenvInt("BACKUP_KEEP", 14),
 	}
 }
 
@@ -86,6 +94,17 @@ func getenvInt64(key string, fallback int64) int64 {
 // getenvInt reads an int that may legitimately be zero (the purge grace's
 // orphan-only mode) but rejects negative or unparseable values — zero is a
 // setting here, not an absence.
+func defaultBackupDir(dbPath string) string {
+	if dbPath == "" || dbPath == ":memory:" {
+		return ".workoverlord-backups"
+	}
+	dir := filepath.Dir(dbPath)
+	if dir == "." || dir == "" {
+		return "backups"
+	}
+	return filepath.Join(dir, "backups")
+}
+
 func defaultChatDir(dbPath string) string {
 	if dbPath == "" || dbPath == ":memory:" {
 		return ".workoverlord-chat"

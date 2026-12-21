@@ -55,6 +55,7 @@ export interface VimHandlers {
   onProperties: (selected: string | null) => void;
   onPreviewBody: (selected: string | null) => void;
   onCopyBody: () => void;
+  onTrash: () => void;
 }
 
 // useVimKeyboard binds the pure engine to the window. Priority is fixed:
@@ -237,6 +238,9 @@ export function useVimKeyboard(context: VimContext, handlers: VimHandlers): { en
           break;
         case "copy-body":
           h.onCopyBody();
+          break;
+        case "trash-open":
+          h.onTrash();
           break;
       }
     };

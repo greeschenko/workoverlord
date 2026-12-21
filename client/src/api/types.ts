@@ -254,3 +254,31 @@ export interface ChatEvent {
   permission?: ChatPermission;
   error?: string;
 }
+
+export interface TrashAttachment extends Attachment {
+  owner_title?: string;
+  owner_deleted: boolean;
+}
+
+export interface TrashView {
+  notes: Note[];
+  attachments: TrashAttachment[];
+}
+
+export interface BackupStatus {
+  enabled: boolean;
+  directory: string;
+  interval_hours: number;
+  keep: number;
+  last_backup_at?: string;
+  last_backup_file?: string;
+  last_backup_size?: number;
+  next_backup_at?: string;
+  last_error?: string;
+}
+
+export interface GCReport {
+  purged_attachments: number;
+  deleted_blobs: number;
+  freed_bytes: number;
+}

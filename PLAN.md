@@ -1105,6 +1105,34 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 133/133 (20 specs), `tsc`, Vitest 161, Go
   tests/vet/gofmt.
 
+## Stage 40 — Trash + automatic rolling backups ✅ (done)
+
+- **Trash read projection**: `GET /api/v1/trash` (`GraphService.Trash`) lists
+  only soft-deleted notes + attachments, newest deletion first; attachments
+  embed owner title/deleted marker; restoring reuses existing `/restore`
+  endpoints so stable IDs, relations and bytes survive. Notes stay soft-only
+  (no hard delete).
+- **Trash UI**: `TrashDialog` opened by `T` or `:` → **Open trash**, with
+  Notes/Attachments tabs, counts, empty states, Restore buttons, owner/kind
+  metadata, a **Purge expired attachments** GC action with report, and Escape
+  closing even after the focused restore row disappears.
+- **Automatic rolling backups**: `BackupService` configured with
+  `BACKUP_DIR` (default `<DB dir>/backups`), `BACKUP_INTERVAL_HOURS` (default
+  24; `0` disables) and `BACKUP_KEEP` (default 14; `0` keeps all). Start
+  creates an archive immediately when due, writes via temp file + atomic
+  rename, prunes old `workoverlord-backup-*.tar.gz`, and stops/waits cleanly
+  before store close. Existing archives are scanned on config/restart.
+- **Status API/UI**: `GET /api/v1/admin/backup/status` reports enabled,
+  directory, interval/keep, last/next timestamps, file/size and last error;
+  the Backup toolbar tooltip includes automatic-backup status.
+- **Tests**: config defaults/zero/invalid; Go trash + HTTP restore/owner;
+  Go archive/status/scheduler immediate run/prune/keep=0/snapshot-less error;
+  HTTP status enabled/disabled; Playwright `trash-backup` spec (T + palette,
+  restore note/relations, attachment bytes/owner, empty states, GC report,
+  Backup tooltip). Acceptance **138**, 21 specs; Vitest **162**.
+- **Verified**: `make acceptance` 138/138, `tsc`, Vitest 162, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

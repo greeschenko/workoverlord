@@ -15,6 +15,9 @@ import type {
   Note,
   TaskAttributes,
   TaskInstance,
+  TrashView,
+  BackupStatus,
+  GCReport,
 } from "./types";
 
 const BASE = "/api/v1";
@@ -52,6 +55,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   snapshot(includeDeleted = false): Promise<GraphSnapshot> {
     return request(`/graph?include_deleted=${includeDeleted}`);
+  },
+
+  trash(): Promise<TrashView> {
+    return request("/trash");
+  },
+
+  backupStatus(): Promise<BackupStatus> {
+    return request("/admin/backup/status");
+  },
+
+  runGC(): Promise<GCReport> {
+    return request("/admin/gc", { method: "POST" });
   },
 
   exportURL(format: "json" | "markdown"): string {

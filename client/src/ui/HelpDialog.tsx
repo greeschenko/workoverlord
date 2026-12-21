@@ -74,6 +74,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     title: "Data",
     rows: [
       ["B", "download a backup archive (database + attachments)"],
+      ["T", "open trash (restore deleted notes & attachments)"],
     ],
   },
   {

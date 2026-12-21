@@ -1398,6 +1398,24 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Update README/PLAN/TODO; verified acceptance 133/133, tsc, Vitest 161,
       Go tests/vet/gofmt
 
+## Stage 40 — Trash + automatic rolling backups ✅ done
+
+- [x] Trash read projection `GET /api/v1/trash` + `GraphService.Trash`:
+      deleted notes/attachments newest-first, owner title/deleted marker
+- [x] `TrashDialog` with Notes/Attachments tabs, counts, empty states,
+      Restore buttons, owner metadata, GC action/report, T + palette shortcut
+- [x] Restore reuses existing endpoints (relations/IDs/bytes survive); notes
+      remain soft-delete only
+- [x] Config `BACKUP_DIR` / `BACKUP_INTERVAL_HOURS` / `BACKUP_KEEP`
+      (24h default; 0 interval disables; 0 keep retains all)
+- [x] `BackupService` rolling archives: temp-file + atomic rename, scan
+      existing archives, immediate-if-due scheduler, prune, clean stop/join;
+      `GET /api/v1/admin/backup/status` + Backup tooltip
+- [x] Tests: config, Go trash/HTTP, auto-backup scheduler/prune/status,
+      Playwright trash-backup spec (138 acceptance, 21 specs, Vitest 162)
+- [x] Verified: `make acceptance` 138/138, `tsc`, Vitest 162, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

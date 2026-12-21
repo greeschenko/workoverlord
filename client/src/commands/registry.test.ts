@@ -37,6 +37,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     properties: noop,
     previewBody: noop,
     copyBody: noop,
+    trash: noop,
     ...overrides,
   };
 }
@@ -57,6 +58,7 @@ describe("command registry", () => {
     expect(commandEnabled(COMMANDS.find((c) => c.id === "copy-body")!, context())).toBe(false);
     expect(filterCommands("rename", withNote).map((c) => c.id)).toEqual(["rename"]);
     expect(filterCommands("clipboard", withNote).map((c) => c.id)).toEqual(["copy-body"]);
+    expect(filterCommands("open trash", withNote).map((c) => c.id)).toEqual(["trash"]);
   });
 
   test("filters by label, id and keywords, case-insensitively", () => {

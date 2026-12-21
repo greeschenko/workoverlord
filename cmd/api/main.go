@@ -130,13 +130,31 @@ func main() {
 	} else {
 		log.Printf("chat: OpenCode backend configured (workspace %s)", cfg.ChatDir)
 	}
+	backupInterval := time.Duration(cfg.BackupIntervalHours) * time.Hour
 	svc := application.New(application.WithChangeNotifications(store, hub), blobs,
 		application.WithMaxUploadBytes(cfg.MaxUploadBytes),
 		application.WithAttachmentPurgeGrace(time.Duration(cfg.AttachmentPurgeGraceDays)*24*time.Hour),
 		application.WithLinkPreviewer(previewer),
 		application.WithAgentTier(agentTier),
 		application.WithAgentWrite(cfg.MCPWrite),
-		application.WithChatBackend(chatMgr))
+		application.WithChatBackend(chatMgr),
+		application.WithAutoBackups(cfg.BackupDir, backupInterval, cfg.BackupKeep))
+	var stopAutoBackups func()
+	if backupInterval > 0 {
+		stop, err := svc.Backup.StartAutoBackups(context.Background(), log.Printf)
+		if err != nil {
+			log.Printf("backups: automatic disabled (%v)", err)
+		} else {
+			stopAutoBackups = stop
+			log.Printf("backups: automatic every %dh into %s (keep=%d)",
+				cfg.BackupIntervalHours, cfg.BackupDir, cfg.BackupKeep)
+		}
+	} else {
+		log.Printf("backups: automatic disabled (BACKUP_INTERVAL_HOURS=0)")
+	}
+	if stopAutoBackups != nil {
+		defer stopAutoBackups()
+	}
 
 	var mcpHandler http.Handler
 	if mcpDisabled {
@@ -171,6 +189,9 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 	log.Printf("shutting down…")
+	if stopAutoBackups != nil {
+		stopAutoBackups()
+	}
 	// Stop the managed OpenCode child first: it may hold an MCP connection
 	// open to this server, which would otherwise delay Shutdown until timeout.
 	chatMgr.Stop()

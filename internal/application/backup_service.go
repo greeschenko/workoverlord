@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 	"time"
 
 	"workoverlord/internal/repository"
@@ -20,6 +21,17 @@ type BackupService struct {
 	store repository.Store
 	blobs repository.BlobStore
 	now   func() time.Time
+
+	autoMu         sync.Mutex
+	autoDir        string
+	autoInterval   time.Duration
+	autoKeep       int
+	lastBackupAt   *time.Time
+	lastAttemptAt  time.Time
+	lastBackupFile string
+	lastBackupSize int64
+	nextBackupAt   *time.Time
+	lastError      string
 }
 
 type backupManifest struct {

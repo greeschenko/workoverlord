@@ -5,7 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
 import Snackbar from "@mui/material/Snackbar";
 import { api } from "./api/client";
-import type { GraphSnapshot, TaskAttributes } from "./api/types";
+import type { BackupStatus, GraphSnapshot, TaskAttributes } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { copyText } from "./clipboard";
 import { CanvasView } from "./canvas/CanvasView";
@@ -57,6 +57,7 @@ import { SearchBar } from "./ui/SearchBar";
 import { StatusBar } from "./ui/StatusBar";
 import { TagsBar } from "./ui/TagsBar";
 import { TaskDialog } from "./ui/TaskDialog";
+import { TrashDialog } from "./ui/TrashDialog";
 import { allTags as collectTags } from "./model/tags";
 import { elapsedMinutes } from "./tasks/taskForm";
 
@@ -134,6 +135,8 @@ export default function App() {
   const [executionVersion, setExecutionVersion] = useState(0);
   const [syncVersion, setSyncVersion] = useState(0);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
 
   const applySnapshot = useCallback((snap: GraphSnapshot) => {
     const nextIndex = buildIndex(snap);
@@ -173,6 +176,28 @@ export default function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Automatic-backup status is independent of the graph snapshot; refresh it
+  // once immediately and then periodically for the Backup tooltip.
+  useEffect(() => {
+    let alive = true;
+    const fetchStatus = async () => {
+      try {
+        const status = await api.backupStatus();
+        if (alive) setBackupStatus(status);
+      } catch {
+        // Status is informational; keep the toolbar usable when unavailable.
+      }
+    };
+    void fetchStatus();
+    const timer = window.setInterval(() => {
+      void fetchStatus();
+    }, 60_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   // Live sync: the server emits graph.changed for every write (HTTP, MCP or
   // background). Debounce bursts, refresh silently, and fall back to a 2s poll
@@ -1425,6 +1450,7 @@ export default function App() {
       onCopyBody: () => {
         void copySelectedBody(selected);
       },
+      onTrash: () => setTrashOpen(true),
     },
   );
 
@@ -1506,6 +1532,7 @@ export default function App() {
     copyBody: () => {
       void copySelectedBody(selected);
     },
+    trash: () => setTrashOpen(true),
   };
 
   // Paste uploads to the selected note. Clipboard files are the fastest
@@ -1533,6 +1560,7 @@ export default function App() {
     <Box sx={{ height: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
       <AppToolbar
         etag={snapshot?.etag}
+        backupStatus={backupStatus}
         busy={busy || loading}
         onArrange={() => {
           void arrange();
@@ -1793,6 +1821,14 @@ export default function App() {
           void load();
         }}
         onClose={() => setImportOpen(false)}
+      />
+      <TrashDialog
+        open={trashOpen}
+        onClose={() => setTrashOpen(false)}
+        onRestored={() => {
+          void load();
+        }}
+        onNotice={(message) => setCopyNotice(message)}
       />
       <ConfirmDialog
         open={!!confirmDeleteSelection}

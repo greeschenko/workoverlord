@@ -24,3 +24,35 @@ func TestLoadAttachmentPurgeGraceDays(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadBackupSettings(t *testing.T) {
+	t.Setenv("DB_PATH", "/srv/wo/workoverlord.db")
+	c := Load()
+	if c.BackupDir != "/srv/wo/backups" || c.BackupIntervalHours != 24 || c.BackupKeep != 14 {
+		t.Fatalf("defaults: %+v", c)
+	}
+	t.Setenv("DB_PATH", ":memory:")
+	if got := Load().BackupDir; got != ".workoverlord-backups" {
+		t.Fatalf("memory backup dir: %q", got)
+	}
+	t.Setenv("DB_PATH", "/srv/wo/workoverlord.db")
+	t.Setenv("BACKUP_DIR", "/mnt/backups")
+	t.Setenv("BACKUP_INTERVAL_HOURS", "6")
+	t.Setenv("BACKUP_KEEP", "7")
+	c = Load()
+	if c.BackupDir != "/mnt/backups" || c.BackupIntervalHours != 6 || c.BackupKeep != 7 {
+		t.Fatalf("overrides: %+v", c)
+	}
+	t.Setenv("BACKUP_INTERVAL_HOURS", "0")
+	t.Setenv("BACKUP_KEEP", "0")
+	c = Load()
+	if c.BackupIntervalHours != 0 || c.BackupKeep != 0 {
+		t.Fatalf("zero values must be honored: %+v", c)
+	}
+	t.Setenv("BACKUP_INTERVAL_HOURS", "-1")
+	t.Setenv("BACKUP_KEEP", "-2")
+	c = Load()
+	if c.BackupIntervalHours != 24 || c.BackupKeep != 14 {
+		t.Fatalf("invalid values fall back: %+v", c)
+	}
+}

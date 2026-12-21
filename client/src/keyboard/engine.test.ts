@@ -135,6 +135,10 @@ describe("vim engine — normal mode", () => {
     expect(run(["?"]).commands).toEqual([{ type: "help" }]);
   });
 
+  test("T opens the trash view", () => {
+    expect(run(["T"]).commands).toEqual([{ type: "trash-open" }]);
+  });
+
   test("P opens note properties and p previews the body", () => {
     expect(run(["P"]).commands).toEqual([{ type: "properties" }]);
     expect(run(["p"]).commands).toEqual([{ type: "preview-body" }]);

@@ -60,7 +60,8 @@ export type Command =
   | { type: "help" }
   | { type: "properties" }
   | { type: "preview-body" }
-  | { type: "copy-body" };
+  | { type: "copy-body" }
+  | { type: "trash-open" };
 
 export interface ReduceResult {
   state: EngineState;
@@ -203,6 +204,8 @@ export function reduce(state: EngineState, key: string): ReduceResult {
       return { state: reset(state), commands: [{ type: "now-open" }] };
     case "B":
       return { state: reset(state), commands: [{ type: "backup" }] };
+    case "T":
+      return { state: reset(state), commands: [{ type: "trash-open" }] };
     case ":":
       return { state: reset(state), commands: [{ type: "command-open" }] };
     case "V":

@@ -81,6 +81,9 @@ MCP_DISABLED=false                    # true turns /mcp off
 OPENCODE_BIN=                         # opencode CLI path; empty = discover in PATH
 CHAT_DIR=                             # chat workspace (default: <DB dir>/.workoverlord-chat)
 CHAT_DISABLED=false                   # true disables the embedded chat
+BACKUP_DIR=                           # rolling backups (default: <DB dir>/backups)
+BACKUP_INTERVAL_HOURS=24              # automatic backup interval; 0 disables the scheduler
+BACKUP_KEEP=14                        # newest archives to retain; 0 keeps all
 ```
 
 ## Install a release
@@ -146,6 +149,23 @@ BLOB_DIR=~/workoverlord-restore/blobs \
 Keep the previous data directory until the restored instance is verified. The
 backup endpoint has no authentication (the app binds to localhost by default);
 if you expose `ADDR=0.0.0.0:8080`, put a reverse proxy with auth in front.
+
+**Automatic rolling backups:** when `BACKUP_INTERVAL_HOURS > 0` (default 24),
+the server writes the same archive to `BACKUP_DIR` (default `<DB dir>/backups`)
+as `workoverlord-backup-YYYYMMDD-HHMMSS.tar.gz` on startup when due and then
+on schedule; the temp file is renamed atomically and the newest `BACKUP_KEEP`
+archives are kept (`0` keeps all). The Backup toolbar tooltip shows the
+automatic-backup status, also available at
+`GET /api/v1/admin/backup/status`. Graceful shutdown stops and waits for any
+in-flight archive before closing the store. Note that `BACKUP_INTERVAL_HOURS=0`
+is used by the acceptance/screenshot servers to avoid background writes.
+
+**Trash:** soft-deleted notes and attachments are listed at
+`GET /api/v1/trash` and in the **Trash** dialog (press `T`, or `:` →
+**Open trash**). Restore uses the existing `/restore` endpoints, so relations
+and stable IDs survive; **Purge expired attachments** runs the explicit GC
+pass (tombstoned attachment rows past the grace period and unreferenced blobs).
+Notes are never hard-deleted — deletion stays reversible by design.
 
 ## Portable export & import
 
@@ -251,8 +271,8 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **133
-tests** across twenty specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **138
+tests** across twenty-one specs:
 
 | Spec | Covers |
 |---|---|
@@ -269,6 +289,7 @@ tests** across twenty specs:
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
 | `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply/tool cards, Ctrl+click map point and selected/ID note context |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
+| `trash-backup` | `T`/palette opens Trash, restore deleted notes/attachments + relations/bytes survive, owner metadata, empty states, GC maintenance pass, Backup tooltip automatic-backup status |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
 | `live-sync` | external edits appear without reload via SSE, remote delete clears selection, open task form keeps unsaved input |
@@ -327,7 +348,9 @@ pseudo-children; they live on the map and reserve no right-side inset. Clicking
 the background (without dragging) closes the details and clears the selection,
 while a background drag — including dragging a card's background — pans and
 keeps them; wheel zoom works over cards too. `Esc` keeps its two-step
-close-details-then-clear behaviour. `?` opens the full keyboard cheatsheet. Execution is keyboard-first too: `x` starts an open
+close-details-then-clear behaviour. `T` opens **Trash** (restore soft-deleted
+notes/attachments; `:` → **Open trash** is the palette equivalent). `?` opens
+the full keyboard cheatsheet. Execution is keyboard-first too: `x` starts an open
 session or finishes it, `X` defers it and `C` cancels it; `gi` converts the
 selected task to info behind a confirmation and `gn` opens the selected goal's
 ranked next action.
@@ -410,7 +433,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 133 real-browser tests against the compiled binary
+make acceptance       # 138 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -483,6 +506,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/children` `/parents` | tree navigation |
 | `GET` | `/api/v1/notes/{id}/backlinks` | what points here |
 | `GET` | `/api/v1/graph` | whole-graph snapshot for the mind-map client (`?include_deleted`) |
+| `GET` | `/api/v1/trash` | deleted notes + attachments with owner metadata (read-only) |
 | `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments (owned + linked) |
 | `POST` | `/api/v1/attachments/{id}/links` | reuse a stored attachment on another note |
@@ -499,6 +523,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (bytes freed later by GC) |
 | `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
 | `GET` | `/api/v1/admin/backup` | download a consistent DB + blobs backup (`.tar.gz`) |
+| `GET` | `/api/v1/admin/backup/status` | automatic rolling-backup configuration, last archive, next run/error |
 | `POST` | `/api/v1/notes/{id}/instances/materialize?horizon` | materialize a template's occurrences (write path) |
 | `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
 | `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
@@ -824,7 +849,10 @@ previews keep Play/Open buttons clear of following sections; Body wing also
 chooses top/bottom when horizontal sides are blocked (133 acceptance tests).
 Stage 39 (done): fix YouTube embed Error 153 by sending only the app origin as
 Referer (`strict-origin-when-cross-origin`) for video iframes; map iframes
-remain `no-referrer` (133 acceptance tests).
+remain `no-referrer` (133 acceptance tests). Stage 40 (done): **Trash** view
+with restore for deleted notes/attachments + GC maintenance, and automatic
+rolling backups (`BACKUP_DIR`/`BACKUP_INTERVAL_HOURS`/`BACKUP_KEEP`,
+`/api/v1/admin/backup/status`, toolbar tooltip) (138 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

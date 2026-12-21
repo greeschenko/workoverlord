@@ -15,9 +15,28 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SaveAltIcon from "@mui/icons-material/SaveAlt";
+import type { BackupStatus } from "../api/types";
+
+function backupTooltip(status?: BackupStatus | null): string {
+  if (!status) return "Download a backup of the database and attachments";
+  const lines = ["Download a backup of the database and attachments"];
+  if (!status.enabled) {
+    lines.push("Automatic backups disabled (BACKUP_INTERVAL_HOURS=0)");
+  } else {
+    lines.push(`Automatic backups every ${status.interval_hours}h (keep ${status.keep || "all"})`);
+  }
+  if (status.last_backup_at) {
+    lines.push(`Last automatic backup: ${new Date(status.last_backup_at).toLocaleString()}`);
+  } else if (status.enabled) {
+    lines.push("No automatic backup yet");
+  }
+  if (status.last_error) lines.push(`Last backup error: ${status.last_error}`);
+  return lines.join("\n");
+}
 
 interface Props {
   etag?: string;
+  backupStatus?: BackupStatus | null;
   busy: boolean;
   onArrange: () => void;
   onFit: () => void;
@@ -30,6 +49,7 @@ interface Props {
 
 export function AppToolbar({
   etag,
+  backupStatus,
   busy,
   onArrange,
   onFit,
@@ -63,7 +83,7 @@ export function AppToolbar({
         <Button startIcon={<CenterFocusStrongIcon />} onClick={onFit} disabled={busy}>
           Fit
         </Button>
-        <Tooltip title="Download a backup of the database and attachments">
+        <Tooltip title={<span style={{ whiteSpace: "pre-line" }}>{backupTooltip(backupStatus)}</span>}>
           <Button
             startIcon={<SaveAltIcon />}
             onClick={onBackup}

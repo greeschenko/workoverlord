@@ -87,6 +87,14 @@ func WithAgentWrite(enabled bool) Option {
 	return func(s *Services) { s.Agent.writeEnabled = enabled }
 }
 
+// WithAutoBackups configures rolling backup archives. interval 0 disables the
+// scheduler; keep 0 disables pruning.
+func WithAutoBackups(dir string, interval time.Duration, keep int) Option {
+	return func(s *Services) {
+		s.Backup.ConfigureAutoBackups(dir, interval, keep)
+	}
+}
+
 // WithChatBackend attaches the OpenCode-backed chat implementation. Nil leaves
 // the chat endpoint reporting unavailable.
 func WithChatBackend(backend repository.ChatBackend) Option {

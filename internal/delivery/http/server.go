@@ -65,6 +65,7 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 
 	// Graph navigation + the whole-graph snapshot the mind-map client loads.
 	mux.HandleFunc("GET /api/v1/graph", s.snapshot)
+	mux.HandleFunc("GET /api/v1/trash", s.trash)
 	mux.HandleFunc("GET /api/v1/events", s.eventsStream)
 	mux.HandleFunc("GET /api/v1/notes/{id}/graph", s.graph)
 	mux.HandleFunc("GET /api/v1/notes/{id}/children", s.children)
@@ -94,6 +95,7 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 	// unreferenced blobs). Manual trigger by design — no background ticker.
 	mux.HandleFunc("POST /api/v1/admin/gc", s.adminGC)
 	mux.HandleFunc("GET /api/v1/admin/backup", s.adminBackup)
+	mux.HandleFunc("GET /api/v1/admin/backup/status", s.adminBackupStatus)
 	// Portable export/import: human-readable Markdown archive or JSON.
 	mux.HandleFunc("GET /api/v1/admin/export", s.adminExport)
 	mux.HandleFunc("POST /api/v1/admin/import", s.adminImport)
