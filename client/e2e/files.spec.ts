@@ -175,6 +175,44 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
     await page.getByRole("button", { name: "close preview" }).click();
   });
 
+  test("PDF and audio files get inline previews", async ({ page, api }) => {
+    const pdf = await uploadFile(api, other.id, {
+      name: `${P}-paper.pdf`,
+      mime: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"),
+    });
+    const audio = await uploadFile(api, other.id, {
+      name: `${P}-sound.mp3`,
+      mime: "audio/mpeg",
+      buffer: Buffer.from("ID3acceptance-audio"),
+    });
+    await openApp(page);
+    await selectBySearch(page, other.title);
+
+    await row(page, audio.filename).getByRole("button", { name: "preview" }).click();
+    const player = page.locator(".MuiDialog-root audio");
+    await expect(player).toBeVisible();
+    await expect(player).toHaveAttribute("controls", "");
+    await expect(player).toHaveAttribute("src", `/api/v1/attachments/${audio.id}/content`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".MuiDialog-root")).toHaveCount(0);
+
+    await row(page, pdf.filename).getByRole("button", { name: "preview" }).click();
+    const frame = page.getByTestId("pdf-preview");
+    await expect(frame).toBeVisible();
+    await expect(frame).toHaveAttribute("src", new RegExp(`/api/v1/attachments/${pdf.id}/content`));
+    await page.getByRole("button", { name: "close preview" }).click();
+    await expect(frame).toHaveCount(0);
+
+    // A focused file node exposes the same preview action in detail-children.
+    await selectBySearch(page, pdf.filename);
+    await expect(page.getByTestId("preview-attachment")).toBeVisible();
+    await page.getByTestId("preview-attachment").click();
+    await expect(page.getByTestId("pdf-preview")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pdf-preview")).toHaveCount(0);
+  });
+
   test("focus on a file moves the camera but keeps the note selected", async ({ page }) => {
     await openApp(page);
     await selectBySearch(page, owner.title);

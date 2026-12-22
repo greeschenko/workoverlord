@@ -50,6 +50,7 @@ export type DetailActionID =
   | "add-link"
   | "add-drawing"
   | "edit-drawing"
+  | "preview-attachment"
   | "link-to-note"
   | "delete-attachment";
 
@@ -486,6 +487,9 @@ function buildAttachmentTree(
   addSection("actions", "ACTIONS");
   const actions: { id: DetailActionID; title: string; testId?: string }[] = [
     { id: "pin-position", title: "Pin position" },
+    ...(kind !== "link"
+      ? [{ id: "preview-attachment" as const, title: "Preview", testId: "preview-attachment" }]
+      : []),
     ...(kind === "drawing"
       ? [{ id: "edit-drawing" as const, title: "Edit drawing", testId: "edit-drawing" }]
       : []),

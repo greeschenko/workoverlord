@@ -986,6 +986,21 @@ function ActionItem({
           Draw
         </Button>
       );
+    case "preview-attachment":
+      return (
+        <Button
+          size="small"
+          fullWidth
+          variant="outlined"
+          startIcon={<VisibilityIcon />}
+          disabled={actions.busy || !attachment}
+          onClick={() => attachment && actions.onPreview(attachment.id)}
+          data-testid={node.testId}
+          sx={buttonSx}
+        >
+          Preview
+        </Button>
+      );
     case "edit-drawing":
       return (
         <Button

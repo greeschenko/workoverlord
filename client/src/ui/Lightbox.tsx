@@ -67,8 +67,11 @@ export function Lightbox({ attachment, onClose }: Props) {
   if (!attachment) return null;
 
   const url = api.attachmentURL(attachment.id);
+  const mime = attachment.mime.toLowerCase().split(";")[0].trim();
   const isImage = attachment.mime.startsWith("image/");
   const isVideo = attachment.mime.startsWith("video/");
+  const isAudio = attachment.mime.startsWith("audio/");
+  const isPdf = mime === "application/pdf";
 
   const reset = () => setView({ scale: 1, x: 0, y: 0 });
 
@@ -124,7 +127,7 @@ export function Lightbox({ attachment, onClose }: Props) {
         sx={{
           flex: 1,
           minHeight: 0,
-          display: "grid",
+          display: isPdf ? "block" : "grid",
           placeItems: "center",
           overflow: "hidden",
           cursor: isImage ? "grab" : "default",
@@ -168,7 +171,23 @@ export function Lightbox({ attachment, onClose }: Props) {
         {isVideo && (
           <video src={url} controls autoPlay style={{ maxWidth: "92vw", maxHeight: "82vh" }} />
         )}
-        {!isImage && !isVideo && (
+        {isAudio && (
+          <audio
+            data-testid="audio-preview"
+            src={url}
+            controls
+            style={{ width: "min(720px, 90vw)" }}
+          />
+        )}
+        {isPdf && (
+          <iframe
+            data-testid="pdf-preview"
+            title={attachment.filename}
+            src={url}
+            style={{ width: "100%", height: "100%", border: 0, background: "#fff" }}
+          />
+        )}
+        {!isImage && !isVideo && !isAudio && !isPdf && (
           <Box sx={{ textAlign: "center", p: 3 }}>
             <Typography variant="body1" sx={{ mb: 1 }}>
               {attachment.mime}

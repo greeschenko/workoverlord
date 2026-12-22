@@ -295,3 +295,37 @@ func TestAttachmentDelete(t *testing.T) {
 		t.Fatalf("content missing: %d", rec.Code)
 	}
 }
+
+func TestAttachmentContentInlinePDFAndAudio(t *testing.T) {
+	h := newAttachmentServer(t)
+	noteID, _ := createNote(t, h, `{"type":"info","title":"Docs"}`)
+	for _, tc := range []struct {
+		name    string
+		mime    string
+		content []byte
+	}{
+		{"paper.pdf", "application/pdf", []byte("%PDF-1.4\n%%EOF\n")},
+		{"clip.mp3", "audio/mpeg", []byte("ID3audio")},
+	} {
+		up := uploadFile(t, h, noteID, tc.name, tc.mime, tc.content)
+		if up.Code != http.StatusCreated {
+			t.Fatalf("upload %s: %d %s", tc.name, up.Code, up.Body.String())
+		}
+		id := parseJSONBody(t, up)["id"].(string)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/attachments/"+id+"/content", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s content status: %d", tc.name, rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != tc.mime {
+			t.Fatalf("%s content-type: got %q want %q", tc.name, ct, tc.mime)
+		}
+		if cd := rec.Header().Get("Content-Disposition"); strings.Contains(strings.ToLower(cd), "attachment") {
+			t.Fatalf("%s must stay inline, got Content-Disposition %q", tc.name, cd)
+		}
+		if rec.Body.String() != string(tc.content) {
+			t.Fatalf("%s body mismatch", tc.name)
+		}
+	}
+}

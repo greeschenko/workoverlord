@@ -1416,6 +1416,17 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 138/138, `tsc`, Vitest 162, Go
       tests/vet/gofmt
 
+## Stage 41 — Inline PDF + audio preview ✅ done
+
+- [x] Lightbox: PDF via browser viewer iframe, audio via native controls,
+      generic files keep Open file fallback; Escape closes
+- [x] Attachment detail action Preview (`preview-attachment`) for non-link
+      files; existing note attachment row Preview continues to work
+- [x] Go inline MIME/header test for PDF + audio; Playwright PDF/audio/selected
+      file Preview test (acceptance 139, 21 specs, Vitest 162)
+- [x] Verified: `make acceptance` 139/139, `tsc`, Vitest 162, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved
@@ -1442,7 +1453,7 @@ app use OpenCode as its single agent runtime through MCP.
       new delivery facade
 - [ ] **Storage evolution review** (Postgres / graph) — through ports only
 - [ ] **Desktop client (Tauri) graph view** (Canvas/WebGPU)
-- [ ] **PDF viewer** — local sandboxed preview (low risk, next candidate)
+- [x] **PDF viewer** — shipped as Stage 41 (inline Lightbox iframe + audio preview)
 - [ ] **EPUB/e-books** — deferred concept; reader vs metadata-only is open
 - [ ] **Code signing / notarization**; packaging intentionally low priority
 - [ ] **OpenCode chat follow-ups** — context depth/token budgeting,

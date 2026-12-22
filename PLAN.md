@@ -1133,6 +1133,25 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 138/138, `tsc`, Vitest 162, Go
   tests/vet/gofmt.
 
+## Stage 41 — Inline PDF + audio preview ✅ (done)
+
+- **Lightbox media matrix**: `application/pdf` renders in a full-size
+  `<iframe data-testid="pdf-preview">` (browser PDF viewer, served inline from
+  the Range-capable content endpoint); `audio/*` renders native
+  `<audio controls>` (no autoplay dependency); existing image zoom/pan, video
+  and generic **Open file** fallback remain unchanged.
+- **Selected file action**: non-link attachment detail trees expose
+  **Preview** (`preview-attachment`), wired to the existing Lightbox; link
+  cards keep their Open/Play/Refresh controls.
+- **Server compatibility**: confirmed inline `Content-Disposition` absence and
+  correct `Content-Type` for PDF/audio in Go HTTP tests; HTML/SVG/XML stay
+  download-only.
+- **Tests**: Go `TestAttachmentContentInlinePDFAndAudio`; Playwright files spec
+  verifies audio controls/src, PDF iframe/src, Escape close, and selected-file
+  Preview action. Acceptance **139**, 21 specs; Vitest **162**.
+- **Verified**: `make acceptance` 139/139, `tsc`, Vitest 162, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

@@ -271,7 +271,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **138
+(the embedded SPA, a throwaway database, port 8791). The suite is now **139
 tests** across twenty-one specs:
 
 | Spec | Covers |
@@ -294,7 +294,7 @@ tests** across twenty-one specs:
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
 | `live-sync` | external edits appear without reload via SSE, remote delete clears selection, open task form keeps unsaved input |
 | `pinning` | `S` pin/unpin, arrange leaves pinned positions, detail action, reload persistence |
-| `files` | hidden-input upload, content-addressed dedupe, image/video/generic preview, focus, link/unlink, drag-and-drop |
+| `files` | hidden-input upload, content-addressed dedupe, image/video/PDF/audio/generic preview, selected-file Preview action, focus, link/unlink, drag-and-drop |
 | `api-contract` | snapshot/etag, validation codes, relation errors, filters/restore, search, `/now`, MCP auth/privacy, Range/GC, graph endpoints |
 | `persistence` | F5 keeps UI edits, client undo clears, a second process reads the same DB |
 
@@ -433,7 +433,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 138 real-browser tests against the compiled binary
+make acceptance       # 139 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -559,7 +559,10 @@ is rejected (`invalid_task`). The merge rule lives in the domain
 node type:
 
 - `file` — uploaded bytes, stored **content-addressed** (a file's SHA-256 is
-  its key), so the same file attached to several notes is stored once.
+  its key), so the same file attached to several notes is stored once. Images
+  (zoom/pan), video, **PDF** (browser viewer iframe), **audio** (native
+  controls with Range seek) and generic files (Open file) open in the Lightbox;
+  selected non-link file nodes expose a **Preview** detail action.
 - `link` — an external URL plus cached title/description/site/OpenGraph image;
   YouTube and both Google/OSM maps are recognized, map URLs also yield
   coordinates. Previews are fetched once on add/refresh, never on open, and a
@@ -853,6 +856,8 @@ remain `no-referrer` (133 acceptance tests). Stage 40 (done): **Trash** view
 with restore for deleted notes/attachments + GC maintenance, and automatic
 rolling backups (`BACKUP_DIR`/`BACKUP_INTERVAL_HOURS`/`BACKUP_KEEP`,
 `/api/v1/admin/backup/status`, toolbar tooltip) (138 acceptance tests).
+Stage 41 (done): inline PDF and audio previews in the Lightbox plus a Preview
+action on selected file detail children (139 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
