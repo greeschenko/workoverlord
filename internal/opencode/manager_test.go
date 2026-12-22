@@ -125,8 +125,12 @@ func newFakeOpenCode(t *testing.T, workspace string, sessions []ocSession) (*fak
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.mu.Lock()
 			f.createCount++
-			s := ocSession{ID: "ses_new", Title: body.Title, Agent: body.Agent, Location: body.Location}
-			s.Time.Created, s.Time.Updated = 100, 100
+			id := "ses_new"
+			if f.createCount > 1 {
+				id = "ses_new_" + string(rune('0'+f.createCount))
+			}
+			s := ocSession{ID: id, Title: body.Title, Agent: body.Agent, Location: body.Location}
+			s.Time.Created, s.Time.Updated = int64(100+f.createCount), int64(100+f.createCount)
 			f.sessions = append(f.sessions, s)
 			f.mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": s})
@@ -371,4 +375,60 @@ func TestManagerCreatesOneSessionWhenWorkspaceEmpty(t *testing.T) {
 		t.Fatalf("second ensure created another session: %d", fake.createCount)
 	}
 	_ = time.Now()
+}
+
+func TestManagerListsCreatesAndSelectsSessions(t *testing.T) {
+	dir := t.TempDir()
+	otherDir := t.TempDir()
+	first := ocSession{ID: "ses_old", Title: "Old chat", Agent: agentID, Location: ocLocation{Directory: dir}}
+	first.Time.Created, first.Time.Updated = 10, 10
+	second := ocSession{ID: "ses_other", Title: "Other", Agent: agentID, Location: ocLocation{Directory: otherDir}}
+	second.Time.Created, second.Time.Updated = 20, 20
+	_, srv := newFakeOpenCode(t, dir, []ocSession{first, second})
+	defer srv.Close()
+	m := newTestManager(t, srv, dir)
+	ctx := context.Background()
+
+	if _, err := m.EnsureSession(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := m.Sessions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 1 || sessions[0].ID != "ses_old" {
+		t.Fatalf("sessions must be workspace-scoped: %+v", sessions)
+	}
+
+	created, err := m.NewSession(ctx, "Fresh chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.ID != "ses_new" || created.Title != "Fresh chat" {
+		t.Fatalf("created session: %+v", created)
+	}
+	if id, _ := m.readSessionFile(); id != "ses_new" {
+		t.Fatalf("active session file: %q", id)
+	}
+	sessions, err = m.Sessions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 2 || sessions[0].ID != "ses_new" || sessions[0].UpdatedAt == 0 {
+		t.Fatalf("sessions after create: %+v", sessions)
+	}
+
+	selected, err := m.SelectSession(ctx, "ses_old")
+	if err != nil || selected.ID != "ses_old" {
+		t.Fatalf("select existing: %+v err=%v", selected, err)
+	}
+	if id, _ := m.readSessionFile(); id != "ses_old" {
+		t.Fatalf("active session file after select: %q", id)
+	}
+	if _, err := m.SelectSession(ctx, "ses_other"); err == nil {
+		t.Fatal("selecting another workspace session must fail")
+	}
+	if _, err := m.SelectSession(ctx, "missing"); err == nil {
+		t.Fatal("selecting a missing session must fail")
+	}
 }

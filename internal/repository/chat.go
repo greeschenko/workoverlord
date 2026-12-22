@@ -28,10 +28,12 @@ type ChatModel struct {
 }
 
 type ChatSession struct {
-	ID    string        `json:"id"`
-	Title string        `json:"title,omitempty"`
-	Agent string        `json:"agent,omitempty"`
-	Model *ChatModelRef `json:"model,omitempty"`
+	ID        string        `json:"id"`
+	Title     string        `json:"title,omitempty"`
+	Agent     string        `json:"agent,omitempty"`
+	Model     *ChatModelRef `json:"model,omitempty"`
+	CreatedAt int64         `json:"created_at,omitempty"`
+	UpdatedAt int64         `json:"updated_at,omitempty"`
 }
 
 type ChatTool struct {
@@ -83,6 +85,9 @@ type ChatEvent struct {
 type ChatBackend interface {
 	Status(ctx context.Context) (*ChatStatus, error)
 	EnsureSession(ctx context.Context) (*ChatSession, error)
+	Sessions(ctx context.Context) ([]ChatSession, error)
+	NewSession(ctx context.Context, title string) (*ChatSession, error)
+	SelectSession(ctx context.Context, id string) (*ChatSession, error)
 	Models(ctx context.Context) ([]ChatModel, *ChatModelRef, error)
 	SetModel(ctx context.Context, ref ChatModelRef) error
 	Messages(ctx context.Context) ([]ChatMessage, error)

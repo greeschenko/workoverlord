@@ -421,7 +421,10 @@ func (s *ocSession) toChat() *repository.ChatSession {
 	if s == nil {
 		return nil
 	}
-	out := &repository.ChatSession{ID: s.ID, Title: s.Title, Agent: s.Agent}
+	out := &repository.ChatSession{
+		ID: s.ID, Title: s.Title, Agent: s.Agent,
+		CreatedAt: s.Time.Created, UpdatedAt: s.Time.Updated,
+	}
 	if s.Model != nil {
 		out.Model = &repository.ChatModelRef{ID: s.Model.ID, ProviderID: s.Model.ProviderID, Variant: s.Model.Variant}
 	}
@@ -493,6 +496,99 @@ func (m *Manager) EnsureSession(ctx context.Context) (*repository.ChatSession, e
 	m.sessionID = created.Data.ID
 	_ = m.saveSessionFile(created.Data.ID)
 	return created.Data.toChat(), nil
+}
+
+// Sessions lists every OpenCode session in this workspace, newest first.
+func (m *Manager) Sessions(ctx context.Context) ([]repository.ChatSession, error) {
+	if err := m.ensureStarted(ctx); err != nil {
+		return nil, err
+	}
+	var list struct {
+		Data []ocSession `json:"data"`
+	}
+	q := url.Values{"directory": {m.workspace}, "limit": {"100"}, "order": {"desc"}}
+	if err := m.doJSON(ctx, http.MethodGet, "/api/session", q, nil, &list); err != nil {
+		return nil, err
+	}
+	raw := make([]ocSession, 0, len(list.Data))
+	for _, s := range list.Data {
+		if sameDir(s.Location.Directory, m.workspace) {
+			raw = append(raw, s)
+		}
+	}
+	sort.SliceStable(raw, func(i, j int) bool {
+		if raw[i].Time.Updated != raw[j].Time.Updated {
+			return raw[i].Time.Updated > raw[j].Time.Updated
+		}
+		if raw[i].Time.Created != raw[j].Time.Created {
+			return raw[i].Time.Created > raw[j].Time.Created
+		}
+		return raw[i].ID > raw[j].ID
+	})
+	out := make([]repository.ChatSession, 0, len(raw))
+	for i := range raw {
+		out = append(out, *raw[i].toChat())
+	}
+	return out, nil
+}
+
+// NewSession creates a fresh conversation in the workspace and makes it the
+// active session for subsequent prompts.
+func (m *Manager) NewSession(ctx context.Context, title string) (*repository.ChatSession, error) {
+	if err := m.ensureStarted(ctx); err != nil {
+		return nil, err
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "WorkOverlord chat"
+	}
+	m.sessionMu.Lock()
+	defer m.sessionMu.Unlock()
+	var created struct {
+		Data ocSession `json:"data"`
+	}
+	if err := m.doJSON(ctx, http.MethodPost, "/api/session", nil, map[string]any{
+		"title":    title,
+		"agent":    agentID,
+		"location": map[string]string{"directory": m.workspace},
+	}, &created); err != nil {
+		return nil, err
+	}
+	if created.Data.ID == "" {
+		return nil, errors.New("opencode returned an empty session id")
+	}
+	m.sessionID = created.Data.ID
+	_ = m.saveSessionFile(created.Data.ID)
+	return created.Data.toChat(), nil
+}
+
+// SelectSession switches the active conversation to an existing workspace
+// session, adopting the WorkOverlord agent when needed.
+func (m *Manager) SelectSession(ctx context.Context, id string) (*repository.ChatSession, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, errors.New("session id is required")
+	}
+	if err := m.ensureStarted(ctx); err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Data ocSession `json:"data"`
+	}
+	if err := m.doJSON(ctx, http.MethodGet, "/api/session/"+url.PathEscape(id), nil, nil, &resp); err != nil {
+		return nil, err
+	}
+	if !sameDir(resp.Data.Location.Directory, m.workspace) {
+		return nil, fmt.Errorf("session %s does not belong to this workspace", id)
+	}
+	m.sessionMu.Lock()
+	defer m.sessionMu.Unlock()
+	if err := m.ensureAgent(ctx, &resp.Data); err != nil {
+		return nil, err
+	}
+	m.sessionID = resp.Data.ID
+	_ = m.saveSessionFile(resp.Data.ID)
+	return resp.Data.toChat(), nil
 }
 
 func (m *Manager) ensureAgent(ctx context.Context, sess *ocSession) error {

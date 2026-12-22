@@ -281,7 +281,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **142
+(the embedded SPA, a throwaway database, port 8791). The suite is now **144
 tests** across twenty-one specs:
 
 | Spec | Covers |
@@ -297,7 +297,7 @@ tests** across twenty-one specs:
 | `copy-body` | detail and preview Copy text buttons copy plain text, preview partial selection + Ctrl+C, Ctrl+Y full-body shortcut and notice, empty-body guard |
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
-| `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply/tool cards, Ctrl+click map point and selected/ID note context |
+| `chat` | disabled state when OpenCode is absent, right-side panel, session list/switch/new chat, history, approximate message/token stats, model picker, streaming reply/tool cards, Retry, Always/Allow/Reject permissions, Ctrl+click map point and selected/ID note context |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic; Backups manager create/list/verify/download/delete rolling archives |
 | `trash-backup` | `T`/palette opens Trash, restore deleted notes/attachments + relations/bytes survive, owner metadata, empty states, GC maintenance pass, Backup tooltip automatic-backup status |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
@@ -447,7 +447,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 142 real-browser tests against the compiled binary
+make acceptance       # 144 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -555,7 +555,10 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/search?q&type&tag&status&privacy&limit` | full-text search; `q` accepts inline `type:/tag:/status:/privacy:` operators (filters-only allowed; ranking a domain rule) |
 | `GET` | `/api/v1/goals/{id}/next?limit` | derived next action per goal (goal depth) |
 | `GET` | `/api/v1/chat/status` | OpenCode chat availability/workspace |
-| `GET` | `/api/v1/chat/bootstrap` | ensure the one workspace session; models + message history |
+| `GET` | `/api/v1/chat/bootstrap` | ensure active workspace session; sessions + models + message history |
+| `GET` | `/api/v1/chat/sessions` | list workspace chat sessions (newest updated first) |
+| `POST` | `/api/v1/chat/sessions` | create a new active chat session (`{title?}`) |
+| `POST` | `/api/v1/chat/sessions/{id}/select` | switch the active chat session (workspace-scoped) |
 | `POST` | `/api/v1/chat/messages` | send a prompt; stream normalized SSE events (`delta`, `tool`, `permission`, `done`, `error`) |
 | `POST` | `/api/v1/chat/stop` | interrupt the active OpenCode session |
 | `POST` | `/api/v1/chat/model` | switch the session model (`id`, `provider_id`, `variant?`) |
@@ -881,7 +884,10 @@ action on selected file detail children (139 acceptance tests). Stage 42
 download/delete with archive integrity checks (140 acceptance tests). Stage
 43 (done): search query operators (`type:`, `tag:`, `status:`, `privacy:`),
 multi-tag/status/privacy filters, filters-only queries, removable chips,
-recent searches and clear operator errors (142 acceptance tests).
+recent searches and clear operator errors (142 acceptance tests). Stage 44
+(done): multiple workspace chat sessions (list/switch/new chat), approximate
+message/token stats, Retry last message, and Allow once / Always / Reject
+permission actions (144 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

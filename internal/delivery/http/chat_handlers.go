@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,6 +27,42 @@ func (s *Server) chatBootstrap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) chatSessions(w http.ResponseWriter, r *http.Request) {
+	sessions, err := s.svc.Chat.Sessions(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func (s *Server) chatNewSession(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Title string `json:"title"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, invalidRichBody(err))
+			return
+		}
+	}
+	session, err := s.svc.Chat.NewSession(r.Context(), in.Title)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"session": session})
+}
+
+func (s *Server) chatSelectSession(w http.ResponseWriter, r *http.Request) {
+	session, err := s.svc.Chat.SelectSession(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"session": session})
 }
 
 func (s *Server) chatModel(w http.ResponseWriter, r *http.Request) {

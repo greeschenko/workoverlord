@@ -81,6 +81,122 @@ test.describe("embedded OpenCode chat", () => {
     await expect(page.getByTestId("chat-context-note")).toHaveCount(0);
   });
 
+  test("lists workspace sessions, switches history, starts a new chat and shows stats", async ({ page }) => {
+    const sessions = [
+      { id: "ses_active", title: "Active chat", agent: "workoverlord", updated_at: 20 },
+      { id: "ses_old", title: "Old chat", agent: "workoverlord", updated_at: 10 },
+    ];
+    let active = "ses_active";
+    const selectCalls: string[] = [];
+    let newCalls = 0;
+    const bootstrap = () => ({
+      status: { available: true, workspace: "/tmp/wo-e2e-chat", session_id: active },
+      session: sessions.find((s) => s.id === active),
+      sessions: [...sessions],
+      models: [{ id: "m1", provider_id: "p1", model_id: "m1", name: "Model One" }],
+      model: { id: "m1", provider_id: "p1" },
+      messages:
+        active === "ses_active"
+          ? [
+              { id: "a1", role: "user", text: "active question" },
+              { id: "a2", role: "assistant", text: "active reply" },
+            ]
+          : active === "ses_old"
+            ? [{ id: "o1", role: "assistant", text: "old reply" }]
+            : [],
+    });
+    await page.route("**/api/v1/chat/bootstrap", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(bootstrap()) }),
+    );
+    await page.route("**/api/v1/chat/sessions/*/select", async (route) => {
+      const parts = new URL(route.request().url()).pathname.split("/");
+      const id = decodeURIComponent(parts[parts.length - 2]);
+      selectCalls.push(id);
+      active = id;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ session: sessions.find((s) => s.id === id) }),
+      });
+    });
+    await page.route("**/api/v1/chat/sessions", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      newCalls++;
+      const fresh = { id: "ses_new_5", title: "New chat", agent: "workoverlord", updated_at: 30 };
+      sessions.unshift(fresh);
+      active = fresh.id;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ session: fresh }),
+      });
+    });
+
+    await openApp(page);
+    await page.getByTestId("chat").click();
+    await expect(page.getByTestId("chat-messages")).toContainText("active reply");
+    await expect(page.getByTestId("chat-stats")).toContainText("2 msgs");
+
+    const sessionSelect = page.getByRole("combobox", { name: "Session" });
+    await sessionSelect.click();
+    await page.getByRole("option", { name: /Old chat/ }).click();
+    await expect.poll(() => selectCalls).toEqual(["ses_old"]);
+    await expect(page.getByTestId("chat-messages")).toContainText("old reply");
+    await expect(page.getByTestId("chat-stats")).toContainText("1 msgs");
+
+    await page.getByTestId("chat-new-session").click();
+    await expect.poll(() => newCalls).toBe(1);
+    await expect(page.getByTestId("chat-messages")).not.toContainText("old reply");
+    await expect(page.getByTestId("chat-stats")).toContainText("0 msgs · ~0 tok");
+  });
+
+  test("retries the last user message and replies Always to a permission request", async ({ page }) => {
+    const bootstrap = {
+      status: { available: true, workspace: "/tmp/wo-e2e-chat", session_id: "ses_1" },
+      session: { id: "ses_1", title: "Chat", agent: "workoverlord" },
+      sessions: [{ id: "ses_1", title: "Chat", agent: "workoverlord" }],
+      models: [{ id: "m1", provider_id: "p1", model_id: "m1", name: "Model One" }],
+      model: { id: "m1", provider_id: "p1" },
+      messages: [
+        { id: "h1", role: "user", text: "retry me" },
+        { id: "h2", role: "assistant", text: "first answer" },
+      ],
+    };
+    const sent: { text: string }[] = [];
+    let permissionBody: { decision?: string } | null = null;
+    await page.route("**/api/v1/chat/bootstrap", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(bootstrap) }),
+    );
+    await page.route("**/api/v1/chat/messages", async (route) => {
+      sent.push(route.request().postDataJSON());
+      const body =
+        sent.length === 1
+          ? 'event: delta\ndata: {"type":"delta","text":"second answer"}\n\nevent: done\ndata: {"type":"done"}\n\n'
+          : 'event: permission\ndata: {"type":"permission","permission":{"id":"perm1","action":"workoverlord_create_note","message":"create?"}}\n\nevent: done\ndata: {"type":"done"}\n\n';
+      await route.fulfill({ status: 200, contentType: "text/event-stream", body });
+    });
+    await page.route("**/api/v1/chat/permissions/perm1", async (route) => {
+      permissionBody = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+    });
+
+    await openApp(page);
+    await page.getByTestId("chat").click();
+    await page.getByTestId("chat-retry").click();
+    await expect(page.getByTestId("chat-message-assistant").last()).toContainText("second answer");
+    expect(sent[0].text).toBe("retry me");
+
+    await page.getByTestId("chat-input").fill("needs permission");
+    await page.getByTestId("chat-send").click();
+    await expect(page.getByTestId("chat-permission")).toContainText("workoverlord_create_note");
+    await page.getByTestId("chat-permission-always").click();
+    await expect.poll(() => permissionBody).toMatchObject({ decision: "always" });
+    await expect(page.getByTestId("chat-permission")).toHaveCount(0);
+  });
+
   test("loads history, selects a model and streams a reply with tool cards", async ({ page }) => {
     const bootstrap = {
       status: { available: true, workspace: "/tmp/wo-e2e-chat", session_id: "ses_1" },

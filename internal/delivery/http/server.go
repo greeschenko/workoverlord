@@ -130,6 +130,9 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 	// Embedded OpenCode chat (one session per dedicated workspace).
 	mux.HandleFunc("GET /api/v1/chat/status", s.chatStatus)
 	mux.HandleFunc("GET /api/v1/chat/bootstrap", s.chatBootstrap)
+	mux.HandleFunc("GET /api/v1/chat/sessions", s.chatSessions)
+	mux.HandleFunc("POST /api/v1/chat/sessions", s.chatNewSession)
+	mux.HandleFunc("POST /api/v1/chat/sessions/{id}/select", s.chatSelectSession)
 	mux.HandleFunc("POST /api/v1/chat/messages", s.chatMessages)
 	mux.HandleFunc("POST /api/v1/chat/stop", s.chatStop)
 	mux.HandleFunc("POST /api/v1/chat/model", s.chatModel)

@@ -2,6 +2,7 @@ import type { DrawingDocument } from "../drawing/types";
 import type {
   Attachment,
   ChatBootstrap,
+  ChatSession,
   ChatContext,
   ChatEvent,
   ChatModelRef,
@@ -302,6 +303,21 @@ export const api = {
 
   chatBootstrap(): Promise<ChatBootstrap> {
     return request("/chat/bootstrap");
+  },
+
+  chatNewSession(title?: string): Promise<ChatSession> {
+    const body = title ? JSON.stringify({ title }) : "{}";
+    return request("/chat/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    }).then((res) => (res as { session: ChatSession }).session);
+  },
+
+  chatSelectSession(id: string): Promise<ChatSession> {
+    return request(`/chat/sessions/${encodeURIComponent(id)}/select`, { method: "POST" }).then(
+      (res) => (res as { session: ChatSession }).session,
+    );
   },
 
   chatSetModel(model: ChatModelRef): Promise<{ model: ChatModelRef }> {

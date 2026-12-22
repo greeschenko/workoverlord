@@ -1201,6 +1201,29 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 142/142, `tsc`, Vitest 166, Go
   tests/vet/gofmt.
 
+## Stage 44 — OpenCode chat: sessions and UX ✅ (done)
+
+- **Backend**: `ChatBackend` gains `Sessions(ctx)`, `NewSession(ctx,title)` and
+  `SelectSession(ctx,id)`; OpenCode Manager lists workspace sessions newest
+  first (excludes other directories), creates a fresh session and persists the
+  active id, selects existing workspace sessions (adopting the workoverlord
+  agent, rejecting foreign ids); `ChatSession` carries created/updated times.
+  `ChatService`/HTTP add `GET /api/v1/chat/sessions`,
+  `POST /api/v1/chat/sessions` and `POST /api/v1/chat/sessions/{id}/select`;
+  bootstrap returns a non-nil `sessions` list.
+- **Client ChatPanel**: Session selector + **New chat** button; switching
+  reloads that session's history; approximate stats chip (`N msgs · ~N tok`
+  from loaded text chars/4, honest tooltip); **Retry** resends the last user
+  message; permission alert adds **Always** along with Allow/Reject and
+  survives stream completion; existing model picker/context chips/streaming
+  preserved.
+- **Tests**: Manager sessions test (workspace scoping, create, active file,
+  select, missing/foreign rejection); service/HTTP tests; Playwright chat spec
+  adds session switch/new-chat/stats and retry/permission-Always tests.
+  Acceptance **144**, 21 specs; Vitest **166**.
+- **Verified**: `make acceptance` 144/144, `tsc`, Vitest 166, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

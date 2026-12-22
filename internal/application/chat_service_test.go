@@ -23,6 +23,9 @@ type fakeChatBackend struct {
 	interrupted bool
 	events      []repository.ChatEvent
 	lastText    string
+	sessions    []repository.ChatSession
+	newSession  repository.ChatSession
+	selectedID  string
 }
 
 func (f *fakeChatBackend) Status(context.Context) (*repository.ChatStatus, error) {
@@ -32,6 +35,31 @@ func (f *fakeChatBackend) Status(context.Context) (*repository.ChatStatus, error
 func (f *fakeChatBackend) EnsureSession(context.Context) (*repository.ChatSession, error) {
 	s := f.session
 	return &s, nil
+}
+func (f *fakeChatBackend) Sessions(context.Context) ([]repository.ChatSession, error) {
+	out := make([]repository.ChatSession, len(f.sessions))
+	copy(out, f.sessions)
+	return out, nil
+}
+func (f *fakeChatBackend) NewSession(_ context.Context, title string) (*repository.ChatSession, error) {
+	s := f.newSession
+	if s.ID == "" {
+		s = repository.ChatSession{ID: "ses_new", Title: title, Agent: "workoverlord"}
+	}
+	if s.Title == "" {
+		s.Title = title
+	}
+	return &s, nil
+}
+func (f *fakeChatBackend) SelectSession(_ context.Context, id string) (*repository.ChatSession, error) {
+	f.selectedID = id
+	for _, s := range f.sessions {
+		if s.ID == id {
+			cp := s
+			return &cp, nil
+		}
+	}
+	return nil, errors.New("not found")
 }
 func (f *fakeChatBackend) Models(context.Context) ([]repository.ChatModel, *repository.ChatModelRef, error) {
 	return f.models, f.current, nil
@@ -82,14 +110,24 @@ func TestChatServiceBootstrapAndCommands(t *testing.T) {
 		models:   []repository.ChatModel{{ID: "m1", ProviderID: "p1", ModelID: "m1", Name: "Model 1"}},
 		current:  ref,
 		messages: []repository.ChatMessage{{ID: "msg1", Role: "user", Text: "hello"}},
+		sessions: []repository.ChatSession{{ID: "ses_1", Title: "WorkOverlord chat"}, {ID: "ses_0", Title: "Older"}},
 	}
 	svc := New(nil, nil, WithChatBackend(fake))
 	boot, err := svc.Chat.Bootstrap(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !boot.Status.Available || boot.Session == nil || boot.Session.ID != "ses_1" || len(boot.Messages) != 1 || boot.Model != ref {
+	if !boot.Status.Available || boot.Session == nil || boot.Session.ID != "ses_1" || len(boot.Sessions) != 2 || len(boot.Messages) != 1 || boot.Model != ref {
 		t.Fatalf("bootstrap: %+v", boot)
+	}
+	if sessions, err := svc.Chat.Sessions(context.Background()); err != nil || len(sessions) != 2 {
+		t.Fatalf("sessions: %+v err=%v", sessions, err)
+	}
+	if created, err := svc.Chat.NewSession(context.Background(), "Fresh"); err != nil || created.ID != "ses_new" || created.Title != "Fresh" {
+		t.Fatalf("new session: %+v err=%v", created, err)
+	}
+	if selected, err := svc.Chat.SelectSession(context.Background(), "ses_0"); err != nil || selected.ID != "ses_0" || fake.selectedID != "ses_0" {
+		t.Fatalf("select session: %+v err=%v", selected, err)
 	}
 	if _, err := svc.Chat.SetModel(context.Background(), repository.ChatModelRef{ID: "m2", ProviderID: "p2", Variant: "high"}); err != nil {
 		t.Fatal(err)

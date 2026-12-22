@@ -15,6 +15,7 @@ import (
 type ChatBootstrap struct {
 	Status   repository.ChatStatus    `json:"status"`
 	Session  *repository.ChatSession  `json:"session,omitempty"`
+	Sessions []repository.ChatSession `json:"sessions"`
 	Models   []repository.ChatModel   `json:"models"`
 	Model    *repository.ChatModelRef `json:"model,omitempty"`
 	Messages []repository.ChatMessage `json:"messages"`
@@ -38,7 +39,11 @@ func (s *ChatService) Status(ctx context.Context) (*repository.ChatStatus, error
 }
 
 func (s *ChatService) Bootstrap(ctx context.Context) (*ChatBootstrap, error) {
-	out := &ChatBootstrap{Models: []repository.ChatModel{}, Messages: []repository.ChatMessage{}}
+	out := &ChatBootstrap{
+		Sessions: []repository.ChatSession{},
+		Models:   []repository.ChatModel{},
+		Messages: []repository.ChatMessage{},
+	}
 	if s.backend == nil {
 		out.Status = repository.ChatStatus{Available: false, Reason: "chat backend is not configured"}
 		return out, nil
@@ -59,6 +64,13 @@ func (s *ChatService) Bootstrap(ctx context.Context) (*ChatBootstrap, error) {
 		return nil, err
 	}
 	out.Session = session
+	sessions, err := s.backend.Sessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if sessions != nil {
+		out.Sessions = sessions
+	}
 	models, current, err := s.backend.Models(ctx)
 	if err != nil {
 		return nil, err
@@ -142,6 +154,38 @@ func (s *ChatService) PromptPrepared(ctx context.Context, fullText string, emit 
 	}
 	defer s.prompt.Unlock()
 	return s.backend.Prompt(ctx, fullText, emit)
+}
+
+func (s *ChatService) Sessions(ctx context.Context) ([]repository.ChatSession, error) {
+	if s.backend == nil {
+		return nil, fmt.Errorf("%w: chat backend is not configured", domain.ErrChatUnavailable)
+	}
+	sessions, err := s.backend.Sessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if sessions == nil {
+		sessions = []repository.ChatSession{}
+	}
+	return sessions, nil
+}
+
+func (s *ChatService) NewSession(ctx context.Context, title string) (*repository.ChatSession, error) {
+	if s.backend == nil {
+		return nil, fmt.Errorf("%w: chat backend is not configured", domain.ErrChatUnavailable)
+	}
+	return s.backend.NewSession(ctx, strings.TrimSpace(title))
+}
+
+func (s *ChatService) SelectSession(ctx context.Context, id string) (*repository.ChatSession, error) {
+	if s.backend == nil {
+		return nil, fmt.Errorf("%w: chat backend is not configured", domain.ErrChatUnavailable)
+	}
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, fmt.Errorf("session id is required")
+	}
+	return s.backend.SelectSession(ctx, id)
 }
 
 func (s *ChatService) Stop(ctx context.Context) error {

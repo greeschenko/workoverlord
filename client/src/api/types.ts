@@ -206,6 +206,8 @@ export interface ChatSession {
   title?: string;
   agent?: string;
   model?: ChatModelRef;
+  created_at?: number;
+  updated_at?: number;
 }
 
 export interface ChatTool {
@@ -232,6 +234,7 @@ export interface ChatPermission {
 export interface ChatBootstrap {
   status: ChatStatus;
   session?: ChatSession;
+  sessions?: ChatSession[];
   models: ChatModel[];
   model?: ChatModelRef;
   messages: ChatMessage[];

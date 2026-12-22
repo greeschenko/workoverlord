@@ -1454,6 +1454,21 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 142/142, `tsc`, Vitest 166, Go
       tests/vet/gofmt
 
+## Stage 44 — OpenCode chat: sessions and UX ✅ done
+
+- [x] ChatBackend/OpenCode Manager: list workspace sessions, create new
+      active session, select existing workspace session (agent adoption,
+      persisted active id, foreign/missing rejected)
+- [x] ChatService + HTTP `/chat/sessions` GET/POST, `/chat/sessions/{id}/select`,
+      bootstrap sessions array, status active session
+- [x] ChatPanel: session selector, New chat, approximate msgs/~tokens stats,
+      Retry last user message, permission Always + Allow + Reject (persist
+      pending permission after stream end)
+- [x] Tests: Go manager/service/HTTP; Playwright chat spec sessions/stats and
+      retry/Always permission (144 acceptance, 21 specs, Vitest 166)
+- [x] Verified: `make acceptance` 144/144, `tsc`, Vitest 166, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

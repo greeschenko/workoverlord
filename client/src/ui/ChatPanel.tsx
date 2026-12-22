@@ -9,7 +9,9 @@ import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import SendIcon from "@mui/icons-material/Send";
 import StopCircleIcon from "@mui/icons-material/StopCircle";
 import { api } from "../api/client";
@@ -20,6 +22,7 @@ import type {
   ChatMapPoint,
   ChatMessage,
   ChatModelRef,
+  ChatSession,
   ChatPermission,
   ChatTool,
 } from "../api/types";
@@ -53,6 +56,11 @@ interface ModelOption {
 function modelKey(ref?: ChatModelRef | null): string {
   if (!ref) return "";
   return `${ref.provider_id}/${ref.id}${ref.variant ? `#${ref.variant}` : ""}`;
+}
+
+function sessionLabel(session: ChatSession): string {
+  const title = session.title?.trim() || "Chat";
+  return `${title} · ${session.id.slice(0, 8)}`;
 }
 
 function ToolList({ tools }: { tools: ChatTool[] }) {
@@ -235,10 +243,10 @@ export function ChatPanel({
     }
   };
 
-  const send = async () => {
-    const text = input.trim();
+  const sendText = async (raw: string, clearInput: boolean) => {
+    const text = raw.trim();
     if (!text || sending || !bootstrap?.status.available) return;
-    setInput("");
+    if (clearInput) setInput("");
     setError(null);
     setPermission(null);
     setSending(true);
@@ -290,10 +298,56 @@ export function ChatPanel({
         setSending(false);
         setStreamText("");
         setStreamTools([]);
-        setPermission(null);
         streamTextRef.current = "";
         streamToolsRef.current = [];
       }
+    }
+  };
+
+  const send = () => {
+    void sendText(input, true);
+  };
+
+  const lastUser = useMemo(
+    () => [...messages].reverse().find((message) => message.role === "user") ?? null,
+    [messages],
+  );
+
+  const stats = useMemo(() => {
+    const texts = messages.map((message) => message.text);
+    if (sending && streamText) texts.push(streamText);
+    const chars = texts.reduce((sum, text) => sum + text.length, 0);
+    return {
+      messages: messages.length + (sending ? 1 : 0),
+      tokens: Math.ceil(chars / 4),
+    };
+  }, [messages, sending, streamText]);
+
+  const sessions = useMemo<ChatSession[]>(() => {
+    if (bootstrap?.sessions && bootstrap.sessions.length > 0) return bootstrap.sessions;
+    return bootstrap?.session ? [bootstrap.session] : [];
+  }, [bootstrap]);
+
+  const switchSession = async (id: string) => {
+    if (!id || id === bootstrap?.session?.id || sending) return;
+    setError(null);
+    try {
+      await api.chatSelectSession(id);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const newSession = async () => {
+    if (sending) return;
+    setError(null);
+    try {
+      await api.chatNewSession();
+      setInput("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -305,7 +359,7 @@ export function ChatPanel({
     }
   };
 
-  const replyPermission = async (decision: "once" | "reject") => {
+  const replyPermission = async (decision: "once" | "always" | "reject") => {
     if (!permission) return;
     setError(null);
     try {
@@ -405,6 +459,37 @@ export function ChatPanel({
             <TextField
               select
               size="small"
+              label="Session"
+              value={bootstrap.session?.id ?? ""}
+              onChange={(event) => void switchSession(event.target.value)}
+              disabled={sending || loading}
+              sx={{ flex: 1, minWidth: 0 }}
+              slotProps={{ htmlInput: { "data-testid": "chat-session" } }}
+            >
+              {sessions.map((session) => (
+                <MenuItem key={session.id} value={session.id}>
+                  {sessionLabel(session)}
+                </MenuItem>
+              ))}
+            </TextField>
+            <Tooltip title="New chat">
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label="new chat"
+                  onClick={() => void newSession()}
+                  disabled={sending || loading}
+                  data-testid="chat-new-session"
+                >
+                  <AddIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.5, py: 1, borderBottom: 1, borderColor: "divider" }}>
+            <TextField
+              select
+              size="small"
               label="Model"
               value={model ? modelKey(model) : ""}
               onChange={(event) => void changeModel(event.target.value)}
@@ -418,6 +503,14 @@ export function ChatPanel({
                 </MenuItem>
               ))}
             </TextField>
+            <Tooltip title="Approximate from loaded message text (characters / 4)">
+              <Chip
+                size="small"
+                data-testid="chat-stats"
+                label={`${stats.messages} msgs · ~${stats.tokens} tok`}
+                sx={{ fontFamily: "monospace", flexShrink: 0 }}
+              />
+            </Tooltip>
             <Tooltip title="Reload session">
               <span>
                 <IconButton size="small" onClick={() => void load()} disabled={loading || sending}>
@@ -551,6 +644,9 @@ export function ChatPanel({
                   <Button size="small" color="inherit" onClick={() => void replyPermission("once")} data-testid="chat-permission-allow">
                     Allow
                   </Button>
+                  <Button size="small" color="inherit" onClick={() => void replyPermission("always")} data-testid="chat-permission-always">
+                    Always
+                  </Button>
                   <Button size="small" color="inherit" onClick={() => void replyPermission("reject")} data-testid="chat-permission-reject">
                     Reject
                   </Button>
@@ -583,7 +679,7 @@ export function ChatPanel({
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  void send();
+                  send();
                 }
               }}
               disabled={sending}
@@ -600,15 +696,27 @@ export function ChatPanel({
                 Stop
               </Button>
             ) : (
-              <Button
-                variant="contained"
-                startIcon={<SendIcon />}
-                onClick={() => void send()}
-                disabled={!input.trim()}
-                data-testid="chat-send"
-              >
-                Send
-              </Button>
+              <>
+                {lastUser && (
+                  <Button
+                    variant="outlined"
+                    startIcon={<RefreshIcon />}
+                    onClick={() => void sendText(lastUser.text, false)}
+                    data-testid="chat-retry"
+                  >
+                    Retry
+                  </Button>
+                )}
+                <Button
+                  variant="contained"
+                  startIcon={<SendIcon />}
+                  onClick={send}
+                  disabled={!input.trim()}
+                  data-testid="chat-send"
+                >
+                  Send
+                </Button>
+              </>
             )}
           </Box>
         </>

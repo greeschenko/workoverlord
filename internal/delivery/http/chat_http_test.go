@@ -22,6 +22,18 @@ func (fakeHTTPChat) Status(context.Context) (*repository.ChatStatus, error) {
 func (fakeHTTPChat) EnsureSession(context.Context) (*repository.ChatSession, error) {
 	return &repository.ChatSession{ID: "ses_1", Agent: "workoverlord"}, nil
 }
+func (fakeHTTPChat) Sessions(context.Context) ([]repository.ChatSession, error) {
+	return []repository.ChatSession{{ID: "ses_1", Agent: "workoverlord"}, {ID: "ses_0", Title: "Older"}}, nil
+}
+func (fakeHTTPChat) NewSession(_ context.Context, title string) (*repository.ChatSession, error) {
+	if title == "" {
+		title = "WorkOverlord chat"
+	}
+	return &repository.ChatSession{ID: "ses_new", Title: title, Agent: "workoverlord"}, nil
+}
+func (fakeHTTPChat) SelectSession(_ context.Context, id string) (*repository.ChatSession, error) {
+	return &repository.ChatSession{ID: id, Agent: "workoverlord"}, nil
+}
 func (fakeHTTPChat) Models(context.Context) ([]repository.ChatModel, *repository.ChatModelRef, error) {
 	return []repository.ChatModel{{ID: "m1", ProviderID: "p1", ModelID: "m1", Name: "M1"}}, &repository.ChatModelRef{ID: "m1", ProviderID: "p1"}, nil
 }
@@ -48,6 +60,18 @@ func TestChatHTTPBootstrapAndModel(t *testing.T) {
 	rec, resp := do(t, h, "GET", "/api/v1/chat/bootstrap", "")
 	if rec.Code != http.StatusOK || resp["status"] == nil {
 		t.Fatalf("bootstrap: %d %+v", rec.Code, resp)
+	}
+	rec, resp = do(t, h, "GET", "/api/v1/chat/sessions", "")
+	if rec.Code != http.StatusOK || len(resp["sessions"].([]any)) != 2 {
+		t.Fatalf("sessions: %d %+v", rec.Code, resp)
+	}
+	rec, resp = do(t, h, "POST", "/api/v1/chat/sessions", `{"title":"Fresh"}`)
+	if rec.Code != http.StatusCreated || resp["session"].(map[string]any)["id"] != "ses_new" {
+		t.Fatalf("new session: %d %+v", rec.Code, resp)
+	}
+	rec, resp = do(t, h, "POST", "/api/v1/chat/sessions/ses_0/select", "")
+	if rec.Code != http.StatusOK || resp["session"].(map[string]any)["id"] != "ses_0" {
+		t.Fatalf("select session: %d %+v", rec.Code, resp)
 	}
 	rec, resp = do(t, h, "POST", "/api/v1/chat/model", `{"id":"m1","provider_id":"p1"}`)
 	if rec.Code != http.StatusOK || resp["model"] == nil {
