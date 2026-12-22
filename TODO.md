@@ -1427,6 +1427,19 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 139/139, `tsc`, Vitest 162, Go
       tests/vet/gofmt
 
+## Stage 42 — Backup management UI + archive verification ✅ done
+
+- [x] BackupService list/delete/file-path (traversal-safe)/verify archive:
+      gzip/tar, manifest, SQLite header, blob SHA-256 checks, corrupt report
+- [x] HTTP admin backups list/create-now/verify/download/delete endpoints
+- [x] BackupManagerDialog (toolbar folder icon + `:` Manage backups): status
+      summary, archive rows, Create now, Verify result, Download, confirmed
+      Delete, empty state, offline-restore note
+- [x] Tests: Go list/verify/tamper/delete/traversal + HTTP lifecycle;
+      Playwright backup manager lifecycle (acceptance 140, 21 specs, Vitest 162)
+- [x] Verified: `make acceptance` 140/140, `tsc`, Vitest 162, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

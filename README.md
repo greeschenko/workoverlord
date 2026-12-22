@@ -160,6 +160,16 @@ automatic-backup status, also available at
 in-flight archive before closing the store. Note that `BACKUP_INTERVAL_HOURS=0`
 is used by the acceptance/screenshot servers to avoid background writes.
 
+**Backup manager:** the folder icon next to **Backup** (or `:` → **Manage
+backups**) opens a dialog listing rolling archives with size/time, **Create
+backup now**, **Verify** (gzip/tar framing, manifest, SQLite header and every
+blob's SHA-256 against its key), **Download** and confirmed **Delete**. The
+manager uses `GET/POST /api/v1/admin/backups`, `GET/DELETE
+/api/v1/admin/backups/{name}` and `POST /api/v1/admin/backups/{name}/verify`;
+names are validated to stay inside `BACKUP_DIR`. Restoring a backup remains a
+documented offline operation (swapping a live SQLite database under a running
+server is deliberately not attempted).
+
 **Trash:** soft-deleted notes and attachments are listed at
 `GET /api/v1/trash` and in the **Trash** dialog (press `T`, or `:` →
 **Open trash**). Restore uses the existing `/restore` endpoints, so relations
@@ -271,7 +281,7 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **139
+(the embedded SPA, a throwaway database, port 8791). The suite is now **140
 tests** across twenty-one specs:
 
 | Spec | Covers |
@@ -288,7 +298,7 @@ tests** across twenty-one specs:
 | `move-mode` | `M`, 24 px and 120 px nudge steps, counts, group moves, inert editing keys |
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
 | `chat` | disabled state when OpenCode is absent, right-side panel, history, model picker, streaming reply/tool cards, Ctrl+click map point and selected/ID note context |
-| `backup` | toolbar and `B` download a gzip archive; filename + gzip magic |
+| `backup` | toolbar and `B` download a gzip archive; filename + gzip magic; Backups manager create/list/verify/download/delete rolling archives |
 | `trash-backup` | `T`/palette opens Trash, restore deleted notes/attachments + relations/bytes survive, owner metadata, empty states, GC maintenance pass, Backup tooltip automatic-backup status |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
@@ -433,7 +443,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 139 real-browser tests against the compiled binary
+make acceptance       # 140 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -524,6 +534,11 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
 | `GET` | `/api/v1/admin/backup` | download a consistent DB + blobs backup (`.tar.gz`) |
 | `GET` | `/api/v1/admin/backup/status` | automatic rolling-backup configuration, last archive, next run/error |
+| `GET` | `/api/v1/admin/backups` | list rolling backup archives (newest first) |
+| `POST` | `/api/v1/admin/backups` | create a backup archive now (returns name/size/created_at) |
+| `POST` | `/api/v1/admin/backups/{name}/verify` | verify archive framing, manifest, SQLite header and blob SHA-256s |
+| `GET` | `/api/v1/admin/backups/{name}` | download a stored archive |
+| `DELETE` | `/api/v1/admin/backups/{name}` | delete a stored archive (status rescans) |
 | `POST` | `/api/v1/notes/{id}/instances/materialize?horizon` | materialize a template's occurrences (write path) |
 | `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
 | `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
@@ -857,7 +872,9 @@ with restore for deleted notes/attachments + GC maintenance, and automatic
 rolling backups (`BACKUP_DIR`/`BACKUP_INTERVAL_HOURS`/`BACKUP_KEEP`,
 `/api/v1/admin/backup/status`, toolbar tooltip) (138 acceptance tests).
 Stage 41 (done): inline PDF and audio previews in the Lightbox plus a Preview
-action on selected file detail children (139 acceptance tests).
+action on selected file detail children (139 acceptance tests). Stage 42
+(done): Backups manager dialog + `/api/v1/admin/backups` list/create/verify/
+download/delete with archive integrity checks (140 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

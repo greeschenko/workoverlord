@@ -15,6 +15,7 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SaveAltIcon from "@mui/icons-material/SaveAlt";
+import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import type { BackupStatus } from "../api/types";
 
 function backupTooltip(status?: BackupStatus | null): string {
@@ -42,6 +43,7 @@ interface Props {
   onFit: () => void;
   onReload: () => void;
   onBackup: () => void;
+  onBackups: () => void;
   onExport: (format: "markdown" | "json") => void;
   onImport: () => void;
   onChat: () => void;
@@ -55,6 +57,7 @@ export function AppToolbar({
   onFit,
   onReload,
   onBackup,
+  onBackups,
   onExport,
   onImport,
   onChat,
@@ -92,6 +95,11 @@ export function AppToolbar({
           >
             Backup
           </Button>
+        </Tooltip>
+        <Tooltip title="Manage backup archives (list, verify, download, delete)">
+          <IconButton size="small" onClick={onBackups} disabled={busy} data-testid="backups">
+            <FolderOpenIcon fontSize="small" />
+          </IconButton>
         </Tooltip>
         <Button
           startIcon={<FileDownloadIcon />}

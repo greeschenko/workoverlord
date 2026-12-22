@@ -24,7 +24,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      `rm -f /tmp/wo-shots.db*; rm -rf /tmp/wo-shots-blobs; ` +
+      `rm -f /tmp/wo-shots.db*; rm -rf /tmp/wo-shots-blobs /tmp/wo-shots-backups; ` +
       `ADDR=127.0.0.1:${PORT} DB_PATH=/tmp/wo-shots.db BLOB_DIR=/tmp/wo-shots-blobs ` +
       `OPENCODE_BIN=/nonexistent-opencode CHAT_DIR=/tmp/wo-e2e-chat ` +
       `BACKUP_DIR=/tmp/wo-shots-backups BACKUP_INTERVAL_HOURS=0 ./bin/workoverlord --no-open`,

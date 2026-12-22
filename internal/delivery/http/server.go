@@ -96,6 +96,11 @@ func NewHandler(svc *application.Services, opts ...HandlerOption) http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/gc", s.adminGC)
 	mux.HandleFunc("GET /api/v1/admin/backup", s.adminBackup)
 	mux.HandleFunc("GET /api/v1/admin/backup/status", s.adminBackupStatus)
+	mux.HandleFunc("GET /api/v1/admin/backups", s.adminBackupsList)
+	mux.HandleFunc("POST /api/v1/admin/backups", s.adminBackupsCreate)
+	mux.HandleFunc("GET /api/v1/admin/backups/{name}", s.adminBackupDownload)
+	mux.HandleFunc("DELETE /api/v1/admin/backups/{name}", s.adminBackupDelete)
+	mux.HandleFunc("POST /api/v1/admin/backups/{name}/verify", s.adminBackupVerify)
 	// Portable export/import: human-readable Markdown archive or JSON.
 	mux.HandleFunc("GET /api/v1/admin/export", s.adminExport)
 	mux.HandleFunc("POST /api/v1/admin/import", s.adminImport)

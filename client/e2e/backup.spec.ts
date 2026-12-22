@@ -43,4 +43,35 @@ test.describe("backup download", () => {
     ]);
     expect(download.suggestedFilename()).toMatch(/^workoverlord-backup-.*\.tar\.gz$/);
   });
+
+  test("Backups manager creates, verifies, downloads and deletes rolling archives", async ({ page }) => {
+    await openApp(page);
+    await page.getByTestId("backups").click();
+    const dialog = page.getByTestId("backup-manager-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId("backup-manager-status")).toContainText(/Automatic backups disabled/i);
+    await expect(page.getByTestId("backup-empty")).toContainText(/No backup archives/i);
+
+    await page.getByTestId("backup-create-now").click();
+    const row = page.getByTestId("backup-row").filter({ hasText: /workoverlord-backup-/ }).first();
+    await expect(row).toBeVisible();
+    const archiveName = (await row.getByTestId("backup-name").innerText()).trim();
+    expect(archiveName).toMatch(/^workoverlord-backup-.*\.tar\.gz$/);
+
+    await row.getByTestId("backup-verify").click();
+    await expect(page.getByTestId("backup-verify-result")).toContainText(/is valid/i);
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      row.getByTestId("backup-download").click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(archiveName);
+
+    await row.getByTestId("backup-delete").click();
+    await expect(page.getByTestId("confirm-dialog")).toBeVisible();
+    await page.getByTestId("confirm-action").click();
+    await expect(page.getByTestId("backup-row").filter({ hasText: archiveName })).toHaveCount(0);
+    await page.getByRole("button", { name: "Close" }).last().click();
+    await expect(dialog).toHaveCount(0);
+  });
 });

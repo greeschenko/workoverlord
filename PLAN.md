@@ -1152,6 +1152,28 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 139/139, `tsc`, Vitest 162, Go
   tests/vet/gofmt.
 
+## Stage 42 — Backup management UI + archive verification ✅ (done)
+
+- **Application APIs**: `BackupService.ListBackups`, `BackupFilePath` (safe
+  basename validation against traversal), `DeleteBackup` (removes + rescans
+  status), `VerifyBackup` (`BackupVerification`: gzip/tar framing, manifest
+  format/blob_count, SQLite header, each blob SHA-256 vs its key, gzip
+  trailer; corrupt bodies return a report with `valid=false`).
+- **HTTP**: `GET/POST /api/v1/admin/backups`,
+  `GET/DELETE /api/v1/admin/backups/{name}`,
+  `POST /api/v1/admin/backups/{name}/verify`; 404 for missing/invalid names.
+- **UI**: toolbar folder icon (`backups`) + `:` → **Manage backups** opens
+  `BackupManagerDialog`: automatic-backup status, archive list (name/size/
+  time), **Create backup now**, **Verify** with per-archive result alert,
+  **Download**, confirmed **Delete**, empty state, and an explicit note that
+  DB restore stays offline. Toolbar status/tooltip refreshes after changes.
+- **Tests**: Go list/verify/delete/path-traversal plus crafted tampered-blob
+  checksum test; HTTP create/list/verify/download/delete flow; Playwright
+  backup.spec exercise create → verify → download → delete. Acceptance
+  **140**, 21 specs; Vitest **162**.
+- **Verified**: `make acceptance` 140/140, `tsc`, Vitest 162, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

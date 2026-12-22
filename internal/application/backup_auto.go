@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"workoverlord/internal/domain"
 	"workoverlord/internal/repository"
 )
 
@@ -89,6 +90,40 @@ func listBackupFiles(dir string) ([]backupDiskFile, error) {
 	return out, nil
 }
 
+func safeBackupName(name string) bool {
+	if name == "" || name != filepath.Base(name) {
+		return false
+	}
+	if strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
+		return false
+	}
+	return strings.HasPrefix(name, backupFilePrefix) && strings.HasSuffix(name, backupFileSuffix)
+}
+
+func (s *BackupService) refreshStatusFromDiskLocked() {
+	files, err := listBackupFiles(s.autoDirLocked())
+	if err != nil {
+		s.lastError = err.Error()
+		return
+	}
+	s.lastBackupAt = nil
+	s.lastBackupFile = ""
+	s.lastBackupSize = 0
+	s.nextBackupAt = nil
+	if len(files) == 0 {
+		return
+	}
+	latest := files[0]
+	at := latest.modTime
+	s.lastBackupAt = &at
+	s.lastBackupFile = latest.name
+	s.lastBackupSize = latest.size
+	if s.autoInterval > 0 {
+		next := at.Add(s.autoInterval)
+		s.nextBackupAt = &next
+	}
+}
+
 // ConfigureAutoBackups sets the automatic archive directory, interval and
 // retention. Interval 0 disables the scheduler; keep 0 disables pruning.
 // Existing archives are scanned so status survives restarts.
@@ -105,27 +140,8 @@ func (s *BackupService) ConfigureAutoBackups(dir string, interval time.Duration,
 	s.autoInterval = interval
 	s.autoKeep = keep
 	s.lastError = ""
-	s.lastBackupAt = nil
-	s.lastBackupFile = ""
-	s.lastBackupSize = 0
-	s.nextBackupAt = nil
 	s.lastAttemptAt = time.Time{}
-	files, err := listBackupFiles(dir)
-	if err != nil {
-		s.lastError = err.Error()
-		return
-	}
-	if len(files) > 0 {
-		latest := files[0]
-		at := latest.modTime
-		s.lastBackupAt = &at
-		s.lastBackupFile = latest.name
-		s.lastBackupSize = latest.size
-		if interval > 0 {
-			next := at.Add(interval)
-			s.nextBackupAt = &next
-		}
-	}
+	s.refreshStatusFromDiskLocked()
 }
 
 // Status returns a snapshot of automatic-backup configuration and last run.
@@ -375,4 +391,68 @@ func (s *BackupService) StartAutoBackups(
 		})
 	}
 	return stop, nil
+}
+
+// ListBackups returns every complete archive in the configured directory,
+// newest modification first. Missing directories yield an empty slice.
+func (s *BackupService) ListBackups() ([]BackupFileInfo, error) {
+	s.autoMu.Lock()
+	dir := s.autoDirLocked()
+	s.autoMu.Unlock()
+	files, err := listBackupFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BackupFileInfo, 0, len(files))
+	for _, file := range files {
+		out = append(out, BackupFileInfo{
+			Path:      file.path,
+			Name:      file.name,
+			Size:      file.size,
+			CreatedAt: file.modTime,
+		})
+	}
+	return out, nil
+}
+
+// BackupFilePath resolves a safe archive name to its existing path; it rejects
+// traversal and unknown names as ErrNotFound.
+func (s *BackupService) BackupFilePath(name string) (string, error) {
+	if !safeBackupName(name) {
+		return "", fmt.Errorf("%w: backup archive %q", domain.ErrNotFound, name)
+	}
+	s.autoMu.Lock()
+	dir := s.autoDirLocked()
+	s.autoMu.Unlock()
+	path := filepath.Join(dir, name)
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("%w: backup archive %q", domain.ErrNotFound, name)
+		}
+		return "", err
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%w: backup archive %q", domain.ErrNotFound, name)
+	}
+	return path, nil
+}
+
+// DeleteBackup removes one archive by safe name and refreshes status.
+func (s *BackupService) DeleteBackup(name string) error {
+	if !safeBackupName(name) {
+		return fmt.Errorf("%w: backup archive %q", domain.ErrNotFound, name)
+	}
+	s.autoMu.Lock()
+	defer s.autoMu.Unlock()
+	path := filepath.Join(s.autoDirLocked(), name)
+	if err := os.Remove(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: backup archive %q", domain.ErrNotFound, name)
+		}
+		return err
+	}
+	s.lastError = ""
+	s.refreshStatusFromDiskLocked()
+	return nil
 }

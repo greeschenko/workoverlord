@@ -27,6 +27,7 @@ function context(overrides: Partial<CommandContext> = {}): CommandContext {
     now: noop,
     chat: noop,
     backup: noop,
+    backups: noop,
     exportMarkdown: noop,
     exportJSON: noop,
     importArchive: noop,

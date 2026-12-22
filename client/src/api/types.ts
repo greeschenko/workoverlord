@@ -282,3 +282,19 @@ export interface GCReport {
   deleted_blobs: number;
   freed_bytes: number;
 }
+
+export interface BackupFileInfo {
+  path?: string;
+  name: string;
+  size: number;
+  created_at: string;
+}
+
+export interface BackupVerification {
+  valid: boolean;
+  name: string;
+  size: number;
+  blob_count: number;
+  checked_blobs: number;
+  errors: string[];
+}

@@ -37,6 +37,7 @@ import { renderMarkdownText } from "./markdown/markdown";
 import { buildDetailTree } from "./details/tree";
 import { selectionRoots, subtreeKeys, subtreeWithAttachments } from "./model/selection";
 import { AppToolbar } from "./ui/AppToolbar";
+import { BackupManagerDialog } from "./ui/BackupManagerDialog";
 import { CommandBar } from "./ui/CommandBar";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { HelpDialog } from "./ui/HelpDialog";
@@ -136,6 +137,7 @@ export default function App() {
   const [syncVersion, setSyncVersion] = useState(0);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [backupsOpen, setBackupsOpen] = useState(false);
   const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
 
   const applySnapshot = useCallback((snap: GraphSnapshot) => {
@@ -179,25 +181,20 @@ export default function App() {
 
   // Automatic-backup status is independent of the graph snapshot; refresh it
   // once immediately and then periodically for the Backup tooltip.
-  useEffect(() => {
-    let alive = true;
-    const fetchStatus = async () => {
-      try {
-        const status = await api.backupStatus();
-        if (alive) setBackupStatus(status);
-      } catch {
-        // Status is informational; keep the toolbar usable when unavailable.
-      }
-    };
-    void fetchStatus();
-    const timer = window.setInterval(() => {
-      void fetchStatus();
-    }, 60_000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
+  const refreshBackupStatus = useCallback(async () => {
+    try {
+      setBackupStatus(await api.backupStatus());
+    } catch {
+      // Status is informational; keep the toolbar usable when unavailable.
+    }
   }, []);
+  useEffect(() => {
+    void refreshBackupStatus();
+    const timer = window.setInterval(() => {
+      void refreshBackupStatus();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [refreshBackupStatus]);
 
   // Live sync: the server emits graph.changed for every write (HTTP, MCP or
   // background). Debounce bursts, refresh silently, and fall back to a 2s poll
@@ -1518,6 +1515,7 @@ export default function App() {
     now: openNow,
     chat: openChat,
     backup: downloadBackup,
+    backups: () => setBackupsOpen(true),
     exportMarkdown: () => downloadExport("markdown"),
     exportJSON: () => downloadExport("json"),
     importArchive: () => setImportOpen(true),
@@ -1570,6 +1568,7 @@ export default function App() {
           void load();
         }}
         onBackup={downloadBackup}
+        onBackups={() => setBackupsOpen(true)}
         onExport={downloadExport}
         onImport={() => setImportOpen(true)}
         onChat={openChat}
@@ -1829,6 +1828,13 @@ export default function App() {
           void load();
         }}
         onNotice={(message) => setCopyNotice(message)}
+      />
+      <BackupManagerDialog
+        open={backupsOpen}
+        onClose={() => setBackupsOpen(false)}
+        onChanged={() => {
+          void refreshBackupStatus();
+        }}
       />
       <ConfirmDialog
         open={!!confirmDeleteSelection}

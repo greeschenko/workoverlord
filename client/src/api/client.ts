@@ -17,6 +17,8 @@ import type {
   TaskInstance,
   TrashView,
   BackupStatus,
+  BackupFileInfo,
+  BackupVerification,
   GCReport,
 } from "./types";
 
@@ -63,6 +65,28 @@ export const api = {
 
   backupStatus(): Promise<BackupStatus> {
     return request("/admin/backup/status");
+  },
+
+  listBackups(): Promise<BackupFileInfo[]> {
+    return request("/admin/backups").then(
+      (body) => (body as { backups: BackupFileInfo[] }).backups,
+    );
+  },
+
+  createBackupNow(): Promise<BackupFileInfo> {
+    return request("/admin/backups", { method: "POST" });
+  },
+
+  verifyBackup(name: string): Promise<BackupVerification> {
+    return request(`/admin/backups/${encodeURIComponent(name)}/verify`, { method: "POST" });
+  },
+
+  deleteBackup(name: string): Promise<void> {
+    return request(`/admin/backups/${encodeURIComponent(name)}`, { method: "DELETE" });
+  },
+
+  backupDownloadURL(name: string): string {
+    return `${BASE}/admin/backups/${encodeURIComponent(name)}`;
   },
 
   runGC(): Promise<GCReport> {

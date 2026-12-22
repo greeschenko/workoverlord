@@ -28,6 +28,7 @@ export interface CommandContext {
   now: () => void;
   chat: () => void;
   backup: () => void;
+  backups: () => void;
   exportMarkdown: () => void;
   exportJSON: () => void;
   importArchive: () => void;
@@ -195,6 +196,12 @@ export const COMMANDS: AppCommand[] = [
     keys: "B",
     keywords: ["backup", "archive", "export", "data", "restore"],
     run: (ctx) => ctx.backup(),
+  },
+  {
+    id: "backups",
+    label: "Manage backups",
+    keywords: ["backup", "archives", "verify", "download", "delete", "rolling"],
+    run: (ctx) => ctx.backups(),
   },
   {
     id: "task-attributes",
