@@ -1486,6 +1486,27 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 144/144, `tsc`, Vitest 172, Go
       tests/vet/gofmt
 
+## Stage 46 — Reminders and browser notifications ✅ done
+
+- [x] Domain: `DueReminders` pure projection over scheduler snapshot
+      (overdue + within horizon, open one-off/recurring-live tasks, stable
+      key, minutes until due, overdue/blocked, sorted deterministic, tags
+      copied, non-nil empty)
+- [x] Application/HTTP: `SchedulerService.Reminders`, `GET /api/v1/reminders`
+      (`within` minutes default 1440, 400 bad query, `[]` empty)
+- [x] Client pure state: persist snooze/dedupe (`localStorage`), defensive
+      parse, prune expired/stale, visible/due selection, tick dedupe only
+      when permission granted, snooze expiry re-notifies, copy/due labels
+- [x] Client UI: toolbar bell + count badge + RemindersDialog (permission
+      enable/blocked/unsupported, rows due chip/blocked/tags/Focus/Snooze,
+      empty state), `:` Reminders command, 30s poll + SSE refresh, durable
+      snooze on reload, browser Notification while app open
+- [x] Tests: Go domain/app/HTTP; Vitest state (178 total); Playwright
+      reminders spec SSE/notify/snooze reload/horizon/Focus (146 acceptance,
+      22 specs)
+- [x] Verified: `make acceptance` 146/146, `tsc`, Vitest 178, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved
@@ -1504,6 +1525,10 @@ app use OpenCode as its single agent runtime through MCP.
       tier; unknown scope or deleted notes are pruned.
 
 ### Possible future stages (not scheduled yet)
+
+- [ ] **Background Web Push** — requires a service worker + push service;
+      deliberately deferred (Stage 46 notifications work while the app/PWA is
+      open).
 
 - [x] **Portable Markdown/JSON export + import** — shipped in Stage 31:
       human-readable zip with bodies/blobs, JSON graph, merge/overwrite import

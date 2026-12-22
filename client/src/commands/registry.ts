@@ -29,6 +29,7 @@ export interface CommandContext {
   chat: () => void;
   backup: () => void;
   backups: () => void;
+  reminders: () => void;
   exportMarkdown: () => void;
   exportJSON: () => void;
   importArchive: () => void;
@@ -202,6 +203,12 @@ export const COMMANDS: AppCommand[] = [
     label: "Manage backups",
     keywords: ["backup", "archives", "verify", "download", "delete", "rolling"],
     run: (ctx) => ctx.backups(),
+  },
+  {
+    id: "reminders",
+    label: "Reminders",
+    keywords: ["notifications", "due", "overdue", "snooze", "bell", "alerts"],
+    run: (ctx) => ctx.reminders(),
   },
   {
     id: "task-attributes",

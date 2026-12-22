@@ -18,6 +18,7 @@ import type {
   TaskInstance,
   TrashView,
   BackupStatus,
+  RemindersResponse,
   BackupFileInfo,
   BackupVerification,
   GCReport,
@@ -66,6 +67,10 @@ export const api = {
 
   backupStatus(): Promise<BackupStatus> {
     return request("/admin/backup/status");
+  },
+
+  reminders(): Promise<RemindersResponse> {
+    return request("/reminders");
   },
 
   listBackups(): Promise<BackupFileInfo[]> {

@@ -170,6 +170,19 @@ names are validated to stay inside `BACKUP_DIR`. Restoring a backup remains a
 documented offline operation (swapping a live SQLite database under a running
 server is deliberately not attempted).
 
+**Reminders:** the bell icon in the toolbar (or `:` → **Reminders**) opens the
+reminder center listing open task occurrences that are overdue or due within
+the next 24 hours (recurring templates resolve to their active occurrence,
+consistent with `/now`). The bell badge counts active reminders; each row has
+a due chip, **Focus** (selects and centres the task) and **Snooze 15m**.
+**Enable notifications** requests the browser `Notification` permission;
+while the app/PWA is open, due reminders (within 15 minutes or overdue) pop up
+once each. Snoozes, snooze expiry and notification dedupe keys are stored in
+`localStorage`; changing a deadline creates a new key and can notify again.
+Reminders refresh on the 30s timer, when the bell opens, and on SSE
+`graph.changed` snapshot refreshes. True background Web Push / a service
+worker is deliberately deferred (notifications require the app to be open).
+
 **Trash:** soft-deleted notes and attachments are listed at
 `GET /api/v1/trash` and in the **Trash** dialog (press `T`, or `:` →
 **Open trash**). Restore uses the existing `/restore` endpoints, so relations
@@ -281,8 +294,8 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **144
-tests** across twenty-one specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **146
+tests** across twenty-two specs:
 
 | Spec | Covers |
 |---|---|
@@ -299,6 +312,7 @@ tests** across twenty-one specs:
 | `task-workflow` | `W` now keyboard list, blocked explanations, task attributes/full replacement, keyboard form (`j/k`, `h/l`, `t/T/w/c`), `gi` + undo, `x/X/C` sessions, materialized instances, goal next action |
 | `chat` | disabled state when OpenCode is absent, right-side panel, session list/switch/new chat, history, approximate message/token stats, model picker, streaming reply/tool cards, Retry, Always/Allow/Reject permissions, Ctrl+click map point and selected/ID note context |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic; Backups manager create/list/verify/download/delete rolling archives |
+| `reminders` | SSE-driven due task reminder, bell badge/dialog, permission-gated browser Notification with dedupe, local snooze surviving reload, 24h horizon, Focus selects/centres task |
 | `trash-backup` | `T`/palette opens Trash, restore deleted notes/attachments + relations/bytes survive, owner metadata, empty states, GC maintenance pass, Backup tooltip automatic-backup status |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
@@ -455,7 +469,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 144 real-browser tests against the compiled binary
+make acceptance       # 146 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -560,6 +574,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes/{id}/executions/end` | close the open session (`status`, `effort_min`) |
 | `POST` | `/api/v1/executions/{id}/reopen` | restart a deferred session |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
+| `GET` | `/api/v1/reminders?within` | derived overdue + upcoming task reminders (minutes horizon, default 1440; never persisted) |
 | `GET` | `/api/v1/search?q&type&tag&status&privacy&limit` | full-text search; `q` accepts inline `type:/tag:/status:/privacy:` operators (filters-only allowed; ranking a domain rule) |
 | `GET` | `/api/v1/goals/{id}/next?limit` | derived next action per goal (goal depth) |
 | `GET` | `/api/v1/chat/status` | OpenCode chat availability/workspace |
@@ -898,7 +913,10 @@ message/token stats, Retry last message, and Allow once / Always / Reject
 permission actions (144 acceptance tests). Stage 45 (done): large-map canvas
 performance — viewport culling, zoom LOD, cross-frame markdown layout cache
 and lazy visible-thumbnail loading (172 Vitest tests; detail panel centers
-the selected node when opened).
+the selected node when opened). Stage 46 (done): derived task reminders
+endpoint plus toolbar reminder center/badge, permission-gated browser
+notifications with local snooze and dedupe, SSE/poll refresh and Focus action
+(146 acceptance tests, 22 specs; Vitest 178).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

@@ -301,3 +301,22 @@ export interface BackupVerification {
   checked_blobs: number;
   errors: string[];
 }
+
+export interface Reminder {
+  key: string;
+  note_id: string;
+  title: string;
+  status: string;
+  due_at: string;
+  overdue: boolean;
+  minutes_until_due: number;
+  importance: number;
+  tags?: string[];
+  blocked?: boolean;
+}
+
+export interface RemindersResponse {
+  generated_at: string;
+  within_minutes: number;
+  reminders: Reminder[];
+}

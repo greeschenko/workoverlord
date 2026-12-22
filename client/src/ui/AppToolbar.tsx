@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AppBar from "@mui/material/AppBar";
+import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
@@ -10,6 +11,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
+import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import CenterFocusStrongIcon from "@mui/icons-material/CenterFocusStrong";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
@@ -44,6 +46,8 @@ interface Props {
   onReload: () => void;
   onBackup: () => void;
   onBackups: () => void;
+  reminderCount: number;
+  onReminders: () => void;
   onExport: (format: "markdown" | "json") => void;
   onImport: () => void;
   onChat: () => void;
@@ -58,6 +62,8 @@ export function AppToolbar({
   onReload,
   onBackup,
   onBackups,
+  reminderCount,
+  onReminders,
   onExport,
   onImport,
   onChat,
@@ -148,6 +154,19 @@ export function AppToolbar({
           >
             Chat
           </Button>
+        </Tooltip>
+        <Tooltip title="Reminders: overdue and upcoming tasks">
+          <IconButton
+            size="small"
+            aria-label="Reminders"
+            onClick={onReminders}
+            data-testid="reminders"
+            data-reminder-count={reminderCount}
+          >
+            <Badge badgeContent={reminderCount} color="error" max={99}>
+              <NotificationsNoneIcon fontSize="small" />
+            </Badge>
+          </IconButton>
         </Tooltip>
         <Tooltip title="Reload snapshot">
           <span>

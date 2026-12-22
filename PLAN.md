@@ -1247,6 +1247,41 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 144/144, `tsc`, Vitest 172, Go
   tests/vet/gofmt.
 
+## Stage 46 — Reminders and browser notifications ✅ (done)
+
+- **Domain projection** (`internal/domain/reminder.go`): pure
+  `DueReminders(snapshot, ReminderOptions{Now, Within})` returns open
+  (pending/in_progress) one-off tasks and recurring templates with an active
+  occurrence whose due date is overdue or within the horizon (default 24h),
+  excludes done/cancelled/no-due/idle recurring and future-beyond-horizon
+  tasks, sorts by due time then note id, and emits a stable `key`
+  (`noteID|dueAt`), `overdue`, `minutes_until_due`, `importance`, tags and
+  `blocked`. Never persisted; snapshot tags copied.
+- **Application + HTTP**: `SchedulerService.Reminders(ctx, ReminderInput)`
+  reuses `loadSchedulerSnapshot`; `GET /api/v1/reminders?within=<minutes>`
+  returns `generated_at`, `within_minutes`, `reminders` (always `[]` when
+  empty); negative/non-numeric `within` → 400 `bad_request`. No notification
+  state lives server-side.
+- **Client state** (`src/reminders/state.ts`): pure parse/load/save,
+  prune (drop expired snoozes + stale keys), visible reminders, due-window
+  selection (overdue or within 15m), one tick function that notifies once and
+  marks notified only when permission is granted, snooze 15m clears notified
+  so expiry re-notifies, notification copy and due-label formatting.
+- **Client UI**: toolbar bell with count badge (opens `RemindersDialog`, also
+  `:` → **Reminders**), permission status + **Enable notifications**, rows
+  with due chip/blocked/tags/status/Focus/Snooze, empty state, and honest
+  note that notifications require the app to be open. App polls every 30s,
+  refreshes on snapshot etag (SSE `graph.changed`) and on open; notification
+  effect skips pruning before the first server projection so localStorage
+  snoozes survive reload.
+- **Tests**: domain tests (filter/order/key/tags copy/defaults/empty);
+  application/HTTP tests; Vitest reminder state tests (6) → **178** total;
+  Playwright `reminders` spec (SSE-created due task, enable permission,
+  Notification recorder, snooze survives reload, 24h horizon, Focus) →
+  acceptance **146**, 22 specs.
+- **Verified**: `make acceptance` 146/146, `tsc`, Vitest 178, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

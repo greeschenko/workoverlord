@@ -5,7 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
 import Snackbar from "@mui/material/Snackbar";
 import { api } from "./api/client";
-import type { BackupStatus, GraphSnapshot, TaskAttributes } from "./api/types";
+import type { BackupStatus, GraphSnapshot, Reminder, TaskAttributes } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { copyText } from "./clipboard";
 import { CanvasView } from "./canvas/CanvasView";
@@ -53,6 +53,7 @@ import { MoveDialog } from "./ui/MoveDialog";
 import { NowDialog } from "./ui/NowDialog";
 import { PropertiesDialog } from "./ui/PropertiesDialog";
 import { RelateDialog, type RelatableKind } from "./ui/RelateDialog";
+import { RemindersDialog, type ReminderPermission } from "./ui/RemindersDialog";
 import { RenameBar } from "./ui/RenameBar";
 import { SearchBar } from "./ui/SearchBar";
 import { StatusBar } from "./ui/StatusBar";
@@ -61,6 +62,16 @@ import { TaskDialog } from "./ui/TaskDialog";
 import { TrashDialog } from "./ui/TrashDialog";
 import { allTags as collectTags } from "./model/tags";
 import { elapsedMinutes } from "./tasks/taskForm";
+import {
+  loadReminderState,
+  reminderNotification,
+  reminderStateEqual,
+  reminderTick,
+  saveReminderState,
+  snoozeReminder,
+  visibleReminders,
+  type ReminderState,
+} from "./reminders/state";
 
 // CodeMirror only loads when the body editor opens, keeping the initial
 // bundle small.
@@ -139,6 +150,14 @@ export default function App() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [remindersLoaded, setRemindersLoaded] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [reminderState, setReminderState] = useState<ReminderState>(() => loadReminderState());
+  const reminderStateRef = useRef<ReminderState>(reminderState);
+  const [reminderPermission, setReminderPermission] = useState<ReminderPermission>(() =>
+    typeof Notification === "undefined" ? "unsupported" : Notification.permission,
+  );
 
   const applySnapshot = useCallback((snap: GraphSnapshot) => {
     const nextIndex = buildIndex(snap);
@@ -195,6 +214,87 @@ export default function App() {
     }, 60_000);
     return () => window.clearInterval(timer);
   }, [refreshBackupStatus]);
+
+  // Reminders are a derived projection of task due dates. Refresh on a timer
+  // (an approaching deadline changes without a graph write) and whenever the
+  // graph snapshot changes (SSE graph.changed → etag refresh).
+  const refreshReminders = useCallback(async () => {
+    try {
+      const res = await api.reminders();
+      setReminders(res.reminders);
+      setRemindersLoaded(true);
+    } catch {
+      // Reminders are informational; keep the map usable when unavailable.
+    }
+  }, []);
+  useEffect(() => {
+    void refreshReminders();
+    const timer = window.setInterval(() => {
+      void refreshReminders();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [refreshReminders]);
+  useEffect(() => {
+    void refreshReminders();
+  }, [snapshot?.etag, refreshReminders]);
+
+  // One evaluation pass per server update / permission change: prune stale
+  // snoozes, fire browser notifications for due/soon reminders exactly once,
+  // and persist snooze + dedupe state locally.
+  useEffect(() => {
+    // Never prune local snoozes before the first server projection arrives:
+    // an initial empty list must not erase persisted state on reload.
+    if (!remindersLoaded) return;
+    const now = Date.now();
+    const canNotify = reminderPermission === "granted";
+    const tick = reminderTick(reminders, reminderStateRef.current, now, canNotify);
+    if (!reminderStateEqual(tick.state, reminderStateRef.current)) {
+      reminderStateRef.current = tick.state;
+      setReminderState(tick.state);
+      saveReminderState(tick.state);
+    }
+    for (const reminder of tick.toNotify) {
+      const copy = reminderNotification(reminder);
+      try {
+        const notification = new Notification(copy.title, {
+          body: copy.body,
+          tag: reminder.key,
+        });
+        notification.onclick = () => {
+          window.focus();
+          notification.close();
+        };
+      } catch {
+        // Notification construction can fail (e.g. non-window contexts).
+      }
+    }
+  }, [reminders, reminderPermission, remindersLoaded]);
+
+  const enableReminderNotifications = useCallback(async () => {
+    if (typeof Notification === "undefined") {
+      setReminderPermission("unsupported");
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setReminderPermission(result);
+    } catch {
+      setReminderPermission(Notification.permission);
+    }
+  }, []);
+
+  const snoozeReminderKey = useCallback((key: string) => {
+    const now = Date.now();
+    const next = snoozeReminder(reminderStateRef.current, key, now);
+    reminderStateRef.current = next;
+    setReminderState(next);
+    saveReminderState(next);
+  }, []);
+
+  const openReminders = useCallback(() => {
+    setRemindersOpen(true);
+    void refreshReminders();
+  }, [refreshReminders]);
 
   // Live sync: the server emits graph.changed for every write (HTTP, MCP or
   // background). Debounce bursts, refresh silently, and fall back to a 2s poll
@@ -317,6 +417,21 @@ export default function App() {
       setViewport(centerOn(pos, viewport.zoom, { w: visibleWidth, h: canvasSize.h }));
     },
     [positions, canvasSize, viewport.zoom, detailsOpen, chatOpen],
+  );
+
+  const focusReminder = useCallback(
+    (noteID: string) => {
+      const key = noteNodeKey(noteID);
+      setRemindersOpen(false);
+      selectOnly(key);
+      focusOn(key);
+    },
+    [selectOnly, focusOn],
+  );
+
+  const visibleReminderCount = useMemo(
+    () => visibleReminders(reminders, reminderState, Date.now()).length,
+    [reminders, reminderState],
   );
 
   const fitPositions = useCallback(
@@ -1526,6 +1641,7 @@ export default function App() {
     chat: openChat,
     backup: downloadBackup,
     backups: () => setBackupsOpen(true),
+    reminders: openReminders,
     exportMarkdown: () => downloadExport("markdown"),
     exportJSON: () => downloadExport("json"),
     importArchive: () => setImportOpen(true),
@@ -1579,6 +1695,8 @@ export default function App() {
         }}
         onBackup={downloadBackup}
         onBackups={() => setBackupsOpen(true)}
+        reminderCount={visibleReminderCount}
+        onReminders={openReminders}
         onExport={downloadExport}
         onImport={() => setImportOpen(true)}
         onChat={openChat}
@@ -1845,6 +1963,18 @@ export default function App() {
         onChanged={() => {
           void refreshBackupStatus();
         }}
+      />
+      <RemindersDialog
+        open={remindersOpen}
+        onClose={() => setRemindersOpen(false)}
+        reminders={reminders}
+        state={reminderState}
+        permission={reminderPermission}
+        onEnableNotifications={() => {
+          void enableReminderNotifications();
+        }}
+        onSnooze={snoozeReminderKey}
+        onFocus={focusReminder}
       />
       <ConfirmDialog
         open={!!confirmDeleteSelection}
