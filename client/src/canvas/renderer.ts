@@ -43,6 +43,70 @@ export interface DrawParams {
   hovered?: string | null;
   /** Positions pinned against arrange; drawn with a small pin marker. */
   pinned?: Set<string>;
+  /** Markdown layout cache shared across frames (keyed by node + body). */
+  layoutCache?: Map<string, MdLayout>;
+}
+
+export interface RenderLod {
+  /** Draw note body markdown (hidden at far zoom-out). */
+  body: boolean;
+  /** Draw type/status/tags footer (hidden at far zoom-out). */
+  footer: boolean;
+}
+
+export interface WorldBounds {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const LOD_BODY_MIN_ZOOM = 0.5;
+const LOD_FOOTER_MIN_ZOOM = 0.5;
+// Margin around the viewport kept "visible" so partially visible cards and
+// preloaded thumbnails are already drawn while panning.
+const VIEW_MARGIN_PX = 64;
+const LAYOUT_CACHE_MAX = 4096;
+// Conservative upper bound of a note card height for broad-phase culling.
+const MAX_NOTE_H = 560;
+
+// visibleWorldBounds converts the CSS-pixel viewport to a world-space
+// rectangle. Margin is expressed in screen pixels so the world-space margin
+// grows when zoomed out.
+export function visibleWorldBounds(
+  viewport: Viewport,
+  width: number,
+  height: number,
+  margin = 0,
+): WorldBounds {
+  const tl = screenToWorld(viewport, { x: 0, y: 0 });
+  const br = screenToWorld(viewport, { x: width, y: height });
+  const mx = margin / Math.max(viewport.zoom, 0.01);
+  return {
+    x: tl.x - mx,
+    y: tl.y - mx,
+    w: br.x - tl.x + mx * 2,
+    h: br.y - tl.y + mx * 2,
+  };
+}
+
+// renderLod selects detail level for a zoom level. Zooming far out drops
+// per-line markdown layout and footer text so huge maps stay cheap to paint;
+// titles remain readable and node geometry stays stable.
+export function renderLod(zoom: number): RenderLod {
+  return {
+    body: zoom >= LOD_BODY_MIN_ZOOM,
+    footer: zoom >= LOD_FOOTER_MIN_ZOOM,
+  };
+}
+
+function intersects(a: WorldBounds, b: WorldBounds): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function layoutCacheKey(n: RenderNode): string | null {
+  if (n.ref.kind !== "note" || !n.note?.body?.trim()) return null;
+  return `${n.key}\u0000${n.note.body}`;
 }
 
 export const NOTE_W = 260;
@@ -120,7 +184,7 @@ function sizeOf(node: RenderNode, layout: MdLayout | null): { w: number; h: numb
 }
 
 export function drawGraph(p: DrawParams): Rect[] {
-  const { ctx, width, height, dpr, viewport, nodes, edges, selected, selection, hovered, pinned } = p;
+  const { ctx, width, height, dpr, viewport, nodes, edges, selected, selection, hovered, pinned, layoutCache } = p;
   const selectedSet = selection ?? new Set<string>(selected ? [selected] : []);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -132,17 +196,67 @@ export function drawGraph(p: DrawParams): Rect[] {
   ctx.translate(viewport.x, viewport.y);
   ctx.scale(viewport.zoom, viewport.zoom);
 
+  const bounds = visibleWorldBounds(viewport, width, height, VIEW_MARGIN_PX);
+  const lod = renderLod(viewport.zoom);
   const byKey = new Map<string, RenderNode>();
   const layouts = new Map<string, MdLayout>();
+  const visibleBoxes = new Map<string, Rect>();
+  const visibleNodes: RenderNode[] = [];
   const rects: Rect[] = [];
+
   for (const n of nodes) {
     byKey.set(n.key, n);
-    const layout = n.ref.kind === "note" && n.note?.body ? noteBodyLayout(ctx, n.note.body) : null;
-    if (layout) layouts.set(n.key, layout);
+    const isNote = n.ref.kind === "note";
+    const hasBody = isNote && Boolean(n.note?.body?.trim());
+    const cacheKey = layoutCacheKey(n);
+
+    // Broad phase before laying out markdown: only nodes near the viewport
+    // need a fresh layout. Far-away nodes reuse a cached layout if one exists
+    // (keeping geometry identical once they scroll into view) or fall back to
+    // the base card height, which is never used for hit-testing while offscreen.
+    let near: boolean;
+    if (isNote) {
+      const halfW = NOTE_W / 2;
+      const halfH = hasBody ? MAX_NOTE_H / 2 : NOTE_H;
+      near =
+        n.pos.x + halfW >= bounds.x &&
+        n.pos.x - halfW <= bounds.x + bounds.w &&
+        n.pos.y + halfH >= bounds.y &&
+        n.pos.y - halfH <= bounds.y + bounds.h;
+    } else {
+      const halfW = FILE_W / 2;
+      const halfH = FILE_H / 2;
+      near =
+        n.pos.x + halfW >= bounds.x &&
+        n.pos.x - halfW <= bounds.x + bounds.w &&
+        n.pos.y + halfH >= bounds.y &&
+        n.pos.y - halfH <= bounds.y + bounds.h;
+    }
+
+    let layout: MdLayout | null = null;
+    if (hasBody) {
+      if (cacheKey && layoutCache?.has(cacheKey)) {
+        layout = layoutCache.get(cacheKey) ?? null;
+      } else if (near) {
+        layout = noteBodyLayout(ctx, n.note?.body ?? "");
+        if (layout && cacheKey && layoutCache) {
+          if (layoutCache.size >= LAYOUT_CACHE_MAX) layoutCache.clear();
+          layoutCache.set(cacheKey, layout);
+        }
+      }
+    }
+
     const { w, h } = sizeOf(n, layout);
-    rects.push({ x: n.pos.x - w / 2, y: n.pos.y - h / 2, w, h, key: n.key });
+    const rect: Rect = { x: n.pos.x - w / 2, y: n.pos.y - h / 2, w, h, key: n.key };
+    rects.push(rect);
+
+    const visible = near && intersects(rect, bounds);
+    if (visible) {
+      visibleBoxes.set(n.key, rect);
+      visibleNodes.push(n);
+      if (layout) layouts.set(n.key, layout);
+    }
   }
-  const box = new Map(rects.map((r) => [r.key, r] as const));
 
   drawGrid(ctx, viewport, width, height);
 
@@ -151,23 +265,26 @@ export function drawGraph(p: DrawParams): Rect[] {
   for (const e of edges) {
     const fromKey = nodeKey(e.from);
     const toKey = nodeKey(e.to);
-    const a = box.get(fromKey);
-    const b = box.get(toKey);
+    const a = visibleBoxes.get(fromKey);
+    const b = visibleBoxes.get(toKey);
     if (!a || !b) continue;
     drawEdge(ctx, a, b, e.kind, scale);
   }
 
   // Selected nodes last, so their rings are never covered. The primary is
   // drawn after the rest of the selection for its stronger accent.
-  const selectedNode = selected ? byKey.get(selected) : undefined;
-  for (const n of nodes) {
-    if (n.key === selected) continue;
-    const r = box.get(n.key);
-    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key, layouts.get(n.key) ?? null, pinned?.has(n.key) ?? false);
+  const selectedVisible = selected ? visibleBoxes.has(selected) : false;
+  for (const n of visibleNodes) {
+    if (selectedVisible && n.key === selected) continue;
+    const r = visibleBoxes.get(n.key);
+    if (r) drawNode(ctx, n, r, selectedSet.has(n.key), false, hovered === n.key, layouts.get(n.key) ?? null, pinned?.has(n.key) ?? false, lod);
   }
-  if (selectedNode) {
-    const r = box.get(selectedNode.key);
-    if (r) drawNode(ctx, selectedNode, r, true, true, false, layouts.get(selectedNode.key) ?? null, pinned?.has(selectedNode.key) ?? false);
+  if (selected && selectedVisible) {
+    const selectedNode = byKey.get(selected);
+    const r = visibleBoxes.get(selected);
+    if (selectedNode && r) {
+      drawNode(ctx, selectedNode, r, true, true, false, layouts.get(selected) ?? null, pinned?.has(selected) ?? false, lod);
+    }
   }
 
   ctx.restore();
@@ -253,6 +370,7 @@ function drawNode(
   hovered: boolean,
   layout: MdLayout | null,
   pinned: boolean,
+  lod: RenderLod,
 ): void {
   ctx.save();
 
@@ -262,7 +380,7 @@ function drawNode(
   if (n.ref.kind === "note") {
     ctx.fillStyle = selected ? "#1e2a3d" : "#1a2130";
     ctx.fill();
-    if (n.note) drawNoteContent(ctx, n.note, r, layout, pinned);
+    if (n.note) drawNoteContent(ctx, n.note, r, layout, pinned, lod);
   } else {
     if (n.thumbnail) {
       ctx.save();
@@ -313,6 +431,7 @@ function drawNoteContent(
   r: Rect,
   layout: MdLayout | null,
   pinned: boolean,
+  lod: RenderLod,
 ): void {
   const style = NOTE_TYPES[note.type] ?? { color: "#8b98ab", label: note.type };
   const tags = note.tags ?? [];
@@ -328,7 +447,7 @@ function drawNoteContent(
   const titleWidth = r.w - 24 - (pinned ? 16 : 0);
   ctx.fillText(clip(ctx, note.title, titleWidth), r.x + 12, r.y + 20);
 
-  if (layout) {
+  if (layout && lod.body) {
     let y = r.y + BODY_TOP + 7;
     for (const line of layout.lines) {
       y += line.gapBefore ?? 0;
@@ -350,35 +469,38 @@ function drawNoteContent(
   }
 
   // Footer: a quiet divider, then type/status and the tags on its own line.
-  ctx.strokeStyle = "rgba(72, 88, 111, 0.55)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(r.x + 12, typeY - 9);
-  ctx.lineTo(r.x + r.w - 12, typeY - 9);
-  ctx.stroke();
+  // Hidden at far zoom-out along with body text (LOD), keeping the title.
+  if (lod.footer) {
+    ctx.strokeStyle = "rgba(72, 88, 111, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(r.x + 12, typeY - 9);
+    ctx.lineTo(r.x + r.w - 12, typeY - 9);
+    ctx.stroke();
 
-  ctx.font = "10px Inter, system-ui, sans-serif";
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillStyle =
-    note.task ? STATUS_COLORS[note.task.status] ?? style.color : style.color;
-  const typeLabel =
-    note.type === "task" && note.task
-      ? `${style.label.toUpperCase()} · ${note.task.status}`
-      : style.label.toUpperCase();
-  const privacy = privacyBadge(note.privacy);
-  const typeWidth = r.w - 24 - (privacy ? 18 : 0);
-  ctx.fillText(clip(ctx, typeLabel, typeWidth), r.x + 12, typeY);
-  if (privacy) drawLock(ctx, r.x + r.w - 16, typeY, privacy.color);
-
-  if (hasTags) {
     ctx.font = "10px Inter, system-ui, sans-serif";
-    ctx.fillStyle = "#8b98ab";
-    ctx.fillText(
-      clip(ctx, tags.map((tag) => `#${tag}`).join("  "), r.w - 24),
-      r.x + 12,
-      tagsY,
-    );
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle =
+      note.task ? STATUS_COLORS[note.task.status] ?? style.color : style.color;
+    const typeLabel =
+      note.type === "task" && note.task
+        ? `${style.label.toUpperCase()} · ${note.task.status}`
+        : style.label.toUpperCase();
+    const privacy = privacyBadge(note.privacy);
+    const typeWidth = r.w - 24 - (privacy ? 18 : 0);
+    ctx.fillText(clip(ctx, typeLabel, typeWidth), r.x + 12, typeY);
+    if (privacy) drawLock(ctx, r.x + r.w - 16, typeY, privacy.color);
+
+    if (hasTags) {
+      ctx.font = "10px Inter, system-ui, sans-serif";
+      ctx.fillStyle = "#8b98ab";
+      ctx.fillText(
+        clip(ctx, tags.map((tag) => `#${tag}`).join("  "), r.w - 24),
+        r.x + 12,
+        tagsY,
+      );
+    }
   }
 
   if (pinned) drawPin(ctx, r.x + r.w - 15, r.y + 15, "#e0af68");

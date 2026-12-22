@@ -809,8 +809,13 @@ export default function App() {
   const fit = useCallback(() => fitPositions(positions), [fitPositions, positions]);
 
   const togglePanelForSelection = useCallback(() => {
-    if (selected) setDetailsOpen((open) => !open);
-  }, [selected]);
+    if (!selected) return;
+    const next = !detailsOpen;
+    // Opening the pseudo-children pans the selected node to the centre of
+    // the map so the surrounding cards fit inside the viewport.
+    if (next) focusOn(selected);
+    setDetailsOpen(next);
+  }, [selected, detailsOpen, focusOn]);
 
   // Double-click: same node toggles detail children, another node selects and opens.
   const togglePanelFor = useCallback(
@@ -819,10 +824,11 @@ export default function App() {
         setDetailsOpen((open) => !open);
       } else {
         selectOnly(key);
+        focusOn(key);
         setDetailsOpen(true);
       }
     },
-    [selected, selectOnly],
+    [selected, selectOnly, focusOn],
   );
 
   const openSearch = useCallback(() => {

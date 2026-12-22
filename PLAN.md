@@ -1224,6 +1224,29 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 144/144, `tsc`, Vitest 166, Go
   tests/vet/gofmt.
 
+## Stage 45 — Large-map canvas performance ✅ (done)
+
+- **Pure renderer controls** (`client/src/canvas/renderer.ts`):
+  `visibleWorldBounds(viewport, width, height, margin)` converts the viewport
+  to a world-space rectangle (margin in screen pixels scales with zoom);
+  `renderLod(zoom)` hides note markdown body and type/tags footer below 50%
+  zoom while keeping titles and stable card geometry.
+- **Culling + cache**: `drawGraph` computes exact rects for hit-testing (all
+  nodes returned as before) but broad-phase culls nodes/edges before drawing;
+  only cards near the viewport compute markdown layout, cached across frames
+  by node key + body (bounded); offscreen bodies are never laid out.
+- **Lazy thumbnails**: pure `thumbnailRequestsInBounds` selects image/link
+  attachments near the viewport; `CanvasView` loads only those as the camera
+  pans (cache/in-flight/failed handling unchanged), and repaints on decode.
+- **Detail reachability**: opening pseudo-children (Space or double-click
+  another node) centres the selected node; the files delete test previously
+  left the extra Preview action row clipped above the map.
+- **Tests**: Vitest renderer visibility/LOD/culling/lazy-layout/cache (5) +
+  lazy thumbnail selection (1) → **172** total; unrelated files spec cleanup
+  keeps preview media on its own note. Acceptance **144**, 21 specs.
+- **Verified**: `make acceptance` 144/144, `tsc`, Vitest 172, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

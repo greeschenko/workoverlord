@@ -176,18 +176,21 @@ test.describe("attachments: upload, preview, link, focus, drop", () => {
   });
 
   test("PDF and audio files get inline previews", async ({ page, api }) => {
-    const pdf = await uploadFile(api, other.id, {
+    // A dedicated note keeps these media attachments from changing the
+    // fallback placement used by the other attachment tests.
+    const media = await createNote(api, { title: `${P} media` });
+    const pdf = await uploadFile(api, media.id, {
       name: `${P}-paper.pdf`,
       mime: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"),
     });
-    const audio = await uploadFile(api, other.id, {
+    const audio = await uploadFile(api, media.id, {
       name: `${P}-sound.mp3`,
       mime: "audio/mpeg",
       buffer: Buffer.from("ID3acceptance-audio"),
     });
     await openApp(page);
-    await selectBySearch(page, other.title);
+    await selectBySearch(page, media.title);
 
     await row(page, audio.filename).getByRole("button", { name: "preview" }).click();
     const player = page.locator(".MuiDialog-root audio");

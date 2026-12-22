@@ -1469,6 +1469,23 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 144/144, `tsc`, Vitest 166, Go
       tests/vet/gofmt
 
+## Stage 45 — Large-map canvas performance ✅ done
+
+- [x] Renderer pure helpers: `visibleWorldBounds` (screen margin in world
+      units) and `renderLod` (body/footer hidden below 50% zoom)
+- [x] `drawGraph`: viewport culling for nodes/edges, exact hit-test rects for
+      all nodes, broad-phase skip of offscreen markdown layout, bounded
+      layoutCache keyed by node+body, LOD body/footer rendering
+- [x] `CanvasView`: shared layout cache across frames; lazy thumbnail loading
+      for visible/near attachment cards via pure `thumbnailRequestsInBounds`
+      with repaint on decode
+- [x] Detail pseudo-children: open/selection pan centres the selected node so
+      added attachment actions remain clickable
+- [x] Tests: Vitest renderer visibility/LOD/culling/lazy layout/cache + lazy
+      thumbnails (172 total); Playwright full acceptance 144/144, 21 specs
+- [x] Verified: `make acceptance` 144/144, `tsc`, Vitest 172, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

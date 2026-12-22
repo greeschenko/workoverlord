@@ -391,6 +391,14 @@ raw Markdown selectable/copyable. `Ctrl+y` copies the selected note's plain-text
 body from anywhere (with a brief confirmation notice). Type/status
 and tags live in the node footer; a lock badge marks non-public privacy.
 
+Large maps stay responsive: the canvas culls nodes/edges outside the viewport
+(with a screen-pixel margin), only lays out markdown for cards that enter view
+(keeping computed layouts in a cross-frame cache), drops note body/footer
+detail below 50% zoom while keeping titles and geometry stable, and lazily
+loads thumbnails only for attachments near the viewport as the camera pans.
+Opening detail pseudo-children pans the selected node to the centre so the
+surrounding cards stay reachable.
+
 `V` selects the current note **and its whole part_of subtree**: dragging any
 selected node moves the group, `dd` deletes all selected notes with a single
 undo that restores them, `m` re-parents only the selection roots (descendants
@@ -887,7 +895,10 @@ multi-tag/status/privacy filters, filters-only queries, removable chips,
 recent searches and clear operator errors (142 acceptance tests). Stage 44
 (done): multiple workspace chat sessions (list/switch/new chat), approximate
 message/token stats, Retry last message, and Allow once / Always / Reject
-permission actions (144 acceptance tests).
+permission actions (144 acceptance tests). Stage 45 (done): large-map canvas
+performance — viewport culling, zoom LOD, cross-frame markdown layout cache
+and lazy visible-thumbnail loading (172 Vitest tests; detail panel centers
+the selected node when opened).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

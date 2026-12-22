@@ -4,7 +4,18 @@ import { api } from "../api/client";
 import type { GraphIndex, NodeRef } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
 import { cachedThumbnail, loadThumbnail } from "../thumbnails/cache";
-import { ensureVisible } from "../keyboard/navigate";import { drawGraph, FILE_H, FILE_W, NOTE_H, NOTE_W, type Rect } from "./renderer";
+import { thumbnailRequestsInBounds } from "./lazyThumbnails";
+import type { MdLayout } from "../markdown/layout";
+import { ensureVisible } from "../keyboard/navigate";
+import {
+  drawGraph,
+  FILE_H,
+  FILE_W,
+  NOTE_H,
+  NOTE_W,
+  visibleWorldBounds,
+  type Rect,
+} from "./renderer";
 import { panBy, screenToWorld, zoomAt, type Vec, type Viewport } from "./viewport";
 
 interface Props {
@@ -68,6 +79,7 @@ export function CanvasView({
   const boxesRef = useRef<Rect[]>([]);
   const dragRef = useRef<Drag | null>(null);
   const centeredRef = useRef(false);
+  const layoutCacheRef = useRef<Map<string, MdLayout>>(new Map());
 
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<string | null>(null);
@@ -111,30 +123,39 @@ export function CanvasView({
     }
   }, [size]);
 
-  // Decode thumbnails once per snapshot; stored in IndexedDB by content key.
-  useEffect(() => {
-    let alive = true;
-    for (const a of index.attachments.values()) {
-      const key = a.kind === "link" ? a.preview_key : a.storage_key;
-      if (!key) continue;
-      if (a.kind !== "link" && !a.mime.startsWith("image/")) continue;
-      if (cachedThumbnail(key)) continue;
-      const url = a.kind === "link" ? api.previewURL(a.id) : api.attachmentURL(a.id);
-      void loadThumbnail(key, url).then((canvas) => {
-        if (alive && canvas) setThumbVersion((v) => v + 1);
-      });
-    }
-    return () => {
-      alive = false;
-    };
-  }, [index]);
-
   const effective = useMemo(() => {
     if (!dragPos || dragPos.size === 0) return positions;
     const next = new Map(positions);
     for (const [key, pos] of dragPos) next.set(key, pos);
     return next;
   }, [positions, dragPos]);
+
+  // Lazy thumbnails: only fetch/decode attachments whose cards are near the
+  // viewport. Loading every attachment up front stalls large maps; as the
+  // camera pans, newly visible cards request their thumbnail and repaint.
+  useEffect(() => {
+    if (size.w === 0 || size.h === 0) return;
+    let alive = true;
+    const bounds = visibleWorldBounds(viewport, size.w, size.h, 128);
+    const requests = thumbnailRequestsInBounds(
+      index,
+      effective,
+      bounds,
+      FILE_W,
+      FILE_H,
+      (id) => api.previewURL(id),
+      (id) => api.attachmentURL(id),
+    );
+    for (const req of requests) {
+      if (cachedThumbnail(req.storageKey)) continue;
+      void loadThumbnail(req.storageKey, req.url).then((canvas) => {
+        if (alive && canvas) setThumbVersion((v) => v + 1);
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [index, effective, viewport, size]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -174,6 +195,7 @@ export function CanvasView({
       selection: selectedKeys,
       hovered: hover,
       pinned,
+      layoutCache: layoutCacheRef.current,
     });
   }, [index, effective, viewport, size, selected, selectedKeys, hover, thumbVersion, pinned]);
 
