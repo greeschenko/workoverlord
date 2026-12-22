@@ -1525,6 +1525,20 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 149/149, `tsc`, Vitest 189, Go
       tests/vet/gofmt
 
+## Stage 47.1 — Wiki-link mention edges on the canvas ✅ done
+
+- [x] Pure `wikiCanvasEdges`: resolved directed note-only pairs, dedupe,
+      skip self/missing/ambiguous/non-node targets and explicit-relation
+      pairs; mutual links kept as opposite arcs; deterministic order
+- [x] Renderer `wikiEdges` drawn under relations: muted dashed line + arrow,
+      viewport endpoint culling, shared curve geometry
+- [x] CanvasView passes memoised derived edges; SSE snapshot updates refresh
+      lines automatically without touching RELATIONS/arrange/persistence
+- [x] Tests: Vitest wikiEdges + renderer dashed/culling (192 total);
+      acceptance 149/149, 23 specs
+- [x] Verified: `make acceptance` 149/149, `tsc`, Vitest 192, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

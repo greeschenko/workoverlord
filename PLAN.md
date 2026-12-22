@@ -1315,6 +1315,28 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 149/149, `tsc`, Vitest 189, Go
   tests/vet/gofmt.
 
+## Stage 47.1 — Wiki-link mention edges on the canvas ✅ (done)
+
+- **Derived edge adapter** (`client/src/canvas/wikiEdges.ts`): pure
+  `wikiCanvasEdges(index)` maps `GraphIndex.wikiLinks` to directed canvas
+  edges (`kind: "wiki_link"`) for resolved links with both notes present;
+  skips self-links, missing/ambiguous/ghost targets, dedupes repeated
+  source→target links, skips pairs already connected by any explicit stored
+  relation (either direction), keeps mutual links as two opposite arcs and
+  returns a deterministic sorted list. Never mutates `GraphIndex.edges`.
+- **Renderer**: `DrawParams.wikiEdges`; draws mention edges before stored
+  relations with a muted cyan/blue dashed line (`WIKI_DASH`) and a smaller
+  arrow source→target, using the same viewport culling (both endpoints must
+  be visible). Shared `edgeCurve` geometry keeps relation curves unchanged.
+- **CanvasView**: memoised `wikiCanvasEdges(index)` passed into `drawGraph`;
+  SSE snapshot updates automatically refresh lines.
+- **Tests**: Vitest `wikiCanvasEdges` filtering/dedupe/relation-skip/mutual
+  ordering + renderer fake-context dashed/culling test → **192** total;
+  acceptance **149**, 23 specs (no new spec; existing `wiki-links` spec
+  exercises the canvas with derived edges present).
+- **Verified**: `make acceptance` 149/149, `tsc`, Vitest 192, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

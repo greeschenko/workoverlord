@@ -36,6 +36,8 @@ export interface DrawParams {
   viewport: Viewport;
   nodes: RenderNode[];
   edges: CanvasEdge[];
+  /** Derived wiki-link mention edges, drawn under stored relations. */
+  wikiEdges?: CanvasEdge[];
   /** Primary selection: gets the strong accent ring. */
   selected?: string | null;
   /** Multi-selection (visual mode); includes the primary when selected. */
@@ -121,6 +123,9 @@ const FOOTER_ROW = 15;
 const FOOTER_GAP = 6;
 const BOTTOM_PAD = 5;
 
+const WIKI_EDGE_COLOR = "rgba(125, 184, 214, 0.8)";
+const WIKI_DASH = [3, 4];
+
 const REL_COLORS: Record<string, string> = {
   part_of: "#5f7190",
   depends_on: "#e0af68",
@@ -184,7 +189,7 @@ function sizeOf(node: RenderNode, layout: MdLayout | null): { w: number; h: numb
 }
 
 export function drawGraph(p: DrawParams): Rect[] {
-  const { ctx, width, height, dpr, viewport, nodes, edges, selected, selection, hovered, pinned, layoutCache } = p;
+  const { ctx, width, height, dpr, viewport, nodes, edges, wikiEdges, selected, selection, hovered, pinned, layoutCache } = p;
   const selectedSet = selection ?? new Set<string>(selected ? [selected] : []);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -262,6 +267,16 @@ export function drawGraph(p: DrawParams): Rect[] {
 
   // Constant screen-space stroke widths regardless of zoom.
   const scale = 1 / Math.max(viewport.zoom, 0.35);
+  // Mention edges sit behind stored relations so explicit typed edges stay
+  // visually dominant when they share the same pair.
+  for (const e of wikiEdges ?? []) {
+    const fromKey = nodeKey(e.from);
+    const toKey = nodeKey(e.to);
+    const a = visibleBoxes.get(fromKey);
+    const b = visibleBoxes.get(toKey);
+    if (!a || !b) continue;
+    drawWikiEdge(ctx, a, b, scale);
+  }
   for (const e of edges) {
     const fromKey = nodeKey(e.from);
     const toKey = nodeKey(e.to);
@@ -309,13 +324,7 @@ function drawGrid(
   }
 }
 
-function drawEdge(
-  ctx: CanvasRenderingContext2D,
-  a: Rect,
-  b: Rect,
-  kind: string,
-  scale: number,
-): void {
+function edgeCurve(a: Rect, b: Rect): { start: Vec; end: Vec; control: Vec } {
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
   const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   const dx = bc.x - ac.x;
@@ -326,9 +335,24 @@ function drawEdge(
   const start = { x: ac.x + ux * (Math.min(a.w, a.h) / 2), y: ac.y + uy * (Math.min(a.w, a.h) / 2) };
   const end = { x: bc.x - ux * (Math.min(b.w, b.h) / 2), y: bc.y - uy * (Math.min(b.w, b.h) / 2) };
   const bow = Math.min(len * 0.08, 26);
-  const mx = (start.x + end.x) / 2 - uy * bow;
-  const my = (start.y + end.y) / 2 + ux * bow;
+  return {
+    start,
+    end,
+    control: {
+      x: (start.x + end.x) / 2 - uy * bow,
+      y: (start.y + end.y) / 2 + ux * bow,
+    },
+  };
+}
 
+function drawEdge(
+  ctx: CanvasRenderingContext2D,
+  a: Rect,
+  b: Rect,
+  kind: string,
+  scale: number,
+): void {
+  const { start, end, control } = edgeCurve(a, b);
   const color = REL_COLORS[kind] ?? "#4a5668";
   ctx.save();
   ctx.strokeStyle = color;
@@ -336,10 +360,30 @@ function drawEdge(
   if (kind === "attached_to") ctx.setLineDash([5 * scale, 4 * scale]);
   ctx.beginPath();
   ctx.moveTo(start.x, start.y);
-  ctx.quadraticCurveTo(mx, my, end.x, end.y);
+  ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
   ctx.stroke();
   ctx.setLineDash([]);
-  if (DIRECTED.has(kind)) drawArrow(ctx, { x: mx, y: my }, end, color, scale);
+  if (DIRECTED.has(kind)) drawArrow(ctx, control, end, color, scale);
+  ctx.restore();
+}
+
+function drawWikiEdge(
+  ctx: CanvasRenderingContext2D,
+  a: Rect,
+  b: Rect,
+  scale: number,
+): void {
+  const { start, end, control } = edgeCurve(a, b);
+  ctx.save();
+  ctx.strokeStyle = WIKI_EDGE_COLOR;
+  ctx.lineWidth = 1.2 * scale;
+  ctx.setLineDash(WIKI_DASH.map((part) => part * scale));
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  ctx.quadraticCurveTo(control.x, control.y, end.x, end.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawArrow(ctx, control, end, WIKI_EDGE_COLOR, scale * 0.8);
   ctx.restore();
 }
 

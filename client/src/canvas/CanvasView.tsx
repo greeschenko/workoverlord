@@ -5,6 +5,7 @@ import type { GraphIndex, NodeRef } from "../model/graph";
 import { nodeKey, parseNodeKey } from "../model/graph";
 import { cachedThumbnail, loadThumbnail } from "../thumbnails/cache";
 import { thumbnailRequestsInBounds } from "./lazyThumbnails";
+import { wikiCanvasEdges } from "./wikiEdges";
 import type { MdLayout } from "../markdown/layout";
 import { ensureVisible } from "../keyboard/navigate";
 import {
@@ -130,6 +131,8 @@ export function CanvasView({
     return next;
   }, [positions, dragPos]);
 
+  const wikiEdges = useMemo(() => wikiCanvasEdges(index), [index]);
+
   // Lazy thumbnails: only fetch/decode attachments whose cards are near the
   // viewport. Loading every attachment up front stalls large maps; as the
   // camera pans, newly visible cards request their thumbnail and repaint.
@@ -191,13 +194,14 @@ export function CanvasView({
       viewport,
       nodes,
       edges: index.edges,
+      wikiEdges,
       selected,
       selection: selectedKeys,
       hovered: hover,
       pinned,
       layoutCache: layoutCacheRef.current,
     });
-  }, [index, effective, viewport, size, selected, selectedKeys, hover, thumbVersion, pinned]);
+  }, [index, effective, wikiEdges, viewport, size, selected, selectedKeys, hover, thumbVersion, pinned]);
 
   // Keep the keyboard selection on screen; the camera is owned by the parent
   // and only nudged here when the selection would leave the viewport.

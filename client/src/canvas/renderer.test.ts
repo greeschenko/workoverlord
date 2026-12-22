@@ -36,11 +36,19 @@ interface FakeCtx {
   ctx: CanvasRenderingContext2D;
   texts: string[];
   roundRects: number;
+  curves: number;
+  dashes: number[][];
 }
 
 function fakeCtx(): FakeCtx {
   const texts: string[] = [];
-  const state: FakeCtx = { ctx: null as unknown as CanvasRenderingContext2D, texts, roundRects: 0 };
+  const state: FakeCtx = {
+    ctx: null as unknown as CanvasRenderingContext2D,
+    texts,
+    roundRects: 0,
+    curves: 0,
+    dashes: [],
+  };
   const noop = () => {};
   const ctx: Record<string, unknown> = {
     setTransform: noop,
@@ -58,12 +66,16 @@ function fakeCtx(): FakeCtx {
     stroke: noop,
     moveTo: noop,
     lineTo: noop,
-    quadraticCurveTo: noop,
+    quadraticCurveTo: () => {
+      state.curves++;
+    },
     arc: noop,
     closePath: noop,
     clip: noop,
     drawImage: noop,
-    setLineDash: noop,
+    setLineDash: (dash: number[]) => {
+      state.dashes.push([...dash]);
+    },
     fillText: (text: string) => {
       texts.push(text);
     },
@@ -167,6 +179,30 @@ describe("renderer visibility and LOD", () => {
     });
     expect(cache.size).toBe(1);
     expect(fake.texts).toContain("Far");
+  });
+
+  test("drawGraph draws dashed directed wiki edges and culls offscreen endpoints", () => {
+    const fake = fakeCtx();
+    const nodes = [
+      renderNode("note:a", { x: 0, y: 0 }, { note: note("a", { title: "A" }) }),
+      renderNode("note:b", { x: 200, y: 0 }, { note: note("b", { title: "B" }) }),
+      renderNode("note:far", { x: 5000, y: 0 }, { note: note("far", { title: "Far" }) }),
+    ];
+    drawGraph({
+      ctx: fake.ctx,
+      width: 500,
+      height: 300,
+      dpr: 1,
+      viewport: { x: 250, y: 150, zoom: 1 },
+      nodes,
+      edges: [],
+      wikiEdges: [
+        { from: { kind: "note", id: "a" }, to: { kind: "note", id: "b" }, kind: "wiki_link" },
+        { from: { kind: "note", id: "a" }, to: { kind: "note", id: "far" }, kind: "wiki_link" },
+      ],
+    });
+    expect(fake.curves).toBe(1);
+    expect(fake.dashes.some((d) => d.length === 2 && d[0] > 0 && d[1] > 0)).toBe(true);
   });
 
   test("drawGraph applies LOD to note body/footer at low zoom and caches layouts", () => {

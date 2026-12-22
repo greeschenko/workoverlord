@@ -419,6 +419,11 @@ references in every note (and self-links) to the new title, preserving aliases
 and skipping code. The body editor (CodeMirror) offers `[[` autocomplete from
 live note titles and an **Insert link** note picker. Wiki links are derived
 `wiki_links` in `GET /api/v1/graph` — no new relation kind or schema table.
+Resolved wiki links also draw on the canvas as subtle dashed directed mention
+lines with an arrow, behind stored relations; a pair already connected by an
+explicit relation is skipped to avoid double lines. Mention lines are derived
+view edges only — they never enter `RELATIONS`, arrange/move or persisted
+state.
 
 Large maps stay responsive: the canvas culls nodes/edges outside the viewport
 (with a screen-pixel margin), only lays out markdown for cards that enter view
@@ -935,7 +940,10 @@ notifications with local snooze and dedupe, SSE/poll refresh and Focus action
 wiki links — auto-create missing targets on body save with inherited privacy,
 clickable detail/preview links with picker for ambiguous titles, LINKS/
 backlinks section, rename link rewriting, and body-editor `[[` autocomplete +
-Insert link picker (149 acceptance tests, 23 specs; Vitest 189).
+Insert link picker (149 acceptance tests, 23 specs; Vitest 189). Stage 47.1
+(done): derived dashed directed wiki-link mention edges on the canvas, drawn
+behind stored relations, skipping pairs already related explicitly (Vitest
+192; acceptance 149).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
