@@ -1174,6 +1174,33 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 140/140, `tsc`, Vitest 162, Go
   tests/vet/gofmt.
 
+## Stage 43 — Search filters and query operators ✅ (done)
+
+- **Domain parser**: `ParseSearchQueryWithFilters` parses inline whitespace
+  operators `type:task,goal`, `tag:release` (repeatable; ALL tags required),
+  `status:in_progress`, `privacy:local-ai`; comma lists, dedupe, explicit API
+  filter merge, filters-only queries allowed; unknown operators/invalid
+  values return clear `ErrInvalid*` sentinels. Legacy `ParseSearchQuery`
+  signature kept.
+- **Store/API/service**: `SearchQuery` gains `Tags`/`Statuses`/`Privacies`
+  (+ `RequiredTags`), memory + SQLite recall apply AND tags/OR statuses/OR
+  privacies and support empty terms for filter-only recall; `RankSearchResults`
+  returns filter-only candidates deterministically. HTTP `/api/v1/search`
+  accepts repeated `tag/type/status/privacy` params; storetest conformance
+  covers status/privacy/multi-tag/filter-only.
+- **Client UI**: pure `src/search/query.ts` mirrors operators; search overlay
+  filters locally with metadata (note type/status/privacy, attachment privacy,
+  body keywords), shows removable filter chips, the five most recent searches
+  (localStorage), operator hint and clear invalid-query errors; ListPicker
+  supports controlled query/custom filter/aboveInput while preserving the
+  keyboard contract for palette/other pickers.
+- **Tests**: domain operator/error/ranking tests; HTTP inline + explicit
+  filter tests; storetest conformance; Vitest query/filter/remove tests (166
+  total); Playwright operator/chips/recent/error tests. Acceptance **142**,
+  21 specs.
+- **Verified**: `make acceptance` 142/142, `tsc`, Vitest 166, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

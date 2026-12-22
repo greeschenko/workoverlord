@@ -490,20 +490,22 @@ func (s *Store) Restore(ctx context.Context, id string, at time.Time) error {
 // deterministically (created_at asc, id asc). The query's Limit is not
 // applied here: capping belongs to domain.RankSearchResults.
 func (s *Store) Search(ctx context.Context, q domain.SearchQuery) ([]*domain.Note, error) {
-	if len(q.Terms) == 0 {
+	reqTags := q.RequiredTags()
+	if len(q.Terms) == 0 && len(q.Types) == 0 && len(reqTags) == 0 && len(q.Statuses) == 0 && len(q.Privacies) == 0 {
 		return nil, fmt.Errorf("%w: empty query", domain.ErrInvalidSearchQuery)
 	}
-	parts := make([]string, 0, len(q.Terms))
-	for _, term := range q.Terms {
-		// Terms are alphanumeric (domain.Tokenize), but quoting keeps any
-		// future token that collides with FTS5 syntax a literal instead.
-		parts = append(parts, `"`+term+`"*`)
+	where := []string{"deleted_at IS NULL"}
+	var args []any
+	if len(q.Terms) > 0 {
+		parts := make([]string, 0, len(q.Terms))
+		for _, term := range q.Terms {
+			// Terms are alphanumeric (domain.Tokenize), but quoting keeps any
+			// future token that collides with FTS5 syntax a literal instead.
+			parts = append(parts, `"`+term+`"*`)
+		}
+		where = append(where, `id IN (SELECT note_id FROM notes_fts WHERE notes_fts MATCH ?)`)
+		args = append(args, strings.Join(parts, " AND "))
 	}
-	where := []string{
-		`id IN (SELECT note_id FROM notes_fts WHERE notes_fts MATCH ?)`,
-		"deleted_at IS NULL",
-	}
-	args := []any{strings.Join(parts, " AND ")}
 	if len(q.Types) > 0 {
 		qs := make([]string, 0, len(q.Types))
 		for _, t := range q.Types {
@@ -512,9 +514,25 @@ func (s *Store) Search(ctx context.Context, q domain.SearchQuery) ([]*domain.Not
 		}
 		where = append(where, "type IN ("+strings.Join(qs, ",")+")")
 	}
-	if q.Tag != "" {
+	for _, tag := range reqTags {
 		where = append(where, "tags LIKE ?")
-		args = append(args, "%\""+q.Tag+"\"%")
+		args = append(args, "%\""+tag+"\"%")
+	}
+	if len(q.Statuses) > 0 {
+		qs := make([]string, 0, len(q.Statuses))
+		for _, st := range q.Statuses {
+			qs = append(qs, "?")
+			args = append(args, string(st))
+		}
+		where = append(where, "task_status IN ("+strings.Join(qs, ",")+")")
+	}
+	if len(q.Privacies) > 0 {
+		qs := make([]string, 0, len(q.Privacies))
+		for _, p := range q.Privacies {
+			qs = append(qs, "?")
+			args = append(args, string(p))
+		}
+		where = append(where, "privacy IN ("+strings.Join(qs, ",")+")")
 	}
 	query := `
 		SELECT id, type, title, body, tags, task_status, task_importance,

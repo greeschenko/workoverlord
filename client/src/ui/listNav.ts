@@ -12,6 +12,10 @@ export interface PickerItem {
   tags?: string[];
   /** Extra search terms not shown in the row. */
   keywords?: string;
+  /** Search metadata (used by the search overlay's operator filters). */
+  noteType?: string;
+  taskStatus?: string;
+  privacy?: string;
 }
 
 export function filterItems(items: PickerItem[], query: string): PickerItem[] {

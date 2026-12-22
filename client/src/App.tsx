@@ -871,7 +871,10 @@ export default function App() {
         primary: note.title,
         secondary: note.type,
         tags: note.tags ?? [],
-        keywords: `${note.type} ${(note.tags ?? []).join(" ")}`,
+        noteType: note.type,
+        taskStatus: note.task?.status,
+        privacy: note.privacy,
+        keywords: `${note.type} ${(note.tags ?? []).join(" ")} ${note.body ?? ""}`,
       });
     }
     for (const attachment of index.attachments.values()) {
@@ -879,7 +882,8 @@ export default function App() {
         key: nodeKey(attachmentRef(attachment.id)),
         primary: attachment.filename,
         secondary: "file",
-        keywords: attachment.mime,
+        privacy: attachment.privacy,
+        keywords: `${attachment.mime} ${attachment.title ?? ""} ${attachment.site_name ?? ""} ${attachment.kind ?? "file"}`,
       });
     }
     return items;

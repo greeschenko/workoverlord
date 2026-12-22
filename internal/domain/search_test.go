@@ -151,3 +151,82 @@ func mustQueryLimit(t *testing.T, raw string, limit int) SearchQuery {
 	}
 	return q
 }
+
+func TestParseSearchQueryOperators(t *testing.T) {
+	q, err := ParseSearchQueryWithFilters(
+		"ship type:task,goal tag:delivery tag:#urgent status:in_progress privacy:local-ai",
+		SearchFilter{},
+	)
+	if err != nil {
+		t.Fatalf("parse operators: %v", err)
+	}
+	if !reflect.DeepEqual(q.Terms, []string{"ship"}) {
+		t.Fatalf("terms: %v", q.Terms)
+	}
+	if !reflect.DeepEqual(q.Types, []NoteType{NoteTypeTask, NoteTypeGoal}) {
+		t.Fatalf("types: %v", q.Types)
+	}
+	if !reflect.DeepEqual(q.RequiredTags(), []string{"delivery", "urgent"}) {
+		t.Fatalf("tags: %v", q.RequiredTags())
+	}
+	if !reflect.DeepEqual(q.Statuses, []TaskStatus{TaskStatusInProgress}) {
+		t.Fatalf("statuses: %v", q.Statuses)
+	}
+	if !reflect.DeepEqual(q.Privacies, []PrivacyScope{PrivacyLocalAI}) {
+		t.Fatalf("privacies: %v", q.Privacies)
+	}
+
+	// Explicit API filters merge with inline operators.
+	merged, err := ParseSearchQueryWithFilters("ship type:info tag:api", SearchFilter{
+		Types:    []NoteType{NoteTypeTask},
+		Tags:     []string{"delivery"},
+		Statuses: []TaskStatus{TaskStatusPending},
+	})
+	if err != nil {
+		t.Fatalf("merge filters: %v", err)
+	}
+	if !reflect.DeepEqual(merged.Types, []NoteType{NoteTypeTask, NoteTypeInfo}) ||
+		!reflect.DeepEqual(merged.RequiredTags(), []string{"delivery", "api"}) ||
+		!reflect.DeepEqual(merged.Statuses, []TaskStatus{TaskStatusPending}) {
+		t.Fatalf("merged query: %+v", merged)
+	}
+
+	// A filters-only query is valid; completely empty is not.
+	filterOnly, err := ParseSearchQueryWithFilters("type:task tag:ops", SearchFilter{})
+	if err != nil || len(filterOnly.Terms) != 0 || len(filterOnly.Types) != 1 {
+		t.Fatalf("filter-only query: %+v err=%v", filterOnly, err)
+	}
+	if _, err := ParseSearchQueryWithFilters("   ", SearchFilter{}); !errors.Is(err, ErrInvalidSearchQuery) {
+		t.Fatalf("empty: %v", err)
+	}
+}
+
+func TestParseSearchQueryRejectsBadOperators(t *testing.T) {
+	cases := []struct {
+		raw string
+		err error
+	}{
+		{"ship type:bogus", ErrInvalidNoteType},
+		{"ship status:bogus", ErrInvalidTaskStatus},
+		{"ship privacy:secret", ErrInvalidPrivacy},
+		{"ship unknown:value", ErrInvalidSearchQuery},
+		{"ship tag:", ErrInvalidSearchQuery},
+	}
+	for _, tc := range cases {
+		if _, err := ParseSearchQueryWithFilters(tc.raw, SearchFilter{}); !errors.Is(err, tc.err) {
+			t.Fatalf("%q: got %v want %v", tc.raw, err, tc.err)
+		}
+	}
+}
+
+func TestRankSearchResultsFilterOnlyReturnsCandidates(t *testing.T) {
+	q, err := ParseSearchQueryWithFilters("status:pending", SearchFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := []*Note{mkSearchNote("b", "B", "", nil), mkSearchNote("a", "A", "", nil)}
+	hits := RankSearchResults(notes, q)
+	if !reflect.DeepEqual(searchIDs(hits), []string{"a", "b"}) {
+		t.Fatalf("filter-only ranking order: %v", searchIDs(hits))
+	}
+}

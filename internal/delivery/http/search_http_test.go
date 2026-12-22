@@ -115,3 +115,42 @@ func TestSearchPrefixAndCaseInsensitive(t *testing.T) {
 		t.Fatalf("prefix/case match: %+v", resp["hits"])
 	}
 }
+
+func TestSearchInlineOperatorsAndFilters(t *testing.T) {
+	h := newServer(t)
+	createNote(t, h, `{"type":"task","title":"Shipping task","tags":["delivery","urgent"],"privacy":"local-ai","task":{"status":"in_progress","importance":3,"effort_min":10}}`)
+	createNote(t, h, `{"type":"goal","title":"Shipping goal","tags":["delivery"]}`)
+	createNote(t, h, `{"type":"info","title":"Shipping info","tags":["delivery"]}`)
+
+	_, resp := do(t, h, "GET", "/api/v1/search?q=ship+type:task+tag:delivery+status:in_progress+privacy:local-ai", "")
+	hits := resp["hits"].([]any)
+	if len(hits) != 1 || hits[0].(map[string]any)["note"].(map[string]any)["title"] != "Shipping task" {
+		t.Fatalf("inline operators: %+v", resp["hits"])
+	}
+
+	_, resp = do(t, h, "GET", "/api/v1/search?q=ship&type=task&type=goal&tag=delivery&tag=urgent", "")
+	hits = resp["hits"].([]any)
+	if len(hits) != 1 || hits[0].(map[string]any)["note"].(map[string]any)["title"] != "Shipping task" {
+		t.Fatalf("explicit multi filters: %+v", resp["hits"])
+	}
+
+	// Filters-only query returns every matching live note.
+	_, resp = do(t, h, "GET", "/api/v1/search?q=tag:delivery+type:goal", "")
+	hits = resp["hits"].([]any)
+	if len(hits) != 1 || hits[0].(map[string]any)["note"].(map[string]any)["title"] != "Shipping goal" {
+		t.Fatalf("filters-only query: %+v", resp["hits"])
+	}
+
+	rec, resp := do(t, h, "GET", "/api/v1/search?q=ship+unknown:value", "")
+	if rec.Code != http.StatusBadRequest || errCode(t, resp) != "invalid_search_query" {
+		t.Fatalf("unknown operator: %d %+v", rec.Code, resp)
+	}
+	rec, resp = do(t, h, "GET", "/api/v1/search?q=ship&privacy=bogus", "")
+	if rec.Code != http.StatusBadRequest || errCode(t, resp) != "invalid_privacy" {
+		t.Fatalf("bad privacy filter: %d %+v", rec.Code, resp)
+	}
+	rec, resp = do(t, h, "GET", "/api/v1/search?q=ship&status=bogus", "")
+	if rec.Code != http.StatusBadRequest || errCode(t, resp) != "invalid_task_status" {
+		t.Fatalf("bad status filter: %d %+v", rec.Code, resp)
+	}
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Box from "@mui/material/Box";
 import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -25,6 +25,13 @@ interface Props {
   onVisibleChange?: (items: PickerItem[]) => void;
   /** Called when the highlighted row changes. */
   onActiveChange?: (item: PickerItem | null) => void;
+  /** Optional custom query filter (search operators); defaults to substring. */
+  filter?: (items: PickerItem[], query: string) => PickerItem[];
+  /** Controlled query (search); omit to keep the list's internal state. */
+  query?: string;
+  onQueryChange?: (query: string) => void;
+  /** Extra controls rendered between the list and the input. */
+  aboveInput?: ReactNode;
 }
 
 // One keyboard contract for every list in the app: type to filter, Ctrl+j /
@@ -41,14 +48,27 @@ export function ListPicker({
   onClose,
   onVisibleChange,
   onActiveChange,
+  filter,
+  query: controlledQuery,
+  onQueryChange,
+  aboveInput,
 }: Props) {
-  const [query, setQuery] = useState("");
+  const [internalQuery, setInternalQuery] = useState("");
+  const query = controlledQuery ?? internalQuery;
   const [index, setIndex] = useState(0);
+  const setQuery = (next: string) => {
+    if (controlledQuery === undefined) setInternalQuery(next);
+    onQueryChange?.(next);
+    setIndex(0);
+  };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
 
-  const visible = useMemo(() => filterItems(items, query), [items, query]);
+  const visible = useMemo(
+    () => (filter ? filter(items, query) : filterItems(items, query)),
+    [items, query, filter],
+  );
 
   const visibleRef = useRef(onVisibleChange);
   const activeRef = useRef(onActiveChange);
@@ -57,13 +77,20 @@ export function ListPicker({
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
+    if (controlledQuery === undefined) setInternalQuery("");
     setIndex(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
     if (index >= visible.length) setIndex(Math.max(0, visible.length - 1));
   }, [visible.length, index]);
+
+  // External query replacement (recent chip / filter chip removal) resets the
+  // highlight just like typing does.
+  useEffect(() => {
+    setIndex(0);
+  }, [query]);
 
   useEffect(() => {
     if (!open) return;
@@ -178,6 +205,7 @@ export function ListPicker({
           </ListItemButton>
         ))}
       </List>
+      {aboveInput}
       <Box sx={{ px: 1.5, pt: 0.5, pb: 1 }}>
         <TextField
           inputRef={inputRef}
@@ -188,10 +216,7 @@ export function ListPicker({
           placeholder={placeholder}
           slotProps={{ htmlInput: { "data-testid": "picker-input" } }}
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setIndex(0);
-          }}
+          onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();

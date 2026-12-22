@@ -1440,6 +1440,20 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 140/140, `tsc`, Vitest 162, Go
       tests/vet/gofmt
 
+## Stage 43 — Search filters and query operators ✅ done
+
+- [x] Domain parser: inline type:/tag:/status:/privacy: operators with comma
+      lists, merge with explicit filters, filters-only queries, clear errors
+- [x] SearchQuery/store/API recall for multiple tags (AND), status/privacy
+      filters, empty terms; filter-only ranking; storetest conformance
+- [x] Client search query parser + metadata extraction; controlled ListPicker
+      query/filter/aboveInput; removable operator chips, recent searches,
+      operator hint, invalid query error
+- [x] Tests: domain + HTTP + storetest + Vitest query.ts (166 total) +
+      Playwright search operator/chips/recent/error (142 acceptance, 21 specs)
+- [x] Verified: `make acceptance` 142/142, `tsc`, Vitest 166, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved

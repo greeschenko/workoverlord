@@ -56,6 +56,38 @@ test.describe("search and command palette", () => {
     await expect(page.getByTestId("detail-children")).toContainText("#red");
   });
 
+  test("search operators filter results, show removable chips and remember recent queries", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, "type:info tag:shared");
+    await expect(page.getByTestId("picker-item").filter({ hasText: beta.title })).toBeVisible();
+    await expect(page.getByTestId("picker-item").filter({ hasText: alpha.title })).toHaveCount(0);
+    await expect(page.getByTestId("search-filter-chip")).toHaveCount(2);
+
+    await page
+      .getByTestId("search-filter-chip")
+      .filter({ hasText: "type:info" })
+      .locator(".MuiChip-deleteIcon")
+      .click();
+    await expect(page.getByTestId("picker-input")).toHaveValue("tag:shared");
+    await expect(page.getByTestId("picker-item").filter({ hasText: alpha.title })).toBeVisible();
+
+    await page.getByTestId("picker-item").filter({ hasText: beta.title }).click();
+    await expect(page.getByTestId("status-title")).toHaveText(beta.title);
+    await page.keyboard.press("/");
+    const recent = page.getByTestId("search-recent-chip").filter({ hasText: "tag:shared" });
+    await expect(recent).toBeVisible();
+    await recent.click();
+    await expect(page.getByTestId("picker-input")).toHaveValue("tag:shared");
+    await expect(page.getByTestId("picker-item").filter({ hasText: alpha.title })).toBeVisible();
+  });
+
+  test("invalid search operator shows a clear query error", async ({ page }) => {
+    await openApp(page);
+    await openSearch(page, "unknown:value");
+    await expect(page.getByTestId("search-query-error")).toContainText(/unknown search operator/i);
+    await expect(page.getByText("Invalid search query")).toBeVisible();
+  });
+
   test("search matches tags", async ({ page }) => {
     await openApp(page);
     await openSearch(page, "red");

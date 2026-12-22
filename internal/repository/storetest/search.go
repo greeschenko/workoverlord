@@ -124,6 +124,39 @@ func CheckSearch(t *testing.T, s repository.Store) {
 		}
 	})
 
+	t.Run("StatusPrivacyMultiTagAndFilterOnly", func(t *testing.T) {
+		private := mk("srch-p", domain.NoteTypeInfo, "Shipping private note", "", []string{"go", "finance"})
+		private.Privacy = domain.PrivacyLocalAI
+		private.CreatedAt = time.Date(2026, 1, 6, 0, 0, 0, 0, time.UTC)
+		if err := s.Create(ctx, private); err != nil {
+			t.Fatalf("create srch-p: %v", err)
+		}
+		// Status filter narrows to task notes with the requested status.
+		got, err := s.Search(ctx, domain.SearchQuery{Terms: []string{"ship"}, Statuses: []domain.TaskStatus{domain.TaskStatusPending}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !contains(got, "srch-b") || !contains(got, "srch-e") || contains(got, "srch-a") || contains(got, "srch-p") {
+			t.Fatalf("status filter: %+v", got)
+		}
+		// Privacy filter.
+		got, err = s.Search(ctx, domain.SearchQuery{Privacies: []domain.PrivacyScope{domain.PrivacyLocalAI}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !contains(got, "srch-p") || contains(got, "srch-a") || contains(got, "srch-b") {
+			t.Fatalf("privacy filter: %+v", got)
+		}
+		// Multiple tag filters are AND-ed; filter-only queries work.
+		got, err = s.Search(ctx, domain.SearchQuery{Tags: []string{"go", "finance"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !contains(got, "srch-p") || !contains(got, "srch-c") || contains(got, "srch-a") {
+			t.Fatalf("multi-tag filter: %+v", got)
+		}
+	})
+
 	t.Run("DeterministicOrdering", func(t *testing.T) {
 		got := search([]string{"ship"}, nil, "")
 		idx := map[string]int{}

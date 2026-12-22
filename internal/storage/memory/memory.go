@@ -176,7 +176,8 @@ func (s *Store) List(_ context.Context, f repository.NoteFilter) ([]*domain.Note
 // deterministically (created_at asc, id asc). Recall is intentionally not
 // capped here — the domain ranker caps, so top-N ranking stays correct.
 func (s *Store) Search(_ context.Context, q domain.SearchQuery) ([]*domain.Note, error) {
-	if len(q.Terms) == 0 {
+	reqTags := q.RequiredTags()
+	if len(q.Terms) == 0 && len(q.Types) == 0 && len(reqTags) == 0 && len(q.Statuses) == 0 && len(q.Privacies) == 0 {
 		return nil, fmt.Errorf("%w: empty query", domain.ErrInvalidSearchQuery)
 	}
 	s.mu.RLock()
@@ -189,12 +190,22 @@ func (s *Store) Search(_ context.Context, q domain.SearchQuery) ([]*domain.Note,
 		if len(q.Types) > 0 && !containsType(q.Types, n.Type) {
 			continue
 		}
-		if q.Tag != "" && !containsString(n.Tags, q.Tag) {
+		if !hasAllTags(n.Tags, reqTags) {
 			continue
 		}
-		words := domain.Tokenize(n.Title + " " + n.Body + " " + strings.Join(n.Tags, " "))
-		if !matchesAllPrefix(words, q.Terms) {
+		if len(q.Statuses) > 0 {
+			if n.Task == nil || !containsTaskStatus(q.Statuses, n.Task.Status) {
+				continue
+			}
+		}
+		if len(q.Privacies) > 0 && !containsPrivacyScope(q.Privacies, n.Privacy) {
 			continue
+		}
+		if len(q.Terms) > 0 {
+			words := domain.Tokenize(n.Title + " " + n.Body + " " + strings.Join(n.Tags, " "))
+			if !matchesAllPrefix(words, q.Terms) {
+				continue
+			}
 		}
 		out = append(out, cloneNote(n))
 	}
@@ -640,6 +651,33 @@ func containsString(ss []string, s string) bool {
 func containsStatus(ss []domain.TaskStatus, s domain.TaskStatus) bool {
 	for _, x := range ss {
 		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAllTags(tags, required []string) bool {
+	for _, want := range required {
+		if !containsString(tags, want) {
+			return false
+		}
+	}
+	return true
+}
+
+func containsTaskStatus(statuses []domain.TaskStatus, status domain.TaskStatus) bool {
+	for _, s := range statuses {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
+func containsPrivacyScope(scopes []domain.PrivacyScope, scope domain.PrivacyScope) bool {
+	for _, s := range scopes {
+		if s == scope {
 			return true
 		}
 	}

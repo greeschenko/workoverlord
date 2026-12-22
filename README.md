@@ -281,13 +281,13 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **140
+(the embedded SPA, a throwaway database, port 8791). The suite is now **142
 tests** across twenty-one specs:
 
 | Spec | Covers |
 |---|---|
 | `shell` | one binary/health, SPA deep links, API 404s, immutable assets, overlay bars, `Ctrl+a` vs `a`, single-instance launch, first camera placement, `--version` |
-| `search-palette` | title/tag/file search, no matches, Esc restore, `n`/`N`, palette filtering, hidden commands, `Ctrl+P`, `Ctrl+j` navigation |
+| `search-palette` | title/tag/file search, `type:/tag:/status:/privacy:` operators with removable chips + recent searches + invalid-operator error, no matches, Esc restore, `n`/`N`, palette filtering, hidden commands, `Ctrl+P`, `Ctrl+j` navigation |
 | `notes-edit` | rename (incl. empty no-op), `o`/`O`/Tab creation, delete + undo, markdown save/preview, vim `:wq`, Cancel, reload, counts, rename undo |
 | `tags-properties` | tag add/suggestion/remove/Backspace/cancel, type conversion, demote guard, privacy + undo, detail-state chips |
 | `relations` | all four kinds, canonical `related_to`, target pruning, unlink + undo, camera-only focus |
@@ -367,8 +367,12 @@ ranked next action.
 `/` opens the search overlay: an autocomplete list (title · type · #tags) where
 `Ctrl+j`/`Ctrl+k` move, `Ctrl+o` or `Enter` selects, opens the detail children
 and centres the node, and `Esc` restores the previous selection; `n`/`N` cycle the last
-matches. The same list contract (type to filter, `Ctrl+j/k`, `Ctrl+o`/`Enter`,
-`Esc`) applies to the `:` palette, move and link pickers.
+matches. Query operators filter before picking: `type:task,goal`,
+`tag:release` (repeatable, ALL tags required), `status:in_progress`,
+`privacy:local-ai`; active filters appear as removable chips and the five most
+recent searches are remembered. Filters-only queries are valid; unknown
+operators/values show a clear error. The same list contract (type to filter,
+`Ctrl+j/k`, `Ctrl+o`/`Enter`, `Esc`) applies to the `:` palette, move and link pickers.
 
 Notes render their markdown body directly on the map (up to 10 formatted lines:
 headings, bold/italic, inline code, lists, quotes, code; blank source lines stay
@@ -443,7 +447,7 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 140 real-browser tests against the compiled binary
+make acceptance       # 142 real-browser tests against the compiled binary
 ```
 
 Client architecture: `src/model` (in-memory snapshot index), `src/details`
@@ -548,7 +552,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/notes/{id}/executions/end` | close the open session (`status`, `effort_min`) |
 | `POST` | `/api/v1/executions/{id}/reopen` | restart a deferred session |
 | `GET` | `/api/v1/now?limit&tags&available_minutes` | ranked "what should I do now" projection |
-| `GET` | `/api/v1/search?q&type&tag&limit` | full-text search (recall in store, ranking a domain rule) |
+| `GET` | `/api/v1/search?q&type&tag&status&privacy&limit` | full-text search; `q` accepts inline `type:/tag:/status:/privacy:` operators (filters-only allowed; ranking a domain rule) |
 | `GET` | `/api/v1/goals/{id}/next?limit` | derived next action per goal (goal depth) |
 | `GET` | `/api/v1/chat/status` | OpenCode chat availability/workspace |
 | `GET` | `/api/v1/chat/bootstrap` | ensure the one workspace session; models + message history |
@@ -874,7 +878,10 @@ rolling backups (`BACKUP_DIR`/`BACKUP_INTERVAL_HOURS`/`BACKUP_KEEP`,
 Stage 41 (done): inline PDF and audio previews in the Lightbox plus a Preview
 action on selected file detail children (139 acceptance tests). Stage 42
 (done): Backups manager dialog + `/api/v1/admin/backups` list/create/verify/
-download/delete with archive integrity checks (140 acceptance tests).
+download/delete with archive integrity checks (140 acceptance tests). Stage
+43 (done): search query operators (`type:`, `tag:`, `status:`, `privacy:`),
+multi-tag/status/privacy filters, filters-only queries, removable chips,
+recent searches and clear operator errors (142 acceptance tests).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next
