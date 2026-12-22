@@ -3,6 +3,8 @@
 // passthrough — everything is escaped, which keeps canvas layout and the
 // preview dialog consistent and safe.
 
+import type { WikiLinkStatus } from "../api/types";
+
 export interface MdRun {
   text: string;
   bold?: boolean;
@@ -10,6 +12,11 @@ export interface MdRun {
   code?: boolean;
   link?: boolean;
   url?: string;
+  /** [[Target]] or [[Target|alias]] inline wiki link. */
+  wiki?: boolean;
+  wikiTarget?: string;
+  /** Original token so surfaces without wiki support can show raw text. */
+  wikiRaw?: string;
 }
 
 export type MdBlock =
@@ -20,7 +27,7 @@ export type MdBlock =
   | { type: "code"; text: string; blankBefore?: number };
 
 const INLINE =
-  /(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  /(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`|\[\[[^\[\]\n]+\]\]|\[[^\]]+\]\([^)]+\))/g;
 
 function parseInline(text: string): MdRun[] {
   const runs: MdRun[] = [];
@@ -33,6 +40,23 @@ function parseInline(text: string): MdRun[] {
       runs.push({ text: token.slice(2, -2), bold: true });
     } else if (token.startsWith("`")) {
       runs.push({ text: token.slice(1, -1), code: true });
+    } else if (token.startsWith("[[")) {
+      const inner = token.slice(2, -2);
+      const pipe = inner.indexOf("|");
+      const target = (pipe >= 0 ? inner.slice(0, pipe) : inner)
+        .trim()
+        .replace(/\s+/g, " ");
+      const alias = pipe >= 0 ? inner.slice(pipe + 1).trim() : "";
+      if (target) {
+        runs.push({
+          text: alias || target,
+          wiki: true,
+          wikiTarget: target,
+          wikiRaw: token,
+        });
+      } else {
+        runs.push({ text: token });
+      }
     } else if (token.startsWith("[")) {
       const label = token.slice(1, token.indexOf("]"));
       const url = token.slice(token.indexOf("](") + 2, -1);
@@ -125,7 +149,12 @@ function safeUrl(raw: string): string {
   return "#";
 }
 
-function renderRuns(runs: MdRun[]): string {
+export interface MarkdownRenderOptions {
+  /** Enables wiki-link anchors with resolved/missing/ambiguous styling. */
+  wikiStatus?: (target: string) => WikiLinkStatus;
+}
+
+function renderRuns(runs: MdRun[], options?: MarkdownRenderOptions): string {
   return runs
     .map((run) => {
       let html = escapeHtml(run.text);
@@ -134,13 +163,27 @@ function renderRuns(runs: MdRun[]): string {
       if (run.italic) html = `<em>${html}</em>`;
       if (run.link) {
         html = `<a href="${escapeHtml(safeUrl(run.url ?? ""))}" target="_blank" rel="noreferrer">${html}</a>`;
+      } else if (run.wiki) {
+        if (options?.wikiStatus) {
+          const target = run.wikiTarget ?? "";
+          const status = options.wikiStatus(target);
+          const title =
+            status === "resolved"
+              ? `Open ${target}`
+              : status === "ambiguous"
+                ? `Multiple notes named ${target}`
+                : `Missing note ${target}`;
+          html = `<a href="#" class="wiki-link wiki-link-${status}" data-wiki-target="${escapeHtml(target)}" data-wiki-status="${status}" title="${escapeHtml(title)}">${html}</a>`;
+        } else {
+          html = escapeHtml(run.wikiRaw ?? run.text);
+        }
       }
       return html;
     })
     .join("");
 }
 
-export function renderMarkdownHtml(source: string): string {
+export function renderMarkdownHtml(source: string, options?: MarkdownRenderOptions): string {
   const blocks = parseMarkdown(source);
   const out: string[] = [];
   let listOpen = false;
@@ -158,14 +201,14 @@ export function renderMarkdownHtml(source: string): string {
     switch (block.type) {
       case "heading": {
         const level = Math.min(6, Math.max(1, block.level));
-        out.push(`<h${level}>${renderRuns(block.runs)}</h${level}>`);
+        out.push(`<h${level}>${renderRuns(block.runs, options)}</h${level}>`);
         break;
       }
       case "paragraph":
-        out.push(`<p>${renderRuns(block.runs)}</p>`);
+        out.push(`<p>${renderRuns(block.runs, options)}</p>`);
         break;
       case "quote":
-        out.push(`<blockquote>${renderRuns(block.runs)}</blockquote>`);
+        out.push(`<blockquote>${renderRuns(block.runs, options)}</blockquote>`);
         break;
       case "code":
         out.push(`<pre><code>${escapeHtml(block.text)}</code></pre>`);
@@ -177,7 +220,7 @@ export function renderMarkdownHtml(source: string): string {
           out.push(block.ordered ? "<ol>" : "<ul>");
           listOpen = true;
         }
-        out.push(`<li>${renderRuns(block.runs)}</li>`);
+        out.push(`<li>${renderRuns(block.runs, options)}</li>`);
         break;
     }
   }

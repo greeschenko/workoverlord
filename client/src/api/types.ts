@@ -142,12 +142,23 @@ export interface CanvasNode {
   updated_at: string;
 }
 
+export type WikiLinkStatus = "resolved" | "missing" | "ambiguous";
+
+export interface WikiLink {
+  from_id: string;
+  target: string;
+  label: string;
+  to_id?: string;
+  status: WikiLinkStatus;
+}
+
 export interface GraphSnapshot {
   notes: Note[];
   relations: Relation[];
   attachments: Attachment[];
   attachment_links: AttachmentLink[];
   canvas_nodes: CanvasNode[];
+  wiki_links: WikiLink[];
   etag: string;
 }
 

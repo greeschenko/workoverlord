@@ -5,7 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
 import Snackbar from "@mui/material/Snackbar";
 import { api } from "./api/client";
-import type { BackupStatus, GraphSnapshot, Reminder, TaskAttributes } from "./api/types";
+import type { BackupStatus, GraphSnapshot, Note, Reminder, TaskAttributes } from "./api/types";
 import { filesFromClipboard } from "./attachments/paste";
 import { copyText } from "./clipboard";
 import { CanvasView } from "./canvas/CanvasView";
@@ -60,7 +60,9 @@ import { StatusBar } from "./ui/StatusBar";
 import { TagsBar } from "./ui/TagsBar";
 import { TaskDialog } from "./ui/TaskDialog";
 import { TrashDialog } from "./ui/TrashDialog";
+import { WikiLinkPickerDialog } from "./ui/WikiLinkPickerDialog";
 import { allTags as collectTags } from "./model/tags";
+import { resolveWikiTarget } from "./wiki/resolve";
 import { elapsedMinutes } from "./tasks/taskForm";
 import {
   loadReminderState,
@@ -150,6 +152,7 @@ export default function App() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [backupStatus, setBackupStatus] = useState<BackupStatus | null>(null);
+  const [wikiPicker, setWikiPicker] = useState<{ target: string; matches: Note[] } | null>(null);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [remindersLoaded, setRemindersLoaded] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
@@ -427,6 +430,36 @@ export default function App() {
       focusOn(key);
     },
     [selectOnly, focusOn],
+  );
+
+  const openNoteByID = useCallback(
+    (noteID: string) => {
+      const key = noteNodeKey(noteID);
+      setBodyPreviewFor(null);
+      setDetailsOpen(true);
+      selectOnly(key);
+      focusOn(key);
+    },
+    [selectOnly, focusOn],
+  );
+
+  const openWikiLink = useCallback(
+    (target: string) => {
+      if (!index) return;
+      const resolution = resolveWikiTarget(target, index.notes.values());
+      if (resolution.status === "resolved" && resolution.note) {
+        openNoteByID(resolution.note.id);
+      } else if (resolution.status === "ambiguous") {
+        setWikiPicker({ target, matches: resolution.matches });
+      }
+    },
+    [index, openNoteByID],
+  );
+
+  const resolveWikiForPreview = useCallback(
+    (target: string): "resolved" | "missing" | "ambiguous" =>
+      index ? resolveWikiTarget(target, index.notes.values()).status : "missing",
+    [index],
   );
 
   const visibleReminderCount = useMemo(
@@ -1788,6 +1821,8 @@ export default function App() {
               onDelete: (noteID) => {
                 void deleteNotes([noteID]);
               },
+              onWikiLink: openWikiLink,
+              onWikiNote: openNoteByID,
             }}
           />
         )}
@@ -1907,6 +1942,22 @@ export default function App() {
         body={bodyPreviewFor ? index?.notes.get(bodyPreviewFor)?.body ?? "" : ""}
         onCopied={() => setCopyNotice("Body copied as plain text")}
         onClose={() => setBodyPreviewFor(null)}
+        resolveWiki={resolveWikiForPreview}
+        onWikiLink={openWikiLink}
+      />
+      <WikiLinkPickerDialog
+        open={!!wikiPicker}
+        title={wikiPicker ? `Open wiki link: ${wikiPicker.target}` : "Choose note"}
+        options={(wikiPicker?.matches ?? []).map((note) => ({
+          key: note.id,
+          primary: note.title,
+          secondary: note.type,
+        }))}
+        onPick={(noteID) => {
+          setWikiPicker(null);
+          openNoteByID(noteID);
+        }}
+        onClose={() => setWikiPicker(null)}
       />
       <TaskDialog
         open={!!taskEditFor}
@@ -2010,6 +2061,7 @@ export default function App() {
           open={!!bodyEdit}
           title={bodyEdit ? index?.notes.get(bodyEdit.id)?.title ?? "Note" : "Note"}
           body={bodyEdit ? index?.notes.get(bodyEdit.id)?.body ?? "" : ""}
+          noteTitles={index ? [...index.notes.values()].map((note) => note.title) : []}
           busy={busy}
           onSave={(body) => {
             void saveBody(body);

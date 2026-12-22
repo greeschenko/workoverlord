@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
@@ -6,16 +6,22 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
+import LinkIcon from "@mui/icons-material/Link";
 import { EditorView, basicSetup } from "codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { getCM, vim, Vim } from "@replit/codemirror-vim";
+import { autocompletion } from "@codemirror/autocomplete";
 import { workoverlordTheme } from "./codemirrorTheme";
+import { filterWikiTitles, wikiCompletionContext } from "../wiki/completion";
+import { WikiLinkPickerDialog } from "./WikiLinkPickerDialog";
 import { selectedTextHighlight } from "./selectionHighlight";
 
 interface Props {
   open: boolean;
   title: string;
   body: string;
+  /** Live note titles offered by [[ autocomplete and Insert link. */
+  noteTitles: string[];
   busy: boolean;
   onSave: (body: string) => void;
   onClose: () => void;
@@ -29,10 +35,13 @@ interface Props {
 // The editor is created from a callback ref, not from an effect: MUI Dialog
 // mounts its children through the transition after the parent's effects run,
 // so a ref read inside useEffect is still nil and the editor never appeared.
-export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: Props) {
+export function BodyEditorDialog({ open, title, body, noteTitles, busy, onSave, onClose }: Props) {
   const viewRef = useRef<EditorView | null>(null);
   const bodyRef = useRef(body);
   bodyRef.current = body;
+  const noteTitlesRef = useRef(noteTitles);
+  noteTitlesRef.current = noteTitles;
+  const [insertOpen, setInsertOpen] = useState(false);
   const saveRef = useRef(onSave);
   const closeRef = useRef(onClose);
   saveRef.current = onSave;
@@ -59,6 +68,29 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
           vim({ status: true }),
           selectedTextHighlight,
           workoverlordTheme,
+          autocompletion({
+            override: [
+              (context) => {
+                const ctx = wikiCompletionContext(
+                  context.state.doc.toString(),
+                  context.pos,
+                );
+                if (!ctx) return null;
+                const titles = filterWikiTitles(noteTitlesRef.current, ctx.query);
+                if (titles.length === 0) return null;
+                return {
+                  from: ctx.from,
+                  filter: false,
+                  options: titles.slice(0, 50).map((title) => ({
+                    label: title,
+                    type: "text",
+                    detail: "wiki link",
+                    apply: `${title}${ctx.closedAfter ? "" : "]]"}`,
+                  })),
+                };
+              },
+            ],
+          }),
         ],
         parent: el,
       });
@@ -93,6 +125,7 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
   }, []);
 
   return (
+    <>
     <Dialog
       open={open}
       onClose={(_event, reason) => {
@@ -106,6 +139,16 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
         <Box component="span" sx={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
           {title}
         </Box>
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<LinkIcon />}
+          onClick={() => setInsertOpen(true)}
+          disabled={busy || filterWikiTitles(noteTitles, "").length === 0}
+          data-testid="insert-wiki-link"
+        >
+          Insert link
+        </Button>
         <Typography variant="caption" color="text.secondary">
           markdown · vim (i insert · Esc normal)
         </Typography>
@@ -127,5 +170,23 @@ export function BodyEditorDialog({ open, title, body, busy, onSave, onClose }: P
         </Button>
       </DialogActions>
     </Dialog>
+    <WikiLinkPickerDialog
+      open={insertOpen}
+      title="Insert wiki link"
+      options={filterWikiTitles(noteTitles, "").map((title) => ({
+        key: title,
+        primary: title,
+        secondary: "wiki link",
+      }))}
+      onPick={(linkTitle) => {
+        setInsertOpen(false);
+        const view = viewRef.current;
+        if (!view) return;
+        view.dispatch(view.state.replaceSelection(`[[${linkTitle}]]`));
+        view.focus();
+      }}
+      onClose={() => setInsertOpen(false)}
+    />
+    </>
   );
 }

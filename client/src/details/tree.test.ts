@@ -41,6 +41,7 @@ function snapshot(partial: Partial<GraphSnapshot>): GraphSnapshot {
     attachments: [],
     attachment_links: [],
     canvas_nodes: [],
+    wiki_links: [],
     etag: "x",
     ...partial,
   };
@@ -256,5 +257,40 @@ describe("buildDetailTree", () => {
     );
     const tree = buildDetailTree(index, "attachment:d1")!;
     expect(children(tree, "actions").map((a) => a.action)).toContain("edit-drawing");
+  });
+});
+
+
+describe("wiki links detail section", () => {
+  test("shows outgoing links and incoming backlinks with statuses", () => {
+    const index = buildIndex(
+      snapshot({
+        notes: [
+          note("a", { title: "Alpha", body: "See [[Beta]] and [[Missing]]" }),
+          note("b", { title: "Beta", body: "Back to [[Alpha]]" }),
+        ],
+        wiki_links: [
+          { from_id: "a", target: "Beta", label: "Beta", to_id: "b", status: "resolved" },
+          { from_id: "a", target: "Missing", label: "Missing", status: "missing" },
+          { from_id: "b", target: "Alpha", label: "Alpha", to_id: "a", status: "resolved" },
+        ],
+      }),
+    );
+    const tree = buildDetailTree(index, "note:a")!;
+    expect(tree.sections.map((s) => s.section)).toContain("links");
+    const links = children(tree, "links");
+    expect(links.map((n) => `${n.wikiDirection}:${n.title}:${n.wikiStatus}`)).toEqual([
+      "out:Beta:resolved",
+      "out:Missing:missing",
+      "in:Beta:resolved",
+    ]);
+    expect(links[0].wikiNoteID).toBe("b");
+    expect(links[2].wikiNoteID).toBe("b");
+  });
+
+  test("omits LINKS when a note has no wiki links or mentions", () => {
+    const index = buildIndex(snapshot({ notes: [note("a", { title: "Plain" })] }));
+    const tree = buildDetailTree(index, "note:a")!;
+    expect(tree.sections.map((s) => s.section)).not.toContain("links");
   });
 });

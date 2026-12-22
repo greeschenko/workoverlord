@@ -1282,6 +1282,39 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 146/146, `tsc`, Vitest 178, Go
   tests/vet/gofmt.
 
+## Stage 47 — Wiki links ✅ (done)
+
+- **Domain** (`internal/domain/wikilink.go`): pure `ParseWikiLinks` (with
+  byte spans, `[[Title]]` / `[[Title|Alias]]`, whitespace normalization,
+  ignoring fenced code and inline code), `ResolveWikiTarget` (live notes only;
+  exact-case priority, case-insensitive fallback, duplicate → ambiguous),
+  `ResolveWikiLinks` projection (deduped/sorted, stable statuses) and
+  `RewriteWikiLinks` (span replacement preserving aliases).
+- **Application**: note create/update body saves auto-create live-missing
+  targets as `info` notes inheriting source privacy (one per unique title;
+  ambiguous/self/existing skipped; removing links never deletes notes).
+  Renaming a note rewrites references resolving to it across all notes and
+  self-links, preserving aliases/code, using the pre-rename snapshot so
+  duplicate-title exact-case links are handled correctly. `GraphSnapshot` adds
+  derived `wiki_links` (non-nil; ETag includes count).
+- **Client markdown/UI**: `MdRun`/parser/renderer/plain-text support wiki
+  links; `MarkdownBody` renders anchor classes (`resolved` / `missing` /
+  `ambiguous`) and delegates clicks only on note-body surfaces (detail Body and
+  Preview; map text stays non-clickable). App resolver navigates resolved
+  targets and opens `WikiLinkPickerDialog` for ambiguous candidates. Detail
+  tree adds optional LINKS section with outgoing links + incoming backlinks
+  and focus/open actions.
+- **Editor**: CodeMirror `[[` autocomplete from live note titles with pure
+  completion helpers, plus **Insert link** picker inserting `[[Title]]` at the
+  cursor.
+- **Tests**: Go domain parser/resolver/rewrite, application auto-create/
+  privacy/ambiguous/soft-delete/rename (aliases, self, case, duplicates),
+  HTTP snapshot/rename; Vitest resolve/completion/markdown/tree/wiki state
+  → **189** total; Playwright `wiki-links` spec (3 tests) → acceptance
+  **149**, 23 specs.
+- **Verified**: `make acceptance` 149/149, `tsc`, Vitest 189, Go
+  tests/vet/gofmt.
+
 ## Next stage candidates (after v0.9.0 — not scheduled)
 
 - **PDF viewer** — low-risk local browser preview in a sandboxed iframe.

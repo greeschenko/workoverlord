@@ -94,3 +94,43 @@ describe("renderMarkdownText", () => {
     expect(renderMarkdownText("  \n\n  ")).toBe("");
   });
 });
+
+
+describe("wiki links", () => {
+  test("parses [[Title]] and [[Title|alias]] but not code spans or fences", () => {
+    const blocks = parseMarkdown(
+      "See [[Target]] and [[  Other  |shown]], `[[inline]]`.\n```\n[[fenced]]\n```",
+    );
+    const runs = blocks[0].type === "paragraph" ? blocks[0].runs : [];
+    const wiki = runs.filter((r) => r.wiki);
+    expect(wiki.map((r) => ({ target: r.wikiTarget, text: r.text }))).toEqual([
+      { target: "Target", text: "Target" },
+      { target: "Other", text: "shown" },
+    ]);
+    const code = blocks[1].type === "code" ? blocks[1].text : "";
+    expect(code).toContain("[[fenced]]");
+    expect(runs.find((r) => r.code)?.text).toBe("[[inline]]");
+  });
+
+  test("renders wiki links only when a resolver/status is supplied", () => {
+    const raw = renderMarkdownHtml("See [[Target|shown]] <script>");
+    expect(raw).toContain("[[Target|shown]]");
+    expect(raw).toContain("&lt;script&gt;");
+
+    const html = renderMarkdownHtml("See [[Target|shown]] and [[Missing]]", {
+      wikiStatus: (target) => (target === "Target" ? "resolved" : "missing"),
+    });
+    expect(html).toContain('class="wiki-link wiki-link-resolved"');
+    expect(html).toContain('data-wiki-target="Target"');
+    expect(html).toContain(">shown</a>");
+    expect(html).toContain('class="wiki-link wiki-link-missing"');
+    expect(html).toContain('data-wiki-target="Missing"');
+    expect(html).not.toContain('href="javascript');
+  });
+
+  test("plain-text copy uses the alias or target without brackets", () => {
+    expect(renderMarkdownText("A [[Target]] and [[Other|alias]] link.")).toBe(
+      "A Target and alias link.",
+    );
+  });
+});

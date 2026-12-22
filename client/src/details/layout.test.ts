@@ -45,6 +45,7 @@ function snapshot(partial: Partial<GraphSnapshot>): GraphSnapshot {
     attachments: [],
     attachment_links: [],
     canvas_nodes: [],
+    wiki_links: [],
     etag: "x",
     ...partial,
   };

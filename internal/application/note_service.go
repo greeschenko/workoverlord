@@ -83,6 +83,11 @@ func (s *NoteService) CreateNote(ctx context.Context, in CreateNoteInput) (*doma
 	if err := s.store.Create(ctx, n); err != nil {
 		return nil, err
 	}
+	if in.Body != "" {
+		if err := s.ensureWikiLinkTargets(ctx, n); err != nil {
+			return nil, err
+		}
+	}
 	if s.instances != nil && n.Task != nil && n.Task.Recurrence != nil {
 		if _, err := s.instances.Materialize(ctx, n.ID, 0); err != nil {
 			return nil, err
@@ -106,6 +111,16 @@ func (s *NoteService) UpdateNote(ctx context.Context, id string, in UpdateNoteIn
 	n, err := s.store.Get(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	oldTitle := n.Title
+	oldBody := n.Body
+	titleChanging := in.Title != nil && strings.TrimSpace(*in.Title) != oldTitle
+	var oldNotes []*domain.Note
+	if titleChanging {
+		oldNotes, err = s.store.List(ctx, repository.NoteFilter{})
+		if err != nil {
+			return nil, err
+		}
 	}
 	if in.Title != nil {
 		if strings.TrimSpace(*in.Title) == "" {
@@ -149,8 +164,39 @@ func (s *NoteService) UpdateNote(ctx context.Context, id string, in UpdateNoteIn
 	if err := n.Validate(); err != nil {
 		return nil, err
 	}
+	if titleChanging {
+		// Self-links in the renamed note follow the new title too. When the
+		// body was provided in this same request, rewrite the new body; when
+		// it was not, rewrite the old body before saving.
+		sourceBody := n.Body
+		if in.Body == nil {
+			sourceBody = oldBody
+		}
+		var matching []domain.WikiLinkRef
+		for _, ref := range domain.ParseWikiLinks(sourceBody) {
+			if resolved, status := domain.ResolveWikiTarget(ref.Target, oldNotes); status == domain.WikiLinkResolved && resolved == n.ID {
+				matching = append(matching, ref)
+			}
+		}
+		if len(matching) > 0 {
+			n.SetBody(domain.RewriteWikiLinks(sourceBody, matching, n.Title))
+			if err := n.Validate(); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := s.store.Update(ctx, n); err != nil {
 		return nil, err
+	}
+	if titleChanging {
+		if err := s.rewriteWikiLinksForRename(ctx, oldNotes, id, n.Title); err != nil {
+			return nil, err
+		}
+	}
+	if in.Body != nil {
+		if err := s.ensureWikiLinkTargets(ctx, n); err != nil {
+			return nil, err
+		}
 	}
 	if resyncID != "" {
 		if err := s.resyncInstances(ctx, resyncID); err != nil {

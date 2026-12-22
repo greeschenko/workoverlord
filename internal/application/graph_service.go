@@ -225,6 +225,7 @@ type GraphSnapshot struct {
 	Attachments     []*domain.Attachment    `json:"attachments"`
 	AttachmentLinks []domain.AttachmentLink `json:"attachment_links"`
 	CanvasNodes     []domain.CanvasNode     `json:"canvas_nodes"`
+	WikiLinks       []domain.WikiLink       `json:"wiki_links"`
 	ETag            string                  `json:"etag"`
 }
 
@@ -264,6 +265,7 @@ func (s *GraphService) Snapshot(ctx context.Context, includeDeleted bool) (*Grap
 		Attachments:     liveAtts,
 		AttachmentLinks: links,
 		CanvasNodes:     canvas,
+		WikiLinks:       domain.ResolveWikiLinks(notes),
 	}
 	snap.ETag = snapshotETag(snap)
 	return snap, nil
@@ -295,9 +297,9 @@ func snapshotETag(s *GraphSnapshot) string {
 		}
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "n=%d|r=%d|a=%d|l=%d|c=%d|%d|%d|%d|%d",
+	fmt.Fprintf(h, "n=%d|r=%d|a=%d|l=%d|c=%d|w=%d|%d|%d|%d|%d",
 		len(s.Notes), len(s.Relations), len(s.Attachments), len(s.AttachmentLinks),
-		len(s.CanvasNodes), maxNote.UnixNano(), maxAtt.UnixNano(),
+		len(s.CanvasNodes), len(s.WikiLinks), maxNote.UnixNano(), maxAtt.UnixNano(),
 		maxCanvas.UnixNano(), maxLink.UnixNano())
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }

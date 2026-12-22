@@ -294,8 +294,8 @@ soft and reversible.
 ## Acceptance tests
 
 `make acceptance` builds the binary and runs Playwright + Chromium against it
-(the embedded SPA, a throwaway database, port 8791). The suite is now **146
-tests** across twenty-two specs:
+(the embedded SPA, a throwaway database, port 8791). The suite is now **149
+tests** across twenty-three specs:
 
 | Spec | Covers |
 |---|---|
@@ -313,6 +313,7 @@ tests** across twenty-two specs:
 | `chat` | disabled state when OpenCode is absent, right-side panel, session list/switch/new chat, history, approximate message/token stats, model picker, streaming reply/tool cards, Retry, Always/Allow/Reject permissions, Ctrl+click map point and selected/ID note context |
 | `backup` | toolbar and `B` download a gzip archive; filename + gzip magic; Backups manager create/list/verify/download/delete rolling archives |
 | `reminders` | SSE-driven due task reminder, bell badge/dialog, permission-gated browser Notification with dedupe, local snooze surviving reload, 24h horizon, Focus selects/centres task |
+| `wiki-links` | `[[Title]]` / `[[Title|Alias]]` auto-create missing targets on body save with inherited privacy, clickable detail/preview links, LINKS/backlinks, ambiguous picker, rename rewrites, code ignored, Insert link picker + `[[` autocomplete |
 | `trash-backup` | `T`/palette opens Trash, restore deleted notes/attachments + relations/bytes survive, owner metadata, empty states, GC maintenance pass, Backup tooltip automatic-backup status |
 | `export-import` | toolbar Markdown/JSON downloads and an import dialog that overwrites and restores a soft-deleted note |
 | `rich-attachments` | YouTube card + click-to-load player, map coordinates + on-demand OSM, drawing create/edit roundtrip |
@@ -405,6 +406,20 @@ raw Markdown selectable/copyable. `Ctrl+y` copies the selected note's plain-text
 body from anywhere (with a brief confirmation notice). Type/status
 and tags live in the node footer; a lock badge marks non-public privacy.
 
+**Wiki links:** body text can reference other notes with `[[Title]]` or
+`[[Title|Alias]]` (ignored inside inline/fenced code). Saving a created/edited
+body automatically creates missing live targets as `info` notes inheriting the
+source note's privacy (ambiguous duplicate titles are left alone); removing a
+link never deletes the note. Rendered note bodies in the detail Body child and
+the Preview dialog show resolved links cyan, missing dashed and ambiguous
+warning-coloured — clicking navigates/centres the target (ambiguous opens a
+picker), and the detail **LINKS** section lists outgoing links plus incoming
+backlinks. Renaming a note rewrites `[[Old Title]]` / `[[Old Title|Alias]]`
+references in every note (and self-links) to the new title, preserving aliases
+and skipping code. The body editor (CodeMirror) offers `[[` autocomplete from
+live note titles and an **Insert link** note picker. Wiki links are derived
+`wiki_links` in `GET /api/v1/graph` — no new relation kind or schema table.
+
 Large maps stay responsive: the canvas culls nodes/edges outside the viewport
 (with a screen-pixel margin), only lays out markdown for cards that enter view
 (keeping computed layouts in a cross-frame cache), drops note body/footer
@@ -469,10 +484,10 @@ stays lean.
 make client-test      # Vitest: model, layout, keyboard, commands, markdown, selection
 make client-build     # tsc + vite production bundle
 make test-all         # Go tests + client unit tests
-make acceptance       # 146 real-browser tests against the compiled binary
+make acceptance       # 149 real-browser tests against the compiled binary
 ```
 
-Client architecture: `src/model` (in-memory snapshot index), `src/details`
+Client architecture: `src/model` (in-memory snapshot index), `src/wiki` (pure title resolution + completion helpers), `src/details`
 (pure detail-tree builder + deterministic pseudo-child layout), `src/clipboard`
 (async copy with legacy fallback), `src/layout`
 (pure deterministic layout, no React), `src/canvas` (imperative renderer +
@@ -541,7 +556,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/graph?depth&kinds` | neighborhood query |
 | `GET` | `/api/v1/notes/{id}/children` `/parents` | tree navigation |
 | `GET` | `/api/v1/notes/{id}/backlinks` | what points here |
-| `GET` | `/api/v1/graph` | whole-graph snapshot for the mind-map client (`?include_deleted`) |
+| `GET` | `/api/v1/graph` | whole-graph snapshot for the mind-map client (`?include_deleted`); includes derived `wiki_links` |
 | `GET` | `/api/v1/trash` | deleted notes + attachments with owner metadata (read-only) |
 | `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments (owned + linked) |
@@ -916,7 +931,11 @@ and lazy visible-thumbnail loading (172 Vitest tests; detail panel centers
 the selected node when opened). Stage 46 (done): derived task reminders
 endpoint plus toolbar reminder center/badge, permission-gated browser
 notifications with local snooze and dedupe, SSE/poll refresh and Focus action
-(146 acceptance tests, 22 specs; Vitest 178).
+(146 acceptance tests, 22 specs; Vitest 178). Stage 47 (done): Obsidian-style
+wiki links — auto-create missing targets on body save with inherited privacy,
+clickable detail/preview links with picker for ambiguous titles, LINKS/
+backlinks section, rename link rewriting, and body-editor `[[` autocomplete +
+Insert link picker (149 acceptance tests, 23 specs; Vitest 189).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

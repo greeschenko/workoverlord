@@ -48,6 +48,7 @@ const snapshot: GraphSnapshot = {
   relations: [],
   attachment_links: [],
   canvas_nodes: [],
+    wiki_links: [],
 };
 
 describe("lazy thumbnail selection", () => {

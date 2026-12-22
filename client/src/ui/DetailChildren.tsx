@@ -42,6 +42,7 @@ import {
   youtubeEmbedURL,
 } from "../model/links";
 import { ListPicker, type PickerItem } from "./ListPicker";
+import { resolveWikiTarget } from "../wiki/resolve";
 import { CopyBodyButton } from "./CopyBodyButton";
 import { MarkdownBody } from "./MarkdownBody";
 import { TaskRuntime } from "./TaskRuntime";
@@ -83,6 +84,8 @@ export interface NodeActions {
   onFocus: (key: string) => void;
   onProperties: (noteID: string) => void;
   onPreviewBody: (noteID: string) => void;
+  onWikiLink: (target: string) => void;
+  onWikiNote: (noteID: string) => void;
 }
 
 interface Props {
@@ -564,8 +567,57 @@ function DetailItem({
               wordBreak: "break-word",
             }}
           >
-            <MarkdownBody body={bodyText} />
+            <MarkdownBody
+              body={bodyText}
+              resolveWiki={(target) => resolveWikiTarget(target, index.notes.values()).status}
+              onWikiLink={actions.onWikiLink}
+            />
           </Box>
+        </Box>
+      );
+    }
+    case "wiki": {
+      const direction = node.wikiDirection === "in" ? "in" : "out";
+      const status = node.wikiStatus ?? "resolved";
+      const caption =
+        direction === "in"
+          ? "← mentions this note"
+          : status === "resolved"
+            ? "→ linked note"
+            : status === "ambiguous"
+              ? "→ multiple matching notes"
+              : "→ missing note";
+      const canOpen = status !== "missing" && !actions.busy;
+      return (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="body2" noWrap title={node.title}>
+              {node.title}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {caption}
+              {node.value ? ` · ${node.value}` : ""}
+            </Typography>
+          </Box>
+          <Tooltip title={direction === "in" ? "Open mention" : "Open linked note"}>
+            <span>
+              <IconButton
+                size="small"
+                aria-label="open wiki link"
+                disabled={!canOpen}
+                onClick={() => {
+                  if (!canOpen) return;
+                  if (node.wikiNoteID) actions.onWikiNote(node.wikiNoteID);
+                  else if (node.wikiTarget) actions.onWikiLink(node.wikiTarget);
+                }}
+                data-testid="detail-wiki-link"
+                data-wiki-direction={direction}
+                data-wiki-status={status}
+              >
+                <CenterFocusStrongIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
         </Box>
       );
     }

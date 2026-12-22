@@ -1507,6 +1507,24 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Verified: `make acceptance` 146/146, `tsc`, Vitest 178, Go
       tests/vet/gofmt
 
+## Stage 47 — Wiki links ✅ done
+
+- [x] Domain parser/resolver/rewriter with spans, aliases, case rules,
+      code-block exclusion, non-nil sorted projection
+- [x] Auto-create missing targets on note create/patch body (info notes,
+      inherited privacy, dedupe within body, skip ambiguous/self/existing;
+      soft-deleted target recreated as new)
+- [x] Rename rewrites links resolving to renamed note across all notes + self,
+      preserves aliases/code, duplicate-title exact-case safe
+- [x] Snapshot `wiki_links` projection + ETag; no new relation kind/table
+- [x] Markdown renderer + MarkdownBody clickable wiki links in detail Body /
+      Preview only; resolved/missing/ambiguous styling; ambiguous picker
+- [x] Detail LINKS section with outgoing links and incoming backlinks
+- [x] CodeMirror `[[` autocomplete + Insert link picker in body editor
+- [x] Tests: Go domain/application/HTTP (189 Vitest; 149 acceptance, 23 specs)
+- [x] Verified: `make acceptance` 149/149, `tsc`, Vitest 189, Go
+      tests/vet/gofmt
+
 ## Backlog / decisions
 
 ### Resolved
@@ -1539,6 +1557,8 @@ app use OpenCode as its single agent runtime through MCP.
 - [ ] **Desktop client (Tauri) graph view** (Canvas/WebGPU)
 - [x] **PDF viewer** — shipped as Stage 41 (inline Lightbox iframe + audio preview)
 - [ ] **EPUB/e-books** — deferred concept; reader vs metadata-only is open
+- [x] **Wiki links** — shipped in Stage 47 (auto-created targets, clickable
+      detail/preview links, LINKS/backlinks, rename rewrite, autocomplete)
 - [ ] **Code signing / notarization**; packaging intentionally low priority
 - [ ] **OpenCode chat follow-ups** — context depth/token budgeting,
       conversation UX, model presets, driven by real-world use

@@ -13,6 +13,7 @@ export type DetailSection =
   | "body"
   | "relations"
   | "attachments"
+  | "links"
   | "actions"
   | "preview"
   | "metadata"
@@ -28,6 +29,7 @@ export type DetailNodeKind =
   | "body"
   | "relation"
   | "attachment"
+  | "wiki"
   | "action"
   | "preview"
   | "usage";
@@ -78,6 +80,11 @@ export interface DetailNode {
   relation?: DetailRelation;
   usageKind?: "owner" | "linked";
   testId?: string;
+  /** Wiki-link metadata for read-only LINKS/backlinks items. */
+  wikiTarget?: string;
+  wikiStatus?: "resolved" | "missing" | "ambiguous";
+  wikiDirection?: "out" | "in";
+  wikiNoteID?: string;
   /** Conservative world-space box used for deterministic placement. */
   w: number;
   h: number;
@@ -295,6 +302,57 @@ function buildNoteTree(index: GraphIndex, rootKey: string, noteID: string): Deta
         h: 220,
       }),
     );
+  }
+
+  // LINKS / WIKI BACKLINKS ------------------------------------------------
+  const outgoingLinks = index.wikiLinks.filter((link) => link.from_id === note.id);
+  const incomingLinks: typeof index.wikiLinks = [];
+  const incomingSeen = new Set<string>();
+  for (const link of index.wikiLinks) {
+    if (
+      link.status === "resolved" &&
+      link.to_id === note.id &&
+      link.from_id !== note.id &&
+      !incomingSeen.has(link.from_id)
+    ) {
+      incomingSeen.add(link.from_id);
+      incomingLinks.push(link);
+    }
+  }
+  if (outgoingLinks.length > 0 || incomingLinks.length > 0) {
+    addSection("links", "LINKS");
+    outgoingLinks.forEach((link, i) => {
+      items.push(
+        itemNode(rootKey, "links", "links", `wiki:out:${i}:${link.target}:${link.label}`, {
+          kind: "wiki",
+          title: link.label || link.target,
+          value: link.label && link.label !== link.target ? link.target : undefined,
+          noteID: note.id,
+          wikiTarget: link.target,
+          wikiStatus: link.status,
+          wikiDirection: "out",
+          wikiNoteID: link.to_id,
+          w: 280,
+          h: 52,
+        }),
+      );
+    });
+    incomingLinks.forEach((link, i) => {
+      const source = index.notes.get(link.from_id);
+      items.push(
+        itemNode(rootKey, "links", "links", `wiki:in:${i}:${link.from_id}`, {
+          kind: "wiki",
+          title: source?.title ?? link.target,
+          noteID: note.id,
+          wikiTarget: source?.title ?? link.target,
+          wikiStatus: "resolved",
+          wikiDirection: "in",
+          wikiNoteID: link.from_id,
+          w: 280,
+          h: 52,
+        }),
+      );
+    });
   }
 
   // RELATIONS --------------------------------------------------------------

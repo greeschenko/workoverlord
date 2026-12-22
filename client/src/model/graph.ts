@@ -3,7 +3,7 @@
 // attachment reuse), stored positions, and the attachment lists shown in the
 // detail pseudo-children.
 
-import type { Attachment, GraphSnapshot, Note } from "../api/types";
+import type { Attachment, GraphSnapshot, Note, WikiLink } from "../api/types";
 
 export type NodeKind = "note" | "attachment";
 
@@ -50,6 +50,8 @@ export interface GraphIndex {
   storedPinned: Set<string>;
   // Owned + explicitly linked attachments, deduped, oldest first.
   attachmentsByNote: Map<string, Attachment[]>;
+  // Derived wiki-link projection from note bodies (read-only).
+  wikiLinks: WikiLink[];
 }
 
 export function buildIndex(snapshot: GraphSnapshot): GraphIndex {
@@ -113,5 +115,14 @@ export function buildIndex(snapshot: GraphSnapshot): GraphIndex {
     );
   }
 
-  return { notes, attachments, nodes, edges, stored, storedPinned, attachmentsByNote };
+  return {
+    notes,
+    attachments,
+    nodes,
+    edges,
+    stored,
+    storedPinned,
+    attachmentsByNote,
+    wikiLinks: snapshot.wiki_links ?? [],
+  };
 }

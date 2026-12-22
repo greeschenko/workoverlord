@@ -21,6 +21,7 @@ const index = buildIndex({
   attachments: [],
   attachment_links: [],
   canvas_nodes: [],
+    wiki_links: [],
   etag: "x",
 } satisfies GraphSnapshot);
 
