@@ -110,10 +110,15 @@ describe("renderer visibility and LOD", () => {
     expect(bounds.h).toBe(1280);
   });
 
-  test("renderLod hides body/footer details only at far zoom-out", () => {
+  test("renderLod hides body/footer progressively only at far zoom-out", () => {
     expect(renderLod(1)).toEqual({ body: true, footer: true });
     expect(renderLod(0.6)).toEqual({ body: true, footer: true });
-    expect(renderLod(0.35)).toEqual({ body: false, footer: false });
+    expect(renderLod(0.4)).toEqual({ body: true, footer: true });
+    expect(renderLod(0.35)).toEqual({ body: true, footer: true });
+    // Body drops first; the compact footer stays through 0.30.
+    expect(renderLod(0.34)).toEqual({ body: false, footer: true });
+    expect(renderLod(0.3)).toEqual({ body: false, footer: true });
+    expect(renderLod(0.29)).toEqual({ body: false, footer: false });
     expect(renderLod(0.2)).toEqual({ body: false, footer: false });
   });
 
@@ -229,7 +234,8 @@ describe("renderer visibility and LOD", () => {
     expect(joined).toContain("#tag");
     expect(cache.size).toBe(1);
 
-    // Second frame at far zoom reuses the cache and hides body/footer text.
+    // Second frame at 0.30 reuses the cache: body text drops first, footer
+    // stays visible.
     fake.texts.length = 0;
     drawGraph({ ...base, viewport: { x: 200, y: 150, zoom: 0.3 } });
     expect(fake.texts).toContain("Title A");
@@ -237,7 +243,15 @@ describe("renderer visibility and LOD", () => {
     expect(joinedLod).not.toContain("Heading");
     expect(joinedLod).not.toContain("Body");
     expect(joinedLod).not.toContain("copy");
-    expect(joinedLod).not.toContain("#tag");
+    expect(joinedLod).toContain("#tag");
+
+    // Below 0.30 the footer drops as well; only the title remains.
+    fake.texts.length = 0;
+    drawGraph({ ...base, viewport: { x: 200, y: 150, zoom: 0.25 } });
+    expect(fake.texts).toContain("Title A");
+    const joinedFar = fake.texts.join("|");
+    expect(joinedFar).not.toContain("#tag");
+    expect(joinedFar).not.toContain("INFO");
     expect(cache.size).toBe(1);
   });
 });

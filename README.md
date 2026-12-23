@@ -427,8 +427,9 @@ state.
 
 Large maps stay responsive: the canvas culls nodes/edges outside the viewport
 (with a screen-pixel margin), only lays out markdown for cards that enter view
-(keeping computed layouts in a cross-frame cache), drops note body/footer
-detail below 50% zoom while keeping titles and geometry stable, and lazily
+(keeping computed layouts in a cross-frame cache), progressively drops note
+body detail below 35% zoom and the compact footer below 30% while keeping
+titles and geometry stable, and lazily
 loads thumbnails only for attachments near the viewport as the camera pans.
 Opening detail pseudo-children pans the selected node to the centre so the
 surrounding cards stay reachable.
@@ -943,7 +944,9 @@ backlinks section, rename link rewriting, and body-editor `[[` autocomplete +
 Insert link picker (149 acceptance tests, 23 specs; Vitest 189). Stage 47.1
 (done): derived dashed directed wiki-link mention edges on the canvas, drawn
 behind stored relations, skipping pairs already related explicitly (Vitest
-192; acceptance 149).
+192; acceptance 149). Stage 47.2 (done): smoother progressive zoom LOD —
+full cards remain through moderate zoom; body hides below 35% and footer
+below 30% (Vitest 192; acceptance 149).
 See **TODO / Next** below and `PLAN.md` for the full backlog.
 
 ## TODO / Next

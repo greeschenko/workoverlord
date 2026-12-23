@@ -63,8 +63,10 @@ export interface WorldBounds {
   h: number;
 }
 
-const LOD_BODY_MIN_ZOOM = 0.5;
-const LOD_FOOTER_MIN_ZOOM = 0.5;
+// Progressive zoom LOD: body text drops below 35%, then the compact footer
+// below 30%, leaving titles (and stable card geometry) at the far overview.
+const LOD_BODY_MIN_ZOOM = 0.35;
+const LOD_FOOTER_MIN_ZOOM = 0.3;
 // Margin around the viewport kept "visible" so partially visible cards and
 // preloaded thumbnails are already drawn while panning.
 const VIEW_MARGIN_PX = 64;
@@ -93,7 +95,8 @@ export function visibleWorldBounds(
 }
 
 // renderLod selects detail level for a zoom level. Zooming far out drops
-// per-line markdown layout and footer text so huge maps stay cheap to paint;
+// per-line markdown layout first (below 35%), then footer text (below 30%),
+// so huge maps stay cheap to paint while moderate zoom keeps full cards;
 // titles remain readable and node geometry stays stable.
 export function renderLod(zoom: number): RenderLod {
   return {

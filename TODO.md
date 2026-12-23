@@ -1472,7 +1472,7 @@ app use OpenCode as its single agent runtime through MCP.
 ## Stage 45 — Large-map canvas performance ✅ done
 
 - [x] Renderer pure helpers: `visibleWorldBounds` (screen margin in world
-      units) and `renderLod` (body/footer hidden below 50% zoom)
+      units) and `renderLod` (body below 35%, footer below 30% zoom)
 - [x] `drawGraph`: viewport culling for nodes/edges, exact hit-test rects for
       all nodes, broad-phase skip of offscreen markdown layout, bounded
       layoutCache keyed by node+body, LOD body/footer rendering
@@ -1537,6 +1537,14 @@ app use OpenCode as its single agent runtime through MCP.
 - [x] Tests: Vitest wikiEdges + renderer dashed/culling (192 total);
       acceptance 149/149, 23 specs
 - [x] Verified: `make acceptance` 149/149, `tsc`, Vitest 192, Go
+      tests/vet/gofmt
+
+## Stage 47.2 — Smoother progressive zoom LOD ✅ done
+
+- [x] Tune `renderLod`: body hidden below zoom `0.35`, footer below `0.30`
+      (moderate zoom keeps full cards; progressive title-only far overview)
+- [x] Update renderer boundary/progressive frame tests and docs
+- [x] Verified: Vitest 192, acceptance 149/149 (23 specs), `tsc`, Go
       tests/vet/gofmt
 
 ## Backlog / decisions

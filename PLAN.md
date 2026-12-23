@@ -1229,8 +1229,8 @@ green with its own TDD red phase before the next begins.
 - **Pure renderer controls** (`client/src/canvas/renderer.ts`):
   `visibleWorldBounds(viewport, width, height, margin)` converts the viewport
   to a world-space rectangle (margin in screen pixels scales with zoom);
-  `renderLod(zoom)` hides note markdown body and type/tags footer below 50%
-  zoom while keeping titles and stable card geometry.
+  `renderLod(zoom)` progressively hides note markdown body below 35% zoom
+  and type/tags footer below 30%, keeping titles and stable card geometry.
 - **Culling + cache**: `drawGraph` computes exact rects for hit-testing (all
   nodes returned as before) but broad-phase culls nodes/edges before drawing;
   only cards near the viewport compute markdown layout, cached across frames
@@ -1334,6 +1334,18 @@ green with its own TDD red phase before the next begins.
   ordering + renderer fake-context dashed/culling test → **192** total;
   acceptance **149**, 23 specs (no new spec; existing `wiki-links` spec
   exercises the canvas with derived edges present).
+- **Verified**: `make acceptance` 149/149, `tsc`, Vitest 192, Go
+  tests/vet/gofmt.
+
+## Stage 47.2 — Smoother progressive zoom LOD ✅ (done)
+
+- **Thresholds**: `LOD_BODY_MIN_ZOOM = 0.35`, `LOD_FOOTER_MIN_ZOOM = 0.30`
+  (was a single 0.50 cutoff for both). Moderate zoom keeps full cards; below
+  35% body markdown drops while the compact footer remains; below 30% only
+  titles remain (stable geometry, layout cache and culling unchanged).
+- **Tests**: renderLod boundaries (`0.4`, `0.35`, `0.34`, `0.3`, `0.29`,
+  `0.2`) and renderer progressive frame checks at `0.30` (footer visible) and
+  `0.25` (title only); Vitest stays **192**, acceptance **149** / 23 specs.
 - **Verified**: `make acceptance` 149/149, `tsc`, Vitest 192, Go
   tests/vet/gofmt.
 
