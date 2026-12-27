@@ -941,7 +941,8 @@ green with its own TDD red phase before the next begins.
 - **One session per workspace**: stored session id is reused; existing sessions
   for the directory are adopted and switched to the `workoverlord` agent; a new
   session is created only when none exists. Chat is clearly disabled when
-  `opencode` is missing from PATH.
+  `opencode` is missing from PATH. *(Stage 44 later expanded this to multiple
+  workspace sessions managed from the session selector.)*
 - **Chat API/UI**: `/api/v1/chat/{status,bootstrap,messages,stop,model,permissions}`
   proxy OpenCode session/message/event/model/permission APIs. The React
   right-side `ChatPanel` loads history, switches models, streams replies with
@@ -1349,18 +1350,21 @@ green with its own TDD red phase before the next begins.
 - **Verified**: `make acceptance` 149/149, `tsc`, Vitest 192, Go
   tests/vet/gofmt.
 
-## Next stage candidates (after v0.9.0 — not scheduled)
+## Next stage candidates (after v0.11.0 — not scheduled)
 
-- **PDF viewer** — low-risk local browser preview in a sandboxed iframe.
 - **EPUB/e-books** — deliberately deferred; metadata/cover or a full reader is
   a separate design decision.
-- **Markdown/Obsidian interop** — folder import, frontmatter, wiki-links.
-- **Portable export completeness** — execution history, task occurrences,
-  self-contained JSON.
+- **Markdown/Obsidian interop** — folder import and frontmatter (wiki links
+  shipped in Stage 47).
+- **Portable export completeness** — execution history, recurring task
+  occurrences and a fully self-contained JSON format.
+- **Background Web Push** — service worker + push service; reminders currently
+  notify while the app/PWA is open.
+- **OpenCode chat / MCP follow-ups** — context depth/token budgeting, model
+  presets and agent workflow polish, driven by real-world use.
 - **Packaging** — explicitly not a priority: the single downloaded binary with
   data in its directory is the intended workflow.
-- Code signing/notarization and the Tauri desktop wrapper remain deferred;
-  OpenCode chat / MCP follow-ups stay driven by real-world use.
+- Code signing/notarization and the Tauri desktop wrapper remain deferred.
 
 ## Cross-cutting concerns (deferred until needed)
 

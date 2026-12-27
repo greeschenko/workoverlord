@@ -350,7 +350,8 @@ background to pan, wheel to zoom at the cursor, click to select, and
 double-click (or `Space`) to toggle **detail pseudo-children**: nested virtual
 nodes on the map that present the selected note/file's state and actions
 (title, type/privacy, tags, task meta, session, schedule, body, relations,
-attachments, file metadata and action buttons) without opening a side panel.
+links/backlinks, attachments, file metadata and action buttons) without
+opening a side panel.
 They use a dedicated magenta dashed style, are never persisted or sent to the
 API/MCP, and pan/zoom with the map even when they cover the screen. Attach
 files by **dropping them onto a note**, **pasting from the clipboard** with a
@@ -493,7 +494,7 @@ make test-all         # Go tests + client unit tests
 make acceptance       # 149 real-browser tests against the compiled binary
 ```
 
-Client architecture: `src/model` (in-memory snapshot index), `src/wiki` (pure title resolution + completion helpers), `src/details`
+Client architecture: `src/model` (in-memory snapshot index), `src/wiki` (pure title resolution + completion helpers), `src/search` (search query operators/filtering), `src/reminders` (pure snooze/dedupe tick state), `src/details`
 (pure detail-tree builder + deterministic pseudo-child layout), `src/clipboard`
 (async copy with legacy fallback), `src/layout`
 (pure deterministic layout, no React), `src/canvas` (imperative renderer +
@@ -563,6 +564,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `GET` | `/api/v1/notes/{id}/children` `/parents` | tree navigation |
 | `GET` | `/api/v1/notes/{id}/backlinks` | what points here |
 | `GET` | `/api/v1/graph` | whole-graph snapshot for the mind-map client (`?include_deleted`); includes derived `wiki_links` |
+| `GET` | `/api/v1/events` | SSE stream (`graph.changed`) for live UI synchronization |
 | `GET` | `/api/v1/trash` | deleted notes + attachments with owner metadata (read-only) |
 | `POST` | `/api/v1/notes/{id}/attachments` | upload media (multipart `file` field) |
 | `GET` | `/api/v1/notes/{id}/attachments` | list a note's attachments (owned + linked) |
@@ -578,6 +580,7 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `PUT` | `/api/v1/canvas/nodes` | bulk upsert positions + `pinned` (one write per drag) |
 | `GET` | `/api/v1/attachments/{id}/content` | stream bytes, `Range`-aware (206) |
 | `DELETE` | `/api/v1/attachments/{id}` | soft delete (bytes freed later by GC) |
+| `POST` | `/api/v1/attachments/{id}/restore` | restore a soft-deleted attachment |
 | `POST` | `/api/v1/admin/gc` | run one attachment GC pass (purge past-grace tombstones, delete unreferenced blobs) |
 | `GET` | `/api/v1/admin/backup` | download a consistent DB + blobs backup (`.tar.gz`) |
 | `GET` | `/api/v1/admin/backup/status` | automatic rolling-backup configuration, last archive, next run/error |
@@ -586,6 +589,8 @@ Versioned under `/api/v1`. JSON in, JSON out, stable error envelope
 | `POST` | `/api/v1/admin/backups/{name}/verify` | verify archive framing, manifest, SQLite header and blob SHA-256s |
 | `GET` | `/api/v1/admin/backups/{name}` | download a stored archive |
 | `DELETE` | `/api/v1/admin/backups/{name}` | delete a stored archive (status rescans) |
+| `GET` | `/api/v1/admin/export?format=markdown\|json` | download a portable Markdown zip or JSON graph export |
+| `POST` | `/api/v1/admin/import?mode=merge\|overwrite` | import a portable export archive (validated before writing) |
 | `POST` | `/api/v1/notes/{id}/instances/materialize?horizon` | materialize a template's occurrences (write path) |
 | `GET` | `/api/v1/notes/{id}/instances` | list a task template's occurrences |
 | `PATCH` | `/api/v1/instances/{id}` | update one occurrence (`status`, `override`) |
@@ -750,14 +755,18 @@ normally). WorkOverlord creates a dedicated workspace (default
   WorkOverlord map, allows web search/fetch and file/shell work only inside the
   chat workspace, denies external directories and secrets, and allows the
   `workoverlord_*` MCP tools;
-- one persistent session per workspace (saved session id is reused; existing
-  sessions in the workspace are adopted instead of creating duplicates).
+- multiple workspace-scoped sessions: the active session id is persisted; the
+  session selector lists workspace sessions newest-first, **New chat** creates
+  a fresh session, and switching reloads that session's history (existing
+  workspace sessions are listed/adopted instead of duplicating data).
 
 The Go backend proxies sessions, messages, streaming events, model selection,
 interrupt and permission replies through `/api/v1/chat/*`; it never exposes the
 OpenCode server port to the browser. The right-side chat panel loads the
-session history, lets you choose a model, streams replies with tool cards and
-supports Stop/Allow/Reject.
+active session's history, lets you switch sessions or start a new chat, choose
+a model, shows approximate message/token stats from loaded text, streams
+replies with tool cards and supports **Retry**, **Stop** and **Allow / Always /
+Reject** permission replies.
 
 **Chat context:** `Ctrl/Cmd + left click` on the map always opens the chat and
 attaches one world-coordinate point (`Context provided from WorkOverlord: Map
@@ -799,10 +808,14 @@ the same content so both behave identically (proven by the shared
 `storetest.CheckSearch` conformance suite). `domain.RankSearchResults` scores
 the candidates: every query term must prefix-match a word in the title, body
 or tags (case-insensitive), weighted **title > body > tag**, ties broken by id,
-capped by `limit` (default 20). Soft-deleted notes are never searchable;
-`type` and `tag` narrow the results up front; an empty query is
-`invalid_search_query` (400). Search is a derived projection — reading it
-never writes state.
+capped by `limit` (default 20). Soft-deleted notes are never searchable.
+`type`, repeated `tag` (all required), `status` and `privacy` narrow recall up
+front; `q` also parses inline `type:`, `tag:`, `status:` and `privacy:`
+operators (comma lists allowed), merging them with explicit API filters.
+Filters-only queries are valid; a whitespace-only query with no filters is
+`invalid_search_query` (400), and unknown operators or invalid values return
+clear validation errors. Search is a derived projection — reading it never
+writes state.
 
 **Goal depth (`/api/v1/goals/{id}/next`):** answers "now" one level up — given
 a goal, what is the next concrete action? `domain.GoalDescendants` walks the
@@ -955,3 +968,12 @@ See **TODO / Next** below and `PLAN.md` for the full backlog.
       Gatekeeper/SmartScreen warnings disappear.
 - [ ] **Packaging** — `.deb`/`.rpm`, Homebrew tap, Scoop/winget, and a desktop
       wrapper (Tauri) over the same API.
+- [ ] **Background Web Push** — service worker + push service; current
+      reminders notify while the app/PWA is open.
+- [ ] **Markdown/Obsidian interop** — folder import and frontmatter (wiki links
+      shipped in Stage 47).
+- [ ] **EPUB/e-books** — deferred concept; reader vs metadata-only is open.
+- [ ] **Portable export completeness** — execution history, recurring task
+      occurrences and a fully self-contained JSON format.
+- [ ] **OpenCode chat follow-ups** — context depth/token budgeting and model
+      presets, driven by real-world use.

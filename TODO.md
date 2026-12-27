@@ -1283,11 +1283,13 @@ app use OpenCode as its single agent runtime through MCP.
       env vars, command/shortcut, docs/screenshot; keep tier privacy helpers
 - [x] `internal/opencode` manager: managed `opencode serve`, workspace config,
       MCP-focused `workoverlord` agent, loopback auth, clean child shutdown
-- [x] One persistent session per workspace (reuse stored/existing session)
+- [x] One persistent session per workspace (reuse stored/existing session) —
+      later expanded to multiple sessions in Stage 44
 - [x] Model catalog + session model switching; message history; streaming
       events; stop/interrupt; permission replies
 - [x] Chat HTTP API + right-side React `ChatPanel` (history, model picker,
-      streaming, tool cards, Stop, Allow/Reject, disabled state)
+      streaming, tool cards, Stop, Allow/Reject, disabled state; session
+      selector/new chat/Retry/Always added in Stage 44)
 - [x] Live sync keeps map updated after agent MCP actions
 - [x] Go manager/service/handler tests + Playwright chat spec (124 acceptance,
       146 Vitest)
